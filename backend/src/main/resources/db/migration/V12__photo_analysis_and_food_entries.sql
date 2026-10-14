@@ -1,0 +1,40 @@
+CREATE TABLE photo_analyses (
+    photo_id BIGINT NOT NULL PRIMARY KEY,
+    meal_id BIGINT NOT NULL,
+    request_id CHAR(36) NOT NULL,
+    model_name VARCHAR(80) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    candidate_recipe_id BIGINT NULL,
+    observations_json JSON NULL,
+    review_flags_json JSON NULL,
+    error_code VARCHAR(80) NULL,
+    prompt_tokens INT NULL,
+    completion_tokens INT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP NULL,
+    CONSTRAINT fk_photo_analysis_photo FOREIGN KEY (photo_id) REFERENCES meal_photos(id),
+    CONSTRAINT fk_photo_analysis_meal FOREIGN KEY (meal_id) REFERENCES meals(id),
+    CONSTRAINT fk_photo_analysis_recipe FOREIGN KEY (candidate_recipe_id) REFERENCES recipes(id),
+    UNIQUE KEY uk_photo_analysis_request (request_id),
+    INDEX idx_photo_analysis_created (created_at)
+);
+
+CREATE TABLE photo_food_entries (
+    photo_id BIGINT NOT NULL PRIMARY KEY,
+    meal_id BIGINT NOT NULL,
+    recipe_id BIGINT NOT NULL,
+    consumed_servings DECIMAL(8,2) NOT NULL,
+    nutrition_status VARCHAR(24) NOT NULL,
+    kcal DECIMAL(12,1) NULL,
+    protein_grams DECIMAL(12,1) NULL,
+    fat_grams DECIMAL(12,1) NULL,
+    carbs_grams DECIMAL(12,1) NULL,
+    missing_json JSON NOT NULL,
+    sources_json JSON NOT NULL,
+    approximate BOOLEAN NOT NULL DEFAULT FALSE,
+    confirmed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_photo_food_photo FOREIGN KEY (photo_id) REFERENCES meal_photos(id),
+    CONSTRAINT fk_photo_food_meal FOREIGN KEY (meal_id) REFERENCES meals(id),
+    CONSTRAINT fk_photo_food_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id),
+    CONSTRAINT ck_photo_food_servings CHECK (consumed_servings > 0)
+);

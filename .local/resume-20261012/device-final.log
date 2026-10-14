@@ -1,0 +1,127 @@
+
+com.yanxu.android.ui.main.IterationRegressionTest:....
+Error in failedProfileLoadKeepsSnapshotsAndBlocksOnlyUnresolvedPeople(com.yanxu.android.ui.main.IterationRegressionTest):
+java.lang.AssertionError: Failed: assertExists.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + InputText + EditableText contains '原有家人' (ignoreCase: false))
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertExists(SemanticsNodeInteraction.kt:125)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertExists$default(SemanticsNodeInteraction.kt:124)
+	at com.yanxu.android.ui.main.IterationRegressionTest.failedProfileLoadKeepsSnapshotsAndBlocksOnlyUnresolvedPeople(IterationRegressionTest.kt:52)
+.
+com.yanxu.android.ui.main.MainScreenTest:.....
+com.yanxu.android.ui.main.PhaseFiveLayoutTest:..
+com.yanxu.android.ui.main.PhaseFourUiTest:
+Error in oneTouchShoppingAndCookingAdvanceKeepHistoryOnExit(com.yanxu.android.ui.main.PhaseFourUiTest):
+java.net.ProtocolException: unexpected end of stream
+	at okhttp3.internal.http1.Http1ExchangeCodec$FixedLengthSource.read(Http1ExchangeCodec.kt:422)
+	at okhttp3.internal.connection.Exchange$ResponseBodySource.read(Exchange.kt:346)
+	at okio.Buffer.writeAll(Buffer.kt:1314)
+	at okio.RealBufferedSource.readString(RealBufferedSource.kt:99)
+	at okhttp3.ResponseBody.string(ResponseBody.kt:190)
+	at com.yanxu.android.data.LocalApi$request$2.invokeSuspend(LocalApi.kt:76)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+...
+com.yanxu.android.ui.main.PhaseThreeUiTest:.....
+com.yanxu.android.ui.main.ResumeFlowUiTest:
+Error in lockedSavedDishUnlockConfirmationIsVisibleFromDetails(com.yanxu.android.ui.main.ResumeFlowUiTest):
+java.lang.AssertionError: Action performScrollTo() failed.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + InputText + EditableText contains '解锁' (ignoreCase: false))
+Nodes found:
+1) Node #8325 at (l=223.0, t=907.0, r=355.0, b=1033.0)px
+ContentDescription = '[白米饭，解锁]'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 12.0.dp), topEnd = CornerSize(size = 12.0.dp), bottomEnd = CornerSize(size = 12.0.dp), bottomStart = CornerSize(size = 12.0.dp))'
+Text = '[解锁]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 4 siblings
+2) Node #8342 at (l=89.0, t=632.0, r=241.0, b=738.0)px
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[解锁]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 43 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performScrollTo(Actions.kt:82)
+	at com.yanxu.android.ui.main.ResumeFlowUiTest.click(ResumeFlowUiTest.kt:34)
+	at com.yanxu.android.ui.main.ResumeFlowUiTest.lockedSavedDishUnlockConfirmationIsVisibleFromDetails(ResumeFlowUiTest.kt:134)
+....
+com.yanxu.android.ui.main.ResumePhotoUiTest:.
+com.yanxu.android.ui.main.ResumeVisualUiTest:..
+com.yanxu.android.ui.main.UxIterationTest:......
+
+Time: 306.734
+There were 3 failures:
+1) failedProfileLoadKeepsSnapshotsAndBlocksOnlyUnresolvedPeople(com.yanxu.android.ui.main.IterationRegressionTest)
+java.lang.AssertionError: Failed: assertExists.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + InputText + EditableText contains '原有家人' (ignoreCase: false))
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertExists(SemanticsNodeInteraction.kt:125)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertExists$default(SemanticsNodeInteraction.kt:124)
+	at com.yanxu.android.ui.main.IterationRegressionTest.failedProfileLoadKeepsSnapshotsAndBlocksOnlyUnresolvedPeople(IterationRegressionTest.kt:52)
+2) oneTouchShoppingAndCookingAdvanceKeepHistoryOnExit(com.yanxu.android.ui.main.PhaseFourUiTest)
+java.net.ProtocolException: unexpected end of stream
+	at okhttp3.internal.http1.Http1ExchangeCodec$FixedLengthSource.read(Http1ExchangeCodec.kt:422)
+	at okhttp3.internal.connection.Exchange$ResponseBodySource.read(Exchange.kt:346)
+	at okio.Buffer.writeAll(Buffer.kt:1314)
+	at okio.RealBufferedSource.readString(RealBufferedSource.kt:99)
+	at okhttp3.ResponseBody.string(ResponseBody.kt:190)
+	at com.yanxu.android.data.LocalApi$request$2.invokeSuspend(LocalApi.kt:76)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+3) lockedSavedDishUnlockConfirmationIsVisibleFromDetails(com.yanxu.android.ui.main.ResumeFlowUiTest)
+java.lang.AssertionError: Action performScrollTo() failed.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + InputText + EditableText contains '解锁' (ignoreCase: false))
+Nodes found:
+1) Node #8325 at (l=223.0, t=907.0, r=355.0, b=1033.0)px
+ContentDescription = '[白米饭，解锁]'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 12.0.dp), topEnd = CornerSize(size = 12.0.dp), bottomEnd = CornerSize(size = 12.0.dp), bottomStart = CornerSize(size = 12.0.dp))'
+Text = '[解锁]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 4 siblings
+2) Node #8342 at (l=89.0, t=632.0, r=241.0, b=738.0)px
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[解锁]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 43 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performScrollTo(Actions.kt:82)
+	at com.yanxu.android.ui.main.ResumeFlowUiTest.click(ResumeFlowUiTest.kt:34)
+	at com.yanxu.android.ui.main.ResumeFlowUiTest.lockedSavedDishUnlockConfirmationIsVisibleFromDetails(ResumeFlowUiTest.kt:134)
+
+FAILURES!!!
+Tests run: 36,  Failures: 3
+
+

@@ -1,0 +1,122 @@
+[
+  {
+    "asset": "cooking_boil_tools_v2.webp",
+    "bytes": 100176,
+    "width": 768,
+    "height": 739,
+    "sha256": "ad0c55b0493b6e5f94c82757e186654d138754dc4a48b9740676c10fb1e095c0",
+    "originalAsset": "cooking_boil_tools_v2.png",
+    "originalSha256": "c07ef7391060d5e6fb23e984d31d3dae68260b1b65b3d80aa5071f26b28a9368",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_cut_tools_v2.webp",
+    "bytes": 57336,
+    "width": 768,
+    "height": 512,
+    "sha256": "251f72042b69fbf7f3a3c4ae54e6c819d92ca6a47157e6652702f6a74a6bf731",
+    "originalAsset": "cooking_cut_tools_v2.png",
+    "originalSha256": "d811ba97486804ac9ad6261e9bd27eae40b591b78f4cbbb49349a97cff3cb8a9",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_fry_tools_v2.webp",
+    "bytes": 119354,
+    "width": 768,
+    "height": 702,
+    "sha256": "d82232702d3c175501b91f8034b956117b82e3e47d4e2f76a76774b2f1c20205",
+    "originalAsset": "cooking_fry_tools_v2.png",
+    "originalSha256": "393b662ce71f0de3276ee828e0bb994df7bada464d32df0cdb130b3ae9bab406",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_oven_tools_v2.webp",
+    "bytes": 68364,
+    "width": 768,
+    "height": 640,
+    "sha256": "89ab2e09ebe8e591ad1efd352abed33c27e8ba9b13be37f9e95b28e056f6eea8",
+    "originalAsset": "cooking_oven_tools_v2.png",
+    "originalSha256": "a592702968c3bb5616fa4c0a7de8260cb34736dcfb8156806e977ee472333742",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_pan_tools_v2.webp",
+    "bytes": 52728,
+    "width": 768,
+    "height": 512,
+    "sha256": "d0ed366d31b1bc1a79f78d1c98e2a2403a082756f412db543c092ab598e02210",
+    "originalAsset": "cooking_pan_tools_v2.png",
+    "originalSha256": "4f896683b2608390e078c22c2bb36af2fae9b0d5799fca931ca014a141030144",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_prepare_tools_v2.webp",
+    "bytes": 93210,
+    "width": 768,
+    "height": 702,
+    "sha256": "2a64c84ccdfdde9032939b89f54aaf6022d91ff95df2ccea17eac0fd924f7954",
+    "originalAsset": "cooking_prepare_tools_v2.png",
+    "originalSha256": "c80fe0c97b30a427ebf8c9e749cfba4a2f20bd44022f970d3dd5821d45a33588",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_steam_tools_v2.webp",
+    "bytes": 90070,
+    "width": 768,
+    "height": 702,
+    "sha256": "1f62949d80dd85bb8ca9fe4ec00676145d130a8601730ef58df98837750c32cc",
+    "originalAsset": "cooking_steam_tools_v2.png",
+    "originalSha256": "0bd384260f45bbffbcb2819f1724af0e4fd5b8b7be4463abccdb7245d3cd16d8",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_wait_tools_v2.webp",
+    "bytes": 48918,
+    "width": 768,
+    "height": 512,
+    "sha256": "5903500b436560a8e29f306de772ceac6c4a7fda1a2565859a82870a6903d1dc",
+    "originalAsset": "cooking_wait_tools_v2.png",
+    "originalSha256": "4a2c0d3fcd1fa3346b2c09034cdcde7a3ca36ea29063c2fd3fa6aabe34ff568b",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_wash_tools_v2.webp",
+    "bytes": 108380,
+    "width": 768,
+    "height": 713,
+    "sha256": "bdd62d53f0cd324469cea0c94d5cee2e4a5084d5bbf466db28b8a7ad15a4c13f",
+    "originalAsset": "cooking_wash_tools_v2.png",
+    "originalSha256": "b030a2053cab72a827b60a77182bba565fe4bc5ee9560426909138bf772c8dd2",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  },
+  {
+    "asset": "cooking_wok_tools_v2.webp",
+    "bytes": 55032,
+    "width": 768,
+    "height": 512,
+    "sha256": "49d9cd9e102d7657741c30ac9de960a0a43bcb657fe1b6c0eefd186c4773fbe1",
+    "originalAsset": "cooking_wok_tools_v2.png",
+    "originalSha256": "926047bc6984841ff3f1a397ca8d2b08c4a4d13f664670ddcff840a58071cc28",
+    "tool": "built-in image_gen; deployment encoding with sharp quality90 alphaQuality100",
+    "transparent": true,
+    "purpose": "generic cooking action, tools only, no ingredients"
+  }
+]

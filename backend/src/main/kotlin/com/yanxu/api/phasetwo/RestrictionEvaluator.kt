@@ -1,0 +1,69 @@
+package com.yanxu.api.phasetwo
+
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Service
+
+data class MenuConflictView(val recipeId: Long, val recipeName: String, val restriction: String, val participantName: String, val matchedIngredient: String) {
+    val reason: String get() = if (matchedIngredient.contains("未标准化")) "$participantName 的限制“$restriction”尚无法对 $matchedIngredient 完成核对" else "$participantName 的限制“$restriction”与 $matchedIngredient 冲突"
+}
+data class RestrictionEvaluation(val conflicts: List<MenuConflictView>, val unresolvedRestrictions: List<String>)
+
+/** Resolves user restrictions to known ingredient IDs; unknown wording is never treated as safe. */
+@Service
+class RestrictionEvaluator(private val jdbc: JdbcTemplate) {
+    private data class Ingredient(val id: Long, val name: String, val aliases: List<String>, val category: String)
+    private data class RecipeIngredient(val recipeId: Long, val recipeName: String, val ingredientId: Long?, val displayName: String)
+    private val groups = mapOf(
+        "甲壳类" to listOf("虾", "蟹", "龙虾", "小龙虾"),
+        "甲壳类海鲜" to listOf("虾", "蟹", "龙虾", "小龙虾"),
+        "贝类" to listOf("蛤", "贝", "蚝", "牡蛎", "贻贝", "鲍鱼"),
+        "海鲜" to listOf("虾", "蟹", "鱼", "蛤", "贝", "蚝", "鱿鱼", "墨鱼", "海参"),
+        "鱼类" to listOf("鱼", "鱼露"),
+        "坚果" to listOf("核桃", "腰果", "杏仁", "榛子", "开心果", "松子", "碧根果", "夏威夷果"),
+        "花生" to listOf("花生", "花生油", "花生酱"),
+        "蛋类" to listOf("蛋", "蛋黄酱"),
+        "鸡蛋" to listOf("鸡蛋", "蛋黄酱", "蛋液"),
+        "乳制品" to listOf("牛奶", "奶酪", "黄油", "奶油", "酸奶", "乳粉", "炼乳"),
+        "牛奶" to listOf("牛奶", "奶酪", "黄油", "奶油", "酸奶", "乳粉", "炼乳"),
+        "大豆" to listOf("大豆", "黄豆", "豆腐", "豆浆", "豆干", "腐竹", "豆瓣酱", "生抽", "老抽", "酱油", "豆豉"),
+        "豆制品" to listOf("大豆", "黄豆", "豆腐", "豆浆", "豆干", "腐竹", "豆瓣酱", "生抽", "老抽", "酱油", "豆豉"),
+        "小麦" to listOf("小麦", "面粉", "面条", "馒头", "面包", "生抽", "老抽", "酱油", "豆瓣酱"),
+        "麸质" to listOf("小麦", "面粉", "面条", "馒头", "面包", "大麦", "黑麦", "生抽", "老抽", "酱油", "豆瓣酱"),
+        "芝麻" to listOf("芝麻", "香油", "麻油", "芝麻酱"),
+        "猪肉" to listOf("猪", "排骨", "培根", "猪油", "火腿", "肉松", "香肠"),
+        "牛肉" to listOf("牛肉", "牛腩", "牛排", "牛筋"),
+        "羊肉" to listOf("羊肉", "羊排"),
+    )
+    private val animalTerms = listOf("猪", "牛肉", "牛腩", "羊", "鸡肉", "鸡胸", "鸡翅", "鸡腿", "鸭", "鹅", "排骨", "虾", "蟹", "鱼", "贝", "蛤", "蚝", "鱿鱼", "墨鱼", "培根", "火腿", "香肠", "肉松", "动物油", "猪油", "明胶", "蚝油", "鱼露")
+    private val strictVeganTerms = animalTerms + listOf("蛋", "奶", "黄油", "乳", "蜂蜜")
+    private val emptyRestrictions = setOf("无", "没有", "无已知", "无过敏", "无禁忌", "无禁食", "无已知过敏")
+
+    fun evaluate(recipeIds: List<Long>, participants: List<ParticipantView>): RestrictionEvaluation {
+        val restrictions = participants.flatMap { person -> (person.allergies + person.dietaryRestrictions).flatMap { it.split('、', ',', '，', ';', '；') }.map(String::trim).filter { it.isNotEmpty() && it !in emptyRestrictions }.distinct().map { person.displayName to it } }
+        if (restrictions.isEmpty()) return RestrictionEvaluation(emptyList(), emptyList())
+        val ingredients = jdbc.query("SELECT id,name,aliases,category FROM ingredients", { rs, _ -> Ingredient(rs.getLong(1), rs.getString(2), rs.getString(3).orEmpty().split('|').filter(String::isNotBlank), rs.getString(4)) })
+        val rows = if (recipeIds.isEmpty()) emptyList() else jdbc.query("SELECT r.id,r.name,ri.ingredient_id,ri.display_name FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id=r.id WHERE r.id IN (${recipeIds.distinct().joinToString(",") { "?" }})", { rs, _ -> RecipeIngredient(rs.getLong(1), rs.getString(2), rs.getLong(3).takeUnless { rs.wasNull() }, rs.getString(4)) }, *recipeIds.distinct().toTypedArray())
+        val conflicts = mutableListOf<MenuConflictView>()
+        val unresolved = mutableListOf<String>()
+        restrictions.forEach { (person, original) ->
+            val normalized = original.removePrefix("不吃").removePrefix("禁食").removePrefix("忌").removeSuffix("过敏").trim()
+            val groupTerms = when (normalized) {
+                "全素", "纯素", "严格素食", "vegan" -> strictVeganTerms
+                "素食", "蛋奶素", "素食主义" -> animalTerms
+                "海产品" -> groups.getValue("海鲜")
+                "奶制品", "乳" -> groups.getValue("乳制品")
+                "无麸质" -> groups.getValue("麸质")
+                else -> groups[normalized]
+            }
+            val ids = if (groupTerms != null) ingredients.filter { ingredient -> groupTerms.any { term -> (listOf(ingredient.name) + ingredient.aliases).any { it.contains(term, ignoreCase = true) } } }.map { it.id }.toSet()
+                else ingredients.filter { it.name.equals(normalized, true) || it.aliases.any { alias -> alias.equals(normalized, true) } }.map { it.id }.toSet()
+            if (groupTerms == null && ids.isEmpty()) {
+                unresolved += "$person：$original（尚不能映射到标准食材，请进一步说明）"
+            } else {
+                rows.filter { it.ingredientId in ids }.forEach { row -> conflicts += MenuConflictView(row.recipeId, row.recipeName, original, person, row.displayName) }
+                rows.filter { it.ingredientId == null }.forEach { row -> conflicts += MenuConflictView(row.recipeId, row.recipeName, original, person, "${row.displayName}（未标准化，无法确认）") }
+            }
+        }
+        return RestrictionEvaluation(conflicts.distinct(), unresolved.distinct())
+    }
+}

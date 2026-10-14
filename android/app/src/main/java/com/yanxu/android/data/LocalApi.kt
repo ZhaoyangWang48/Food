@@ -1,0 +1,98 @@
+package com.yanxu.android.data
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.MultipartBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+class ApiException(val status:Int,message:String):IllegalStateException(message)
+
+/** Debug API endpoint is configurable at build time; HTTP is allowed only in debug. */
+object LocalApi {
+    private val baseUrl = ApiEndpoint.restBaseUrl
+    private val client=OkHttpClient.Builder()
+        .connectTimeout(8,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+
+    suspend fun objectRequest(method: String, path: String, body: JSONObject? = null): JSONObject =
+        request(method, path, body) as JSONObject
+
+    suspend fun arrayRequest(path: String): JSONArray = request("GET", path, null) as JSONArray
+
+    suspend fun uploadPhoto(context: Context, mealId: Long, uri: Uri): JSONObject = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                require(output.size() <= 8 * 1024 * 1024) { "照片不得超过8MB" }
+            }
+            output.toByteArray()
+        } ?: error("无法读取所选照片")
+        val mime = context.contentResolver.getType(uri)?.takeIf { it == "image/png" || it == "image/jpeg" } ?: "image/jpeg"
+        val body=MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file","meal-photo",bytes.toRequestBody(mime.toMediaType())).build()
+        val request=Request.Builder().url("$baseUrl/meals/$mealId/photos").post(body).build()
+        client.newCall(request).execute().use{response->
+            val text=response.body.string()
+            if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"照片上传失败 HTTP ${response.code}"})
+            JSONObject(text)
+        }
+    }
+
+    /** Private image bytes use the same transport and remain bounded like uploads. */
+    suspend fun photoBytes(mealId:Long,photoId:Long):ByteArray = withContext(Dispatchers.IO){
+        val request=Request.Builder().url("$baseUrl/meals/$mealId/photos/$photoId").get().build()
+        client.newCall(request).execute().use{response->
+            if(!response.isSuccessful)throw ApiException(response.code,"照片读取失败 HTTP ${response.code}")
+            require(response.body.contentLength()<=8L*1024*1024){"照片超过读取上限"}
+            response.body.byteStream().use{input->
+                val output=ByteArrayOutputStream()
+                val buffer=ByteArray(8192)
+                while(true){val count=input.read(buffer);if(count<0)break;output.write(buffer,0,count);require(output.size()<=8*1024*1024){"照片超过读取上限"}}
+                output.toByteArray()
+            }
+        }
+    }
+
+    private suspend fun request(method: String, path: String, body: JSONObject?): Any = withContext(Dispatchers.IO) {
+        // Use the already-bundled client for JSON and uploads instead of the platform's
+        // legacy chunked reader. Unknown mutation results still belong to the operation journal.
+        val payload=if(body!=null||method in setOf("POST","PUT","PATCH"))
+            (body?.toString().orEmpty()).toRequestBody("application/json; charset=utf-8".toMediaType())else null
+        val request=Request.Builder().url(baseUrl+path).header("Accept","application/json").method(method,payload).build()
+        client.newCall(request).execute().use{response->
+            val text=response.body.string()
+            if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"服务暂时不可用 HTTP ${response.code}"})
+            when {
+                text.trimStart().startsWith("[") -> JSONArray(text)
+                text.isBlank() -> JSONObject()
+                else -> JSONObject(text)
+            }
+        }
+    }
+}
+
+fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+fun JSONObject.list(name: String): List<JSONObject> = optJSONArray(name)?.objects().orEmpty()
+fun JSONObject.str(name: String): String = if (isNull(name)) "" else optString(name)
+fun JSONObject.decimal(name: String): String = if (isNull(name)) "" else get(name).toString()
+
+/** Spring validation and business responses can use different human-readable fields. */
+internal fun serverErrorMessage(text:String):String {
+    val body=runCatching{JSONObject(text)}.getOrNull()?:return ""
+    return listOf("message","detail","error").firstNotNullOfOrNull{key->
+        if(body.isNull(key))null else body.optString(key).takeIf{it.isNotBlank()&&it!="null"}
+    }.orEmpty()
+}

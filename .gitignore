@@ -1,0 +1,26 @@
+.local/
+.gradle/
+.idea/
+.kotlin/
+**/build/
+**/target/
+**/local.properties
+*.iml
+
+# Local tooling and generated outputs
+**/node_modules/
+**/__pycache__/
+*.pyc
+*.log
+*.hprof
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# Historical binaries are local artifacts; keep the requested small audit.
+deliverables/*
+!deliverables/frontend-2026-10-05/
+deliverables/frontend-2026-10-05/*
+!deliverables/frontend-2026-10-05/gfxinfo-final.txt

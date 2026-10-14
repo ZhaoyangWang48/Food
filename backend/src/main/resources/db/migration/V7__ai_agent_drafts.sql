@@ -1,0 +1,21 @@
+CREATE TABLE ai_agent_drafts (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    request_id CHAR(36) NOT NULL,
+    meal_id BIGINT NOT NULL,
+    workflow VARCHAR(32) NOT NULL,
+    operation_key VARCHAR(80) NOT NULL,
+    meal_version BIGINT NOT NULL,
+    prompt_version VARCHAR(24) NOT NULL,
+    model_name VARCHAR(80) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    input_text VARCHAR(1000) NULL,
+    result_json JSON NULL,
+    error_code VARCHAR(80) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP NULL,
+    CONSTRAINT fk_ai_drafts_meal FOREIGN KEY (meal_id) REFERENCES meals(id),
+    UNIQUE KEY uk_ai_draft_request (request_id),
+    UNIQUE KEY uk_ai_draft_operation (meal_id, workflow, operation_key),
+    INDEX idx_ai_draft_meal (meal_id, created_at),
+    INDEX idx_ai_draft_created (created_at)
+);

@@ -1,0 +1,427 @@
+[
+  {
+    "recipeName": "番茄炒蛋",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tomato_with_egg.jpg",
+    "author": "Kaap bij Sneeuw",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "asset": "recipe_photos/tomato_egg.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:Tomato with egg.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Tomato_with_egg.jpg/960px-Tomato_with_egg.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "f5eb78cdc52c0a59c2086d2e58a708ea47c045f6282f704afa6bf5ee5b2f19ae",
+    "bytes": 177873,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 874
+    }
+  },
+  {
+    "recipeName": "宫保鸡丁",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kung_pao_chicken_food_dinner.jpg",
+    "author": "Jon Sullivan",
+    "license": "Public domain",
+    "licenseUrl": "https://commons.wikimedia.org/wiki/Template:PD-author",
+    "asset": "recipe_photos/kung_pao.jpg",
+    "sampleNote": "摆盘示例：宫保鸡丁餐厅版本，照片的蔬菜配菜与本菜谱不同。",
+    "fileTitle": "File:Kung pao chicken food dinner.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Kung_pao_chicken_food_dinner.jpg/960px-Kung_pao_chicken_food_dinner.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "832c71863f743557614e1419709556147cc144aa95e457f50a330f5a0856c9fe",
+    "bytes": 158272,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "麻婆豆腐",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mapo_Tofu_%EF%BC%88%E9%BA%BB%E5%A9%86%E8%B1%86%E8%85%90%EF%BC%89_(6581572429).jpg",
+    "author": "pelican from Tokyo, Japan",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "asset": "recipe_photos/mapo_tofu.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:Mapo Tofu （麻婆豆腐） (6581572429).jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Mapo_Tofu_%EF%BC%88%E9%BA%BB%E5%A9%86%E8%B1%86%E8%85%90%EF%BC%89_%286581572429%29.jpg/960px-Mapo_Tofu_%EF%BC%88%E9%BA%BB%E5%A9%86%E8%B1%86%E8%85%90%EF%BC%89_%286581572429%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "90956354794787ba18e5989a7d31503810021165ba0c1981e4385642a9bac504",
+    "bytes": 175542,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "蛋炒饭",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Egg_Fried_Rice_from_a_Chinese_Home.jpg",
+    "author": "Tofu fighting",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "asset": "recipe_photos/egg_rice.jpg",
+    "sampleNote": "摆盘示例：家常蛋炒饭，照片含额外配菜；请以本菜谱配料为准。",
+    "fileTitle": "File:Egg Fried Rice from a Chinese Home.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Egg_Fried_Rice_from_a_Chinese_Home.jpg/960px-Egg_Fried_Rice_from_a_Chinese_Home.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "d57136897f4126eeb8878c50cf0f40fac15b8aecd20c71ee6127f551b8e6b46e",
+    "bytes": 119461,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 686
+    }
+  },
+  {
+    "recipeName": "酸辣土豆丝",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tudou_Si.jpg",
+    "author": "Erated8",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "asset": "recipe_photos/potato_shreds.jpg",
+    "sampleNote": "摆盘示例：川式土豆丝，照片的胡萝卜和切丝粗细与本菜谱不同。",
+    "fileTitle": "File:Tudou Si.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Tudou_Si.jpg/960px-Tudou_Si.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "f3772bafd63915ad12b7b2a8fa5b4f98ed7cf4281843d8fffb57ab8936d4b50a",
+    "bytes": 212464,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "家常豆腐",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hunan_cuisine,_Fried_Tofu,_Home_Style.jpg",
+    "author": "Huangdan2060",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "asset": "recipe_photos/homestyle_tofu.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:Hunan cuisine, Fried Tofu, Home Style.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Hunan_cuisine%2C_Fried_Tofu%2C_Home_Style.jpg/960px-Hunan_cuisine%2C_Fried_Tofu%2C_Home_Style.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "54d170c48b6be1a5ce0db4619cf76baba4f18a5ab1cba7923cefcdeb148433e0",
+    "bytes": 133543,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "烤鸡腿",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Roast_Chicken_Legs_and_Thighs_(31196736704).jpg",
+    "author": "Willis Lam",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "asset": "recipe_photos/roast_chicken.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:Roast Chicken Legs and Thighs (31196736704).jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Roast_Chicken_Legs_and_Thighs_%2831196736704%29.jpg/960px-Roast_Chicken_Legs_and_Thighs_%2831196736704%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "0543e72ab47e65dd9a24d9cd104c4b1d67044f11267eda1c5bb9d4ffe6f918a8",
+    "bytes": 228973,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "土豆炖牛肉",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Beef_stew_with_potatoes_and_carrots_-_Massachusetts.jpg",
+    "author": "Daderot",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "asset": "recipe_photos/beef_potato.jpg",
+    "sampleNote": "摆盘示例：土豆牛肉炖菜，配菜和调味与本菜谱不同。",
+    "fileTitle": "File:Beef stew with potatoes and carrots - Massachusetts.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Beef_stew_with_potatoes_and_carrots_-_Massachusetts.jpg/960px-Beef_stew_with_potatoes_and_carrots_-_Massachusetts.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "382a41302215fd6c7bf515524e13b173174af0e399426b706bc770e4ada6ce7c",
+    "bytes": 275567,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 960
+    }
+  },
+  {
+    "recipeName": "香煎鸡胸肉",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Butterflied_chicken_breast.jpg",
+    "author": "The Bushranger",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "asset": "recipe_photos/pan_chicken.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:Butterflied chicken breast.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Butterflied_chicken_breast.jpg/960px-Butterflied_chicken_breast.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "1b4c9dc8967a04bb64440e65e3576b11b0bb953e122efbc51addcfe1a1893c23",
+    "bytes": 100825,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 914
+    }
+  },
+  {
+    "recipeName": "蒜蓉西兰花",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Stir-fried_broccoli.jpg",
+    "author": "Fumikas Sagisavas",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "asset": "recipe_photos/broccoli.jpg",
+    "sampleNote": "摆盘示例：清炒西兰花，不代表本餐成品。",
+    "fileTitle": "File:Stir-fried broccoli.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Stir-fried_broccoli.jpg/960px-Stir-fried_broccoli.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "e1865d8d220f3adec0fb57a4187923378253a38da15faffafa52c6349b73a874",
+    "bytes": 140878,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 738
+    }
+  },
+  {
+    "recipeName": "虾仁滑蛋",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fried_Egg_with_Shrimp.jpg",
+    "author": "Ceeseven",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "asset": "recipe_photos/shrimp_egg.jpg",
+    "sampleNote": "摆盘示例：虾仁炒蛋，照片的煎蛋形态与本菜谱嫩滑做法不同。",
+    "fileTitle": "File:Fried Egg with Shrimp.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Fried_Egg_with_Shrimp.jpg/960px-Fried_Egg_with_Shrimp.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "684341155b080c6c73dc6a9f3eba3acf56e3e84eac477e121872c6d954da2d08",
+    "bytes": 206682,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "白米饭",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:White_rice_(8523337943).jpg",
+    "author": "Carlos Gracia",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "asset": "recipe_photos/white_rice.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:White rice (8523337943).jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/White_rice_%288523337943%29.jpg/960px-White_rice_%288523337943%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "0822d99853f9c91ce4303dab4737469121e824b26b114aba459d82ccc796ef8a",
+    "bytes": 79310,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 638
+    }
+  },
+  {
+    "recipeName": "香煎三文鱼",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Salmon,_pan-seared_and_glazed,_with_Brussels_sprouts_and_root_vegetables_-_Massachusetts.jpg",
+    "author": "Daderot",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "asset": "recipe_photos/salmon.jpg",
+    "sampleNote": "摆盘示例：香煎三文鱼，酱汁和配菜与本菜谱不同。",
+    "fileTitle": "File:Salmon, pan-seared and glazed, with Brussels sprouts and root vegetables - Massachusetts.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Salmon%2C_pan-seared_and_glazed%2C_with_Brussels_sprouts_and_root_vegetables_-_Massachusetts.jpg/960px-Salmon%2C_pan-seared_and_glazed%2C_with_Brussels_sprouts_and_root_vegetables_-_Massachusetts.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "42d4ec99c4cc2195b807f1d6afd5bd4750888adf902e3fa0a8afbde1f596f881",
+    "bytes": 170015,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 960
+    }
+  },
+  {
+    "recipeName": "烤南瓜",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Skinned_Roast_Pumpkin_01.jpg",
+    "author": "Taylorderek",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "asset": "recipe_photos/roast_pumpkin.jpg",
+    "sampleNote": "摆盘示例：整只烤南瓜，本菜谱采用南瓜块。",
+    "fileTitle": "File:Skinned Roast Pumpkin 01.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Skinned_Roast_Pumpkin_01.jpg/960px-Skinned_Roast_Pumpkin_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "55ed13749acf32795b644175b7de1991954b362459b52ec647a43085634e4191",
+    "bytes": 222272,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 960
+    }
+  },
+  {
+    "recipeName": "冬瓜排骨汤",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dongguatang.pic.jpg",
+    "author": "Rocky231293",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "asset": "recipe_photos/wintermelon_soup.jpg",
+    "sampleNote": "摆盘示例：冬瓜猪肉清汤；照片采用瘦肉，与本菜谱排骨和切块不同。",
+    "fileTitle": "File:Dongguatang.pic.jpg",
+    "downloadUrl": "https://upload.wikimedia.org/wikipedia/commons/8/85/Dongguatang.pic.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+    "retrievedAt": "2026-10-12",
+    "sha256": "b4f01d00ac10a1f58b64be0ee4ef2e947062590e7d5113bc805dd2fc3cc81a39",
+    "bytes": 69067,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 1080,
+      "height": 1080
+    }
+  },
+  {
+    "recipeName": "蒸蛋羹",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%AE%80%E5%8D%95%E6%B8%85%E6%B0%B4%E8%92%B8%E8%9B%8B.jpg",
+    "author": "Suginami",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "asset": "recipe_photos/steamed_egg.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:简单清水蒸蛋.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/%E7%AE%80%E5%8D%95%E6%B8%85%E6%B0%B4%E8%92%B8%E8%9B%8B.jpg/960px-%E7%AE%80%E5%8D%95%E6%B8%85%E6%B0%B4%E8%92%B8%E8%9B%8B.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "94504e0e1023039a65adcf55cfa0465665778e376c0e47b705f03d3c6e828673",
+    "bytes": 89121,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 932
+    }
+  },
+  {
+    "recipeName": "清炒时蔬",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Stir_Fry_Vegetables_in_Pan_-_49825786843.jpg",
+    "author": "Alabama Extension",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "asset": "recipe_photos/mixed_vegetables.jpg",
+    "sampleNote": "摆盘示例：什锦蔬菜快炒，具体蔬菜请以本菜谱为准。",
+    "fileTitle": "File:Stir Fry Vegetables in Pan - 49825786843.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Stir_Fry_Vegetables_in_Pan_-_49825786843.jpg/960px-Stir_Fry_Vegetables_in_Pan_-_49825786843.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "509145ff666375bced568a5b7586e266710a246ace572418ad5b9359fe988390",
+    "bytes": 132222,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 700
+    }
+  },
+  {
+    "recipeName": "清蒸鲈鱼",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chinese_Steamed_Perch.jpg",
+    "author": "Kent Wang",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "asset": "recipe_photos/steamed_bass.jpg",
+    "sampleNote": "摆盘示例：同名菜品的参考照片，不代表本餐实拍成品。",
+    "fileTitle": "File:Chinese Steamed Perch.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Chinese_Steamed_Perch.jpg/960px-Chinese_Steamed_Perch.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "4ddc644e55108c1fc6eef442f2eedbe5f90da383c4808c57bf8b71b9ccde9405",
+    "bytes": 215241,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 720
+    }
+  },
+  {
+    "recipeName": "青椒肉丝",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chinjao_Rosu_(%E9%9D%92%E6%A4%92%E8%82%89%E7%B5%B2)_(27557347630).jpg",
+    "author": "pelican from Tokyo, Japan",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "asset": "recipe_photos/pepper_pork.jpg",
+    "sampleNote": "摆盘示例：青椒肉丝，照片的胡萝卜为版本配菜；请以本菜谱配料为准。",
+    "fileTitle": "File:Chinjao Rosu (青椒肉絲) (27557347630).jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Chinjao_Rosu_%28%E9%9D%92%E6%A4%92%E8%82%89%E7%B5%B2%29_%2827557347630%29.jpg/960px-Chinjao_Rosu_%28%E9%9D%92%E6%A4%92%E8%82%89%E7%B5%B2%29_%2827557347630%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "79e80d825471daac1288c7db6eaf3cfe58375d5edc7861ac9c6f3077b61de977",
+    "bytes": 120464,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 960,
+      "height": 640
+    }
+  },
+  {
+    "recipeName": "凉拌豆腐",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:TofuWithSoySauceAndCarrot.jpg",
+    "author": "Chris 73 / Wikimedia Commons",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "asset": "recipe_photos/cold_tofu.jpg",
+    "sampleNote": "摆盘示例：凉豆腐淋酱汁，胡萝卜为照片装饰；实际配料和调味请以本菜谱为准。",
+    "fileTitle": "File:TofuWithSoySauceAndCarrot.jpg",
+    "downloadUrl": "https://upload.wikimedia.org/wikipedia/commons/4/49/TofuWithSoySauceAndCarrot.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "retrievedAt": "2026-10-12",
+    "sha256": "098ce3b9b1234b339eb6f9f2062e3c4e4bdc3fc3b92869a29ad6dbbabcb86b8d",
+    "bytes": 87511,
+    "modifications": "保留 Wikimedia 提供的原图或官方小尺寸图片；应用仅在显示时居中裁剪，未改变菜品内容。",
+    "dimensions": {
+      "width": 723,
+      "height": 689
+    }
+  },
+  {
+    "recipeName": "洋葱炒鸡蛋",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%B4%8B%E8%91%B1%E7%82%92%E9%B8%A1%E8%9B%8B.jpg",
+    "author": "酋长大人",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "asset": "recipe_photos/onion_egg.jpg",
+    "sampleNote": "摆盘示例：同名家常菜照片，洋葱切法和调味以本菜谱为准。不是本餐实拍。",
+    "fileTitle": "File:洋葱炒鸡蛋.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/%E6%B4%8B%E8%91%B1%E7%82%92%E9%B8%A1%E8%9B%8B.jpg/960px-%E6%B4%8B%E8%91%B1%E7%82%92%E9%B8%A1%E8%9B%8B.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "2b1b5aead54d3586959c3d723f065873b86b42e6be261296238e34a9e8edd3a2",
+    "bytes": 258319,
+    "modifications": "Commons服务器缩略图；未改食品内容；界面按卡片比例裁切。"
+  },
+  {
+    "recipeName": "蒜蓉粉丝蒸虾",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Food_%E8%92%9C%E6%B3%A5%E7%B2%89%E7%B5%B2%E8%92%B8%E8%97%8D%E8%9D%A6,_%E5%8F%81%E5%92%8C%E9%99%A2,_%E5%8F%83%E5%92%8C%E9%99%A2,_%E5%8F%B0%E7%81%A3%E9%A2%A8%E6%A0%BC%E9%A3%B2%E9%A3%9F,_%E5%8F%B0%E5%8C%97_(23357773213).jpg",
+    "author": "bryan... from Taipei, Taiwan",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "asset": "recipe_photos/garlic_shrimp.jpg",
+    "sampleNote": "摆盘示例：蒜泥粉丝蒸蓝虾餐厅版本，虾的品种、开背和摆盘与本菜谱不同。不是本餐实拍。",
+    "fileTitle": "File:Food 蒜泥粉絲蒸藍蝦, 叁和院, 參和院, 台灣風格飲食, 台北 (23357773213).jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Food_%E8%92%9C%E6%B3%A5%E7%B2%89%E7%B5%B2%E8%92%B8%E8%97%8D%E8%9D%A6%2C_%E5%8F%81%E5%92%8C%E9%99%A2%2C_%E5%8F%83%E5%92%8C%E9%99%A2%2C_%E5%8F%B0%E7%81%A3%E9%A2%A8%E6%A0%BC%E9%A3%B2%E9%A3%9F%2C_%E5%8F%B0%E5%8C%97_%2823357773213%29.jpg/960px-Food_%E8%92%9C%E6%B3%A5%E7%B2%89%E7%B5%B2%E8%92%B8%E8%97%8D%E8%9D%A6%2C_%E5%8F%81%E5%92%8C%E9%99%A2%2C_%E5%8F%83%E5%92%8C%E9%99%A2%2C_%E5%8F%B0%E7%81%A3%E9%A2%A8%E6%A0%BC%E9%A3%B2%E9%A3%9F%2C_%E5%8F%B0%E5%8C%97_%2823357773213%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "5c5f5d61b5b42074d1e44314554da4c2d494249104d08f9f599e79563e07141b",
+    "bytes": 177773,
+    "modifications": "Commons服务器缩略图；未改食品内容；界面按卡片比例裁切。"
+  },
+  {
+    "recipeName": "红烧鸡翅",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:5%E6%9C%8815%E6%97%A5_%E8%B1%89%E6%B1%81%E9%9B%9E%E7%BF%BC.jpg",
+    "author": "Singzy",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "asset": "recipe_photos/braised_wings.jpg",
+    "sampleNote": "摆盘示例：酱汁烧鸡翅参考照片，含额外葱类配菜，酱汁和调味与本菜谱不同。不是本餐实拍。",
+    "fileTitle": "File:5月15日 豉汁雞翼.jpg",
+    "downloadUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/5%E6%9C%8815%E6%97%A5_%E8%B1%89%E6%B1%81%E9%9B%9E%E7%BF%BC.jpg/960px-5%E6%9C%8815%E6%97%A5_%E8%B1%89%E6%B1%81%E9%9B%9E%E7%BF%BC.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "retrievedAt": "2026-10-12",
+    "sha256": "82628959a57d60fe49bfe85774ee1f5466ff3dfac210fd5fc30b2f34c45eb891",
+    "bytes": 154317,
+    "modifications": "Commons服务器缩略图；未改食品内容；界面按卡片比例裁切。"
+  }
+]

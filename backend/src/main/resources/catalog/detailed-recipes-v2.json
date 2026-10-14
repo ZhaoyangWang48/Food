@@ -1,0 +1,5295 @@
+[
+  {
+    "name": "番茄炒蛋",
+    "category": "热菜",
+    "flavor": "酸甜|咸鲜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "番茄",
+        "quantity": 300,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "鸡蛋",
+        "quantity": 3,
+        "unit": "个",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "切番茄",
+        "instructionText": "番茄洗净去硬蒂，切成约2厘米块；先备好盛蛋的干净碗。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "切块均匀，保留汁水一起入锅。",
+        "completionCriteria": "没有硬蒂，大小接近。",
+        "troubleshooting": "偏硬的番茄切小一点，后面可加少量水焖软。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "打散蛋液",
+        "instructionText": "3个鸡蛋磕入另一碗，加入约一半盐，搅至蛋白不再成条。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "先逐个打入小碗检查，再合并。",
+        "completionCriteria": "蛋液颜色均匀，无碎壳。",
+        "troubleshooting": "发现碎壳先取出，不直接在锅上磕蛋。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "炒蛋盛出",
+        "instructionText": "炒锅中火预热，加入约10毫升油；蛋液下锅后轻推成大块，熟后盛出。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "底部凝固后再推，保留大块。",
+        "completionCriteria": "蛋块凝固，没有流动蛋液。",
+        "troubleshooting": "锅太热立即调小火；蛋液未熟继续轻推。",
+        "safetyNote": "蛋液须彻底凝固；蛋类菜肴中心至少71°C。",
+        "continuousGroup": "番茄炒蛋热锅",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炒出番茄汁",
+        "instructionText": "原锅加入余油和番茄，中大火翻炒，铲背轻压软块。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "让番茄汁融入锅底，不挤成全泥。",
+        "completionCriteria": "番茄明显软化，锅底有红色汁水。",
+        "troubleshooting": "汁少可加20–30毫升水；出现焦色先降火。",
+        "safetyNote": null,
+        "continuousGroup": "番茄炒蛋热锅",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "回蛋调味",
+        "instructionText": "倒回蛋块和剩余盐，轻轻翻匀，让番茄汁裹住鸡蛋。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "翻拌而不是不断切碎蛋块。",
+        "completionCriteria": "整锅热透，蛋块均匀挂汁。",
+        "troubleshooting": "太稀开盖略收汁，勿长时间炒干。",
+        "safetyNote": null,
+        "continuousGroup": "番茄炒蛋热锅",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "关火装盘",
+        "instructionText": "尝味后关火，连汁装盘；尽快上桌。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "装盘前再试一次咸淡。",
+        "completionCriteria": "无流动生蛋液，已关火。",
+        "troubleshooting": "过咸可搭配原味主食，下次减少盐。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "清炒油麦菜",
+    "category": "热菜",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "油麦菜",
+        "quantity": 350,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "大蒜",
+        "quantity": 10,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 12,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "逐叶清洗",
+        "instructionText": "去除老叶根部，逐叶冲洗叶柄夹缝，切约5厘米段。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "粗叶柄与嫩叶分开，便于先后入锅。",
+        "completionCriteria": "叶柄无泥沙，无腐败叶片。",
+        "troubleshooting": "不要依靠久泡代替逐叶清洗。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "沥水切蒜",
+        "instructionText": "充分甩干或沥干菜叶，大蒜切末；盐放手边。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "沥水减少锅温骤降和飞溅。",
+        "completionCriteria": "菜上没有成滴积水。",
+        "troubleshooting": "洗后太湿可用干净沥水篮再甩几次。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "温油出蒜香",
+        "instructionText": "炒锅中火热锅加油，蒜末下锅短炒。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "蒜末刚出香就下菜，不等深褐色。",
+        "completionCriteria": "蒜香出现，蒜末仍浅色。",
+        "troubleshooting": "已焦苦的蒜末应另起锅，勿继续拌入。",
+        "safetyNote": null,
+        "continuousGroup": "油麦菜快炒",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "先炒叶柄",
+        "instructionText": "先下较厚叶柄，转中大火持续翻动。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "铺开接触锅面。",
+        "completionCriteria": "叶柄颜色变亮，开始变软。",
+        "troubleshooting": "锅小可分两批，不要压成厚堆。",
+        "safetyNote": null,
+        "continuousGroup": "油麦菜快炒",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "下叶快速翻匀",
+        "instructionText": "加入嫩叶和盐，翻炒至叶片塌软。",
+        "durationSeconds": 75,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "盐接近完成时加，减少大量出水。",
+        "completionCriteria": "叶片软化、叶柄熟且有脆感。",
+        "troubleshooting": "仍硬可沿锅边加一小勺水继续翻炒。",
+        "safetyNote": null,
+        "continuousGroup": "油麦菜快炒",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 56,
+        "maxDurationSeconds": 112,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "立即出锅",
+        "instructionText": "关火立即装盘，不留在热锅中焖着。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "浅盘盛放避免继续积热。",
+        "completionCriteria": "无明显生硬叶柄，未焦糊。",
+        "troubleshooting": "出水很多时少带汤汁装盘。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "冬瓜排骨汤",
+    "category": "汤",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "冬瓜",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "排骨",
+        "quantity": 450,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生姜",
+        "quantity": 15,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 3,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "分开切配",
+        "instructionText": "冬瓜去皮去瓤切2–3厘米块，姜切片；排骨用独立刀板处理。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "冬瓜不要切太薄，以免炖散。",
+        "completionCriteria": "配菜与生排骨分开放置。",
+        "troubleshooting": "排骨有碎骨时仔细剔除。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "冷水焯排骨",
+        "instructionText": "排骨入锅，加冷水没过；加热到沸腾，撇去浮沫，捞出沥水。",
+        "durationSeconds": 480,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中大火",
+        "technique": "焯水后换干净锅和热水炖汤。",
+        "completionCriteria": "浮沫明显减少，表面已收紧。",
+        "troubleshooting": "不要把焯水当作已熟，后面仍须充分炖煮。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 360,
+        "maxDurationSeconds": 720,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "加水煮开",
+        "instructionText": "排骨与姜入汤锅，加约1.2升热水，再煮开后转小火。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "煮开后小火",
+        "technique": "水量一次基本加够，中途补水用热水。",
+        "completionCriteria": "锅中持续轻微翻滚。",
+        "troubleshooting": "沸腾过猛时调小火，避免汤快速耗尽。",
+        "safetyNote": null,
+        "continuousGroup": "排骨汤炖煮",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炖软排骨",
+        "instructionText": "半盖锅保持小火炖约40分钟，每15分钟检查汤量。",
+        "durationSeconds": 2400,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "锅具和灶台持续占用；厨师可做其他准备。",
+        "completionCriteria": "排骨变软，筷子较容易插入肉中。",
+        "troubleshooting": "仍韧就补热水延长；低于肉面及时补水。",
+        "safetyNote": null,
+        "continuousGroup": "排骨汤炖煮",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 1800,
+        "maxDurationSeconds": 3600,
+        "reminderNote": "排骨变软，筷子较容易插入肉中。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "加入冬瓜",
+        "instructionText": "开盖放冬瓜，轻拌并等汤重新沸腾。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中火后小火",
+        "technique": "分散放入，不让冬瓜挤在锅边。",
+        "completionCriteria": "汤再次微沸。",
+        "troubleshooting": "冬瓜块太大可分切后放入。",
+        "safetyNote": null,
+        "continuousGroup": "排骨汤炖煮",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "煮透冬瓜",
+        "instructionText": "小火继续煮约12分钟，到时检查冬瓜和排骨。",
+        "durationSeconds": 720,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "冬瓜变半透明后及时检查，不追求化成泥。",
+        "completionCriteria": "冬瓜可轻松扎透，排骨熟软。",
+        "troubleshooting": "排骨仍不软则先捞冬瓜，继续炖排骨。",
+        "safetyNote": null,
+        "continuousGroup": "排骨汤炖煮",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 540,
+        "maxDurationSeconds": 1080,
+        "reminderNote": "冬瓜可轻松扎透，排骨熟软。",
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "调味盛汤",
+        "instructionText": "少量多次加盐，关火后盛入耐热汤碗。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "汤浓缩后再放盐较容易控制咸度。",
+        "completionCriteria": "肉已熟透，汤量合适。",
+        "troubleshooting": "太浓咸可补热水并重新煮开。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "凉拌豆腐",
+    "category": "凉菜",
+    "flavor": "清淡|蒜香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "豆腐",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "香油",
+        "quantity": 8,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "大蒜",
+        "quantity": 8,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "确认豆腐用途",
+        "instructionText": "检查保质期和包装储存说明；使用冷藏新鲜豆腐，按包装要求加热。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "即食型与需加热型不能仅凭外观判断。",
+        "completionCriteria": "包装完好，没有异味或黏液。",
+        "troubleshooting": "胀袋、异味或保存不当时弃用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "切块备料",
+        "instructionText": "豆腐切约2厘米块；蒜用清洁刀板切末，备干净沥水器。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "豆腐轻拿，用宽铲移动。",
+        "completionCriteria": "块形完整，蒜末均匀。",
+        "troubleshooting": "太嫩易碎时改用勺分块。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "烧水热透",
+        "instructionText": "锅中水煮开，轻放豆腐，保持微沸至中心热透。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "微沸",
+        "technique": "不要大力搅动或猛沸。",
+        "completionCriteria": "豆腐各块中心热透，按包装完成加热。",
+        "troubleshooting": "若包装规定更长时间，按包装执行。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "沥水降温",
+        "instructionText": "用清洁漏勺取出沥干，在浅盘稍降温；不使用接触过生肉的器具。",
+        "durationSeconds": 300,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "短时间降温后拌制；需要等候就及时冷藏。",
+        "completionCriteria": "无明显积水，适合入口。",
+        "troubleshooting": "不是放到室温长时间等待；不能及时吃就冷藏。",
+        "safetyNote": "易腐食物在室温不超过2小时；炎热超过32°C时不超过1小时。",
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": "无明显积水，适合入口。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "调汁均匀淋上",
+        "instructionText": "生抽、香油和蒜末混合，沿豆腐表面均匀淋入。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "用淋汁代替大力翻拌。",
+        "completionCriteria": "每块都有调味汁，未碎成泥。",
+        "troubleshooting": "偏咸则减少调味汁，不再额外加盐。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "尽快食用",
+        "instructionText": "用干净餐具分食，剩余部分及时放入带盖容器冷藏。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "冷盘与生肉操作区分开。",
+        "completionCriteria": "即食餐具清洁。",
+        "troubleshooting": "放置时间过长或保存情况不明时不继续食用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "土豆炖牛肉",
+    "category": "热菜",
+    "flavor": "浓郁",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "牛腩",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "土豆",
+        "quantity": 300,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生姜",
+        "quantity": 15,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 20,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "牛腩切块",
+        "instructionText": "牛腩逆明显肌纤维切成约3厘米块，姜切片；生熟刀板分开。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "块大小一致，厚筋可修整。",
+        "completionCriteria": "没有过大的连筋肉块。",
+        "troubleshooting": "冷藏肉较容易切，勿室温长时间解冻。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "焯去浮沫",
+        "instructionText": "牛腩冷水下锅，烧沸后撇沫，捞出用温水去掉附着浮沫。",
+        "durationSeconds": 480,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中大火",
+        "technique": "焯水只处理浮沫，不代表已经炖熟。",
+        "completionCriteria": "肉块表面收紧，浮沫减少。",
+        "troubleshooting": "血沫多时换清洁热水炖制。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 360,
+        "maxDurationSeconds": 720,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "建立小火炖煮",
+        "instructionText": "牛腩、姜及约900毫升热水入锅，烧开后半盖转小火。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "煮开后小火",
+        "technique": "保留稳定微沸，不把锅盖封死。",
+        "completionCriteria": "汤面缓慢冒泡。",
+        "troubleshooting": "锅太宽蒸发快时补热水。",
+        "safetyNote": null,
+        "continuousGroup": "牛肉炖煮",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炖至接近软",
+        "instructionText": "小火炖约60分钟，每20分钟看一次水量。",
+        "durationSeconds": 3600,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "等待阶段占灶台，主动操作时间很少。",
+        "completionCriteria": "筷子能插入肉块但仍有轻微阻力。",
+        "troubleshooting": "仍硬继续炖15分钟再检查，不急着加土豆。",
+        "safetyNote": null,
+        "continuousGroup": "牛肉炖煮",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 2700,
+        "maxDurationSeconds": 5400,
+        "reminderNote": "筷子能插入肉块但仍有轻微阻力。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "切土豆并加入",
+        "instructionText": "土豆去皮去芽眼，切约3厘米块，加入炖锅和生抽。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "土豆后放，避免牛肉没软土豆已散。",
+        "completionCriteria": "土豆大致浸在汤里。",
+        "troubleshooting": "发绿、严重发芽或苦味土豆不用。",
+        "safetyNote": null,
+        "continuousGroup": "牛肉炖煮",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "炖软土豆",
+        "instructionText": "再炖约18分钟，轻推锅底检查是否粘锅。",
+        "durationSeconds": 1080,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "保持足够汤汁覆盖锅底。",
+        "completionCriteria": "土豆可扎透，牛肉软熟。",
+        "troubleshooting": "土豆已软而肉硬时先取出土豆继续炖肉。",
+        "safetyNote": null,
+        "continuousGroup": "牛肉炖煮",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 810,
+        "maxDurationSeconds": 1620,
+        "reminderNote": "土豆可扎透，牛肉软熟。",
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "开盖收汁",
+        "instructionText": "尝味，开盖稍收汁后关火装盘。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中小火",
+        "technique": "汁略浓即可，不必烧到全干。",
+        "completionCriteria": "牛肉熟软、土豆不生硬。",
+        "troubleshooting": "变干就补热水，勿用大火硬烧。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "宫保鸡丁",
+    "category": "热菜",
+    "flavor": "酸甜|咸香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "鸡胸肉",
+        "quantity": 300,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "花生",
+        "quantity": 60,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "青椒",
+        "quantity": 100,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "香醋",
+        "quantity": 10,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "白糖",
+        "quantity": 5,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "核对过敏并切丁",
+        "instructionText": "确认花生及大豆相关限制；鸡胸切约1.5厘米丁，青椒切相近大小。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "鸡肉最后处理，完成后洗手清理刀板。",
+        "completionCriteria": "配菜、生肉各放一碗。",
+        "troubleshooting": "花生过敏时不要只在出锅时挑掉花生，改选其他菜。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "调家常宫保汁",
+        "instructionText": "生抽、香醋、糖加约20毫升水调匀；这是青椒少辣家常版。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "所有调味先混合，快炒时不用逐瓶寻找。",
+        "completionCriteria": "糖基本溶解。",
+        "troubleshooting": "想更辣在菜单阶段选其他版本，不临场隐瞒新增配料。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "准备熟花生",
+        "instructionText": "使用无哈喇味的熟花生；若为生花生，先小火干炒并不断翻动至熟香。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "小火",
+        "technique": "熟花生可跳过加热，但仍检查储存情况。",
+        "completionCriteria": "花生内部熟透、没有焦苦味。",
+        "troubleshooting": "表面焦了内部仍生则火太大，降火重做。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炒鸡丁",
+        "instructionText": "锅中加油中火热锅，下鸡丁铺开再翻炒。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "一次不要塞满锅，避免只出水不煎炒。",
+        "completionCriteria": "鸡丁各面熟化，最厚粒符合安全温度。",
+        "troubleshooting": "中心未熟就继续加热；不能只靠外层颜色。",
+        "safetyNote": "禽肉最厚处中心至少74°C，探针避开骨头；时间和表面颜色不能代替测温。",
+        "continuousGroup": "宫保快炒",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "下青椒",
+        "instructionText": "放入青椒翻炒至颜色明亮、略微软化。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "保持翻动，防止小鸡丁过度焦化。",
+        "completionCriteria": "青椒无明显生硬感。",
+        "troubleshooting": "锅底干时加一小勺水。",
+        "safetyNote": null,
+        "continuousGroup": "宫保快炒",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "淋汁裹匀",
+        "instructionText": "倒入调好的汁，快速翻匀，让汁稍浓并裹住鸡丁。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "汁量少，避免大火一下烧干。",
+        "completionCriteria": "调汁沸腾，鸡丁表面挂汁。",
+        "troubleshooting": "太稀稍收汁，太干补少量热水。",
+        "safetyNote": null,
+        "continuousGroup": "宫保快炒",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "最后拌花生",
+        "instructionText": "加入熟花生拌几下，关火装盘。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "关火前小火",
+        "technique": "花生最后放保持口感。",
+        "completionCriteria": "整盘熟透、花生均匀分布。",
+        "troubleshooting": "久等上桌时花生可临上桌再拌。",
+        "safetyNote": null,
+        "continuousGroup": "宫保快炒",
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "家常豆腐",
+    "category": "热菜",
+    "flavor": "咸鲜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "豆腐",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "青椒",
+        "quantity": 100,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "切块沥水",
+        "instructionText": "选适合煎制的老豆腐，切约1厘米厚块，沥干并吸去表面水分。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "厚度一致，不将嫩豆腐硬套煎法。",
+        "completionCriteria": "表面无明显水滴。",
+        "troubleshooting": "含水太多先延长沥水，减少热油飞溅。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "青椒切片",
+        "instructionText": "青椒去蒂籽切片，生抽加30毫升水备用。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "配菜和调汁先备齐。",
+        "completionCriteria": "配料都在灶边手边。",
+        "troubleshooting": "不吃青椒可在菜单中换菜，勿临时漏掉备料。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "煎第一面",
+        "instructionText": "炒锅中火热锅加油，豆腐单层铺开，保持2–3分钟。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "入锅后不要立刻推动。",
+        "completionCriteria": "底面形成浅金黄壳，能轻推离锅。",
+        "troubleshooting": "黏底先略等，不强行撬碎。",
+        "safetyNote": null,
+        "continuousGroup": "豆腐煎烧",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "翻面煎黄",
+        "instructionText": "用宽铲逐块翻面，煎另一面。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "一次翻面即可，避免反复折腾。",
+        "completionCriteria": "两面浅金黄，内部热透。",
+        "troubleshooting": "边缘焦得快就降火并调整锅的位置。",
+        "safetyNote": null,
+        "continuousGroup": "豆腐煎烧",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "加入青椒和汁",
+        "instructionText": "加入青椒及稀释生抽，轻推豆腐让调味流入。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "用推锅和轻翻代替切拌。",
+        "completionCriteria": "青椒熟软，调汁已经煮开。",
+        "troubleshooting": "汁太少可再补一勺水。",
+        "safetyNote": null,
+        "continuousGroup": "豆腐煎烧",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "收汁出锅",
+        "instructionText": "略收汁后关火，豆腐整块盛出。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中小火",
+        "technique": "生抽含盐，先尝再决定是否额外调味。",
+        "completionCriteria": "豆腐内外热透且保持形状。",
+        "troubleshooting": "过咸不要再收浓，少带汁装盘。",
+        "safetyNote": null,
+        "continuousGroup": "豆腐煎烧",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "小米粥",
+    "category": "主食",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "小米",
+        "quantity": 150,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "淘洗小米",
+        "instructionText": "小米检查杂质，快速淘洗1–2次后沥水。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不反复大力搓洗。",
+        "completionCriteria": "无可见杂质。",
+        "troubleshooting": "有霉味或虫蛀严重不用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "加足水烧开",
+        "instructionText": "锅中加约1.5升水，预留至少三分之一空间，烧开。",
+        "durationSeconds": 420,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中大火",
+        "technique": "水量为起点，按期望稀稠和锅具调整。",
+        "completionCriteria": "水充分沸腾。",
+        "troubleshooting": "小锅换大锅，避免满锅后溢出。",
+        "safetyNote": null,
+        "continuousGroup": "小米粥煮制",
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 315,
+        "maxDurationSeconds": 630,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "入米转小火",
+        "instructionText": "缓慢倒小米，沿锅底搅开，重新沸腾后转小火。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "锅盖留缝，不密闭大火煮。",
+        "completionCriteria": "米粒散开，锅边没有持续溢泡。",
+        "troubleshooting": "快溢锅时立即移开锅盖并调小火。",
+        "safetyNote": null,
+        "continuousGroup": "小米粥煮制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "轻煮检查",
+        "instructionText": "小火煮约25分钟，每5–10分钟看锅并轻刮锅底。",
+        "durationSeconds": 1500,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "等待仍占用灶台，提醒不等于无人看管。",
+        "completionCriteria": "米粒开花变软，粥液渐稠。",
+        "troubleshooting": "底部发糊时不刮焦层进粥，转移未糊部分。",
+        "safetyNote": null,
+        "continuousGroup": "小米粥煮制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 1125,
+        "maxDurationSeconds": 2250,
+        "reminderNote": "米粒开花变软，粥液渐稠。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "调整稀稠",
+        "instructionText": "尝一小勺确认米心不硬；太稠补热水煮匀。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "稀稠会在放凉后进一步变化。",
+        "completionCriteria": "无硬米心，符合希望的稠度。",
+        "troubleshooting": "仍夹生继续小火煮并补水。",
+        "safetyNote": null,
+        "continuousGroup": "小米粥煮制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "关火分碗",
+        "instructionText": "关火稍降温后盛入碗，避免直接大口入口。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "热粥黏度高，烫伤后不易散热。",
+        "completionCriteria": "灶台关闭，温度适合入口。",
+        "troubleshooting": "不能及时食用的余粥及时分小份冷藏。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "洋葱炒鸡蛋",
+    "category": "热菜",
+    "flavor": "咸香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "洋葱",
+        "quantity": 250,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "鸡蛋",
+        "quantity": 3,
+        "unit": "个",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "切洋葱",
+        "instructionText": "洋葱去外皮和根，切约5毫米丝，散开备用。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "粗细一致以便同时熟。",
+        "completionCriteria": "无硬根和干皮。",
+        "troubleshooting": "切完先清理刀板再处理蛋。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "调蛋液",
+        "instructionText": "鸡蛋逐个磕入碗，加入一半盐打散。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "搅至无明显蛋白条。",
+        "completionCriteria": "均匀无碎壳。",
+        "troubleshooting": "发现异常气味的蛋不用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "炒熟鸡蛋",
+        "instructionText": "中火热锅加约10毫升油，下蛋液轻推成块，熟后盛出。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "蛋凝固后及时盛出以免干老。",
+        "completionCriteria": "没有流动生蛋液。",
+        "troubleshooting": "火太猛会迅速褐化，先降火。",
+        "safetyNote": "蛋液须彻底凝固；蛋类菜肴中心至少71°C。",
+        "continuousGroup": "洋葱炒蛋",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炒软洋葱",
+        "instructionText": "原锅补余油，下洋葱持续翻炒。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "边炒边拨散，让锅面均匀接触。",
+        "completionCriteria": "洋葱边缘透明，中间仍略有脆感。",
+        "troubleshooting": "焦得太快加一小勺水并降火。",
+        "safetyNote": null,
+        "continuousGroup": "洋葱炒蛋",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "回蛋合炒",
+        "instructionText": "倒回鸡蛋，加剩余盐，轻翻均匀。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "不要铲碎所有蛋块。",
+        "completionCriteria": "蛋和洋葱都热透。",
+        "troubleshooting": "洋葱仍辛辣生硬可再炒片刻。",
+        "safetyNote": null,
+        "continuousGroup": "洋葱炒蛋",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "关火装盘",
+        "instructionText": "尝味关火，立即盛出。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "利用余温，不留锅中久焖。",
+        "completionCriteria": "蛋熟透，洋葱口感合适。",
+        "troubleshooting": "过咸下次减少盐，勿再加生抽叠盐。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "清炒菠菜",
+    "category": "热菜",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "菠菜",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "大蒜",
+        "quantity": 10,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 12,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "清洗根叶",
+        "instructionText": "菠菜剪除老根黄叶，逐叶清洗泥沙，粗梗与叶分开。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "根部夹缝重点冲洗。",
+        "completionCriteria": "清水中看不到明显泥沙。",
+        "troubleshooting": "不要将泥沙藏在整把菠菜中直接下锅。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "烧水切蒜",
+        "instructionText": "足量水烧开，同时把蒜切末。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "大火烧开",
+        "technique": "先烧水再下菜，避免长时间浸温水。",
+        "completionCriteria": "锅水沸腾，蒜末已备好。",
+        "troubleshooting": "锅太小分批焯。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "短时焯菠菜",
+        "instructionText": "先下梗再下叶，焯至变软后捞出。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "沸水",
+        "technique": "焯水弃去，菜充分沥水。",
+        "completionCriteria": "梗略软，叶片塌下。",
+        "troubleshooting": "不要焯到叶片发黄糊烂。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "沥水出蒜香",
+        "instructionText": "菠菜沥水；炒锅中火加油，蒜末短炒。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "蒜刚出香即加入菠菜。",
+        "completionCriteria": "蒜浅色无焦味。",
+        "troubleshooting": "菠菜湿时先沥干，减少水汤。",
+        "safetyNote": null,
+        "continuousGroup": "菠菜快炒",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "翻匀加盐",
+        "instructionText": "放菠菜，快速翻匀加盐。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "已焯熟，合炒主要是调味。",
+        "completionCriteria": "菠菜热透、调味均匀。",
+        "troubleshooting": "盐结团时轻翻拨散，不反复久炒。",
+        "safetyNote": null,
+        "continuousGroup": "菠菜快炒",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "装盘上桌",
+        "instructionText": "关火立即装盘。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不在锅中焖放。",
+        "completionCriteria": "菜叶柔软，无泥沙。",
+        "troubleshooting": "汤汁多时少带汤装盘。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "清蒸鲈鱼",
+    "category": "热菜",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "鲈鱼",
+        "quantity": 600,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生姜",
+        "quantity": 20,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 20,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "检查处理鱼",
+        "instructionText": "使用已去鳞鳃内脏的鲈鱼，清除残留并擦干；表面两侧各划浅刀。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "鱼厚而非总重量决定蒸制检查重点。",
+        "completionCriteria": "鳃和内脏处理完整，无异味。",
+        "troubleshooting": "未经清理的鱼先完成处理，不直接上锅。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "姜片垫盘",
+        "instructionText": "姜一半切片垫盘，一半切细丝；鱼放盘上架出蒸汽通道。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "盘子能放入蒸锅并留出流通空间。",
+        "completionCriteria": "鱼不紧贴盘底，锅盖能盖严。",
+        "troubleshooting": "盘过大堵满蒸孔时换合适盘。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "蒸锅烧开",
+        "instructionText": "锅中加足水，放蒸架，烧至蒸汽充足。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "大火",
+        "technique": "预计水量要覆盖整个蒸制阶段。",
+        "completionCriteria": "水沸腾且持续出蒸汽。",
+        "troubleshooting": "水不足补热水，不让锅烧干。",
+        "safetyNote": null,
+        "continuousGroup": "鲈鱼蒸制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "上锅计时",
+        "instructionText": "戴隔热手套放鱼盘，盖锅，保持稳定蒸汽。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "中大火",
+        "technique": "开盖动作快，避免蒸汽大幅散失。",
+        "completionCriteria": "锅盖就位，蒸汽恢复。",
+        "troubleshooting": "鱼接触锅盖则调整放置。",
+        "safetyNote": null,
+        "continuousGroup": "鲈鱼蒸制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "蒸熟鱼肉",
+        "instructionText": "蒸约10–12分钟后检查最厚处，具体按鱼厚度延长。",
+        "durationSeconds": 660,
+        "activeCook": false,
+        "equipmentType": "蒸锅",
+        "heatLevel": "中大火",
+        "technique": "不频繁开盖；到时只是检查节点。",
+        "completionCriteria": "最厚处测温符合安全标准，肉质熟透。",
+        "troubleshooting": "温度未达就续蒸2分钟后再测。",
+        "safetyNote": "鱼最厚处中心至少63°C；注意检查鱼刺。",
+        "continuousGroup": "鲈鱼蒸制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 480,
+        "maxDurationSeconds": 1200,
+        "reminderNote": "最厚处测温符合安全标准，肉质熟透。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "取盘倒蒸汁",
+        "instructionText": "关火，避开蒸汽揭盖，取盘并倒去大部分蒸汁。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "关火",
+        "technique": "盘很烫，用稳固夹具。",
+        "completionCriteria": "已关火，鱼盘安全移出。",
+        "troubleshooting": "蒸汁倒不稳可用勺舀出。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "淋汁上桌",
+        "instructionText": "淋上生抽，撒姜丝，趁热上桌并提醒有鱼刺。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "先尝蒸鱼本身，再决定酱汁量。",
+        "completionCriteria": "鱼熟透且味道适中。",
+        "troubleshooting": "避免用腌生鱼的汁直接淋成品。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "烤南瓜",
+    "category": "热菜",
+    "flavor": "清甜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "南瓜",
+        "quantity": 500,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 10,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "清理切块",
+        "instructionText": "南瓜洗净去籽，去除过硬外皮，切约1.5厘米厚块。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "同一烤盘厚度相近，避免一半焦一半硬。",
+        "completionCriteria": "无籽瓤，块形均匀。",
+        "troubleshooting": "刀难切时换稳固砧板，不用手悬空切。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "拌油平铺",
+        "instructionText": "南瓜拌油和盐，单层铺盘，块之间留小缝。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "薄薄裹油即可，不把盘塞满。",
+        "completionCriteria": "无明显堆叠。",
+        "troubleshooting": "太多就分盘分次；不要让油积在纸上。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "预热烤箱",
+        "instructionText": "设置上下火200°C预热，准备铺烘焙纸的烤盘。",
+        "durationSeconds": 600,
+        "activeCook": false,
+        "equipmentType": "烤箱",
+        "heatLevel": "200°C",
+        "technique": "预热按设备提示，不仅看计时。",
+        "completionCriteria": "烤箱达到设定温度。",
+        "troubleshooting": "设备温差大时使用烤箱温度计核对。",
+        "safetyNote": null,
+        "continuousGroup": "南瓜烘烤",
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 450,
+        "maxDurationSeconds": 900,
+        "reminderNote": "烤箱达到设定温度。",
+        "stepOrder": 3,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "入炉烘烤",
+        "instructionText": "确认预热完成后放中层，烤约20分钟，中途观察上色情况。",
+        "durationSeconds": 1200,
+        "activeCook": false,
+        "equipmentType": "烤箱",
+        "heatLevel": "200°C",
+        "technique": "较小块先熟，靠后区域可能上色更快。",
+        "completionCriteria": "边缘微褐、叉子能穿透最厚块。",
+        "troubleshooting": "外面已焦内部硬时降低温度并延长。",
+        "safetyNote": null,
+        "continuousGroup": "南瓜烘烤",
+        "dependsOnOrders": [
+          2,
+          3
+        ],
+        "minDurationSeconds": 900,
+        "maxDurationSeconds": 1800,
+        "reminderNote": "边缘微褐、叉子能穿透最厚块。",
+        "stepOrder": 4,
+        "dependsOnCsv": "2,3"
+      },
+      {
+        "shortTitle": "检查调整",
+        "instructionText": "戴隔热手套轻拉烤盘，扎最厚块，未软就续烤3–5分钟。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "烤箱",
+        "heatLevel": "按需续烤",
+        "technique": "不同南瓜含水量不同，按软度判断。",
+        "completionCriteria": "中心没有硬芯。",
+        "troubleshooting": "不靠表面颜色独自判断。",
+        "safetyNote": null,
+        "continuousGroup": "南瓜烘烤",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "稍凉装盘",
+        "instructionText": "关烤箱，取盘稍降温后装盘。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "烤盘放耐热垫，远离儿童可碰位置。",
+        "completionCriteria": "烤箱关闭，南瓜熟软。",
+        "troubleshooting": "过干可搭配汤或清淡菜，不再长烤。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "烤鸡腿",
+    "category": "热菜",
+    "flavor": "咸香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "鸡腿",
+        "quantity": 600,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 25,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "黑胡椒",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "处理鸡腿",
+        "instructionText": "鸡腿冷藏解冻后擦干，厚肉处划浅刀，用独立容器装。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不冲洗生禽造成飞溅，擦拭后清洁台面。",
+        "completionCriteria": "无残冰，表面干爽。",
+        "troubleshooting": "未解冻透先完成安全解冻。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "调味冷藏",
+        "instructionText": "鸡腿拌生抽和黑胡椒，放有盖容器冷藏入味约20分钟。",
+        "durationSeconds": 1200,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "等待期间放冰箱，不能室温久放。",
+        "completionCriteria": "调味均匀且一直冷藏。",
+        "troubleshooting": "急用可缩短腌制，但不缩短加热安全判断。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 900,
+        "maxDurationSeconds": 1800,
+        "reminderNote": "调味均匀且一直冷藏。",
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "预热烤箱",
+        "instructionText": "烤箱上下火200°C预热，烤盘加架或铺烘焙纸。",
+        "durationSeconds": 600,
+        "activeCook": false,
+        "equipmentType": "烤箱",
+        "heatLevel": "200°C",
+        "technique": "预热可与冷藏入味并行。",
+        "completionCriteria": "设备达到预热温度。",
+        "troubleshooting": "烤盘不能直接接触发热管。",
+        "safetyNote": null,
+        "continuousGroup": "鸡腿烘烤",
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 450,
+        "maxDurationSeconds": 900,
+        "reminderNote": "设备达到预热温度。",
+        "stepOrder": 3,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "摆盘入炉",
+        "instructionText": "鸡腿单层留缝摆盘，弃掉接触过生鸡的剩余腌汁。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "烤箱",
+        "heatLevel": "200°C",
+        "technique": "厚端不要紧贴，防止局部加热不足。",
+        "completionCriteria": "所有鸡腿均匀暴露在热风中。",
+        "troubleshooting": "鸡腿过多分批烤。",
+        "safetyNote": null,
+        "continuousGroup": "鸡腿烘烤",
+        "dependsOnOrders": [
+          2,
+          3
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "2,3"
+      },
+      {
+        "shortTitle": "烤制检查",
+        "instructionText": "烤约35分钟；20分钟左右观察皮色，深色时松盖锡纸。",
+        "durationSeconds": 2100,
+        "activeCook": false,
+        "equipmentType": "烤箱",
+        "heatLevel": "200°C",
+        "technique": "烤箱与鸡腿大小会改变实际用时。",
+        "completionCriteria": "最厚处中心达到安全温度。",
+        "troubleshooting": "外皮焦而内部未达温时盖锡纸降至180°C续烤。",
+        "safetyNote": "禽肉最厚处中心至少74°C，探针避开骨头；时间和表面颜色不能代替测温。",
+        "continuousGroup": "鸡腿烘烤",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 1800,
+        "maxDurationSeconds": 3000,
+        "reminderNote": "最厚处中心达到安全温度。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "测温确认",
+        "instructionText": "在两只最厚鸡腿中部测温，探针不碰骨；不足就继续烤。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "烤箱",
+        "heatLevel": "按需续烤",
+        "technique": "取样测多处，尤其靠骨厚肉。",
+        "completionCriteria": "测温达到安全标准，不能只看汁水颜色。",
+        "troubleshooting": "每延长5分钟复测，未合格不进入完成。",
+        "safetyNote": "禽肉最厚处中心至少74°C，探针避开骨头；时间和表面颜色不能代替测温。",
+        "continuousGroup": "鸡腿烘烤",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "静置分装",
+        "instructionText": "取出静置约5分钟再切分；烤箱关机。",
+        "durationSeconds": 300,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "放在干净熟食盘，不放回生肉容器。",
+        "completionCriteria": "鸡腿仍热、便于切分。",
+        "troubleshooting": "不能马上吃时按安全温度保存。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": "鸡腿仍热、便于切分。",
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "番茄牛腩汤",
+    "category": "汤",
+    "flavor": "酸香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "番茄",
+        "quantity": 350,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "牛腩",
+        "quantity": 350,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生姜",
+        "quantity": 15,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 3,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "备牛腩和番茄",
+        "instructionText": "牛腩切3厘米块；番茄去蒂切块，姜切片，生熟刀板分开。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "番茄分两份，一份出汁、一份保留形状。",
+        "completionCriteria": "各类材料分开放好。",
+        "troubleshooting": "牛腩筋膜过厚可先修整。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "牛腩焯水",
+        "instructionText": "牛腩冷水下锅烧开，撇净浮沫后捞出。",
+        "durationSeconds": 480,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中大火",
+        "technique": "另用清洁水炖汤。",
+        "completionCriteria": "浮沫减少，肉表面收紧。",
+        "troubleshooting": "焯水不能代替后续长炖。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 360,
+        "maxDurationSeconds": 720,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "煮开汤底",
+        "instructionText": "牛腩、姜、一半番茄加约1.2升热水入汤锅，烧开转小火。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "早放的一半番茄帮助形成汤底。",
+        "completionCriteria": "汤轻微沸腾。",
+        "troubleshooting": "汤锅过小换锅，避免满锅。",
+        "safetyNote": null,
+        "continuousGroup": "牛腩汤炖煮",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炖软牛腩",
+        "instructionText": "半盖锅炖约60分钟，每20分钟检查汤量与软度。",
+        "durationSeconds": 3600,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "锅和灶台持续占用，可并行做其他备料。",
+        "completionCriteria": "牛腩接近软熟、可扎入。",
+        "troubleshooting": "肉还硬继续炖，水少补热水。",
+        "safetyNote": null,
+        "continuousGroup": "牛腩汤炖煮",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 2700,
+        "maxDurationSeconds": 5400,
+        "reminderNote": "牛腩接近软熟、可扎入。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "补入番茄块",
+        "instructionText": "加入剩余番茄，轻拌并煮至再次微沸。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中小火",
+        "technique": "后放番茄保留部分块形。",
+        "completionCriteria": "新放番茄均匀入汤。",
+        "troubleshooting": "不喜欢块感可适当切小。",
+        "safetyNote": null,
+        "continuousGroup": "牛腩汤炖煮",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "融合汤味",
+        "instructionText": "继续小火煮约15分钟。",
+        "durationSeconds": 900,
+        "activeCook": false,
+        "equipmentType": "灶台",
+        "heatLevel": "小火",
+        "technique": "按实际牛腩软度调整，不固定到秒。",
+        "completionCriteria": "牛腩熟软、番茄入汤。",
+        "troubleshooting": "酸味较重可以搭配主食，勿靠大量糖遮盖。",
+        "safetyNote": null,
+        "continuousGroup": "牛腩汤炖煮",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 675,
+        "maxDurationSeconds": 1350,
+        "reminderNote": "牛腩熟软、番茄入汤。",
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "加盐盛汤",
+        "instructionText": "少量多次加盐，关火盛汤。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "先尝再加，注意蒸发浓缩。",
+        "completionCriteria": "肉熟软且无硬筋，汤味均匀。",
+        "troubleshooting": "偏咸补水后再煮开。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "白米饭",
+    "category": "主食",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "大米",
+        "quantity": 180,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "量米淘洗",
+        "instructionText": "量取大米180克，快速淘洗1–2次，去掉可见杂质。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "称干米量，不能把熟饭重量当作干米库存。",
+        "completionCriteria": "无杂质，无异常气味。",
+        "troubleshooting": "不要一直搓洗到水完全透明。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "按锅具加水",
+        "instructionText": "米放内胆，按该米种和电饭煲刻度加水，擦干内胆外侧。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "刻度与量米杯对应，优先按机器说明调整。",
+        "completionCriteria": "内胆外侧干燥，水量符合刻度。",
+        "troubleshooting": "没有刻度时参考米包装配水量，记录下次调整。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "启动煮饭",
+        "instructionText": "正确放好内胆与锅盖，选择对应米饭程序并确认启动。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": "电饭煲",
+        "heatLevel": "电饭煲程序",
+        "technique": "明确按启动键，不能只把饭锅放好。",
+        "completionCriteria": "指示灯进入煮饭状态。",
+        "troubleshooting": "没有启动提示时检查电源与锅盖。",
+        "safetyNote": null,
+        "continuousGroup": "米饭煮制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "等待程序结束",
+        "instructionText": "等待约30分钟，实际以设备完成提示为准。",
+        "durationSeconds": 1800,
+        "activeCook": false,
+        "equipmentType": "电饭煲",
+        "heatLevel": "电饭煲程序",
+        "technique": "煮饭中不反复掀盖；电饭煲持续占用。",
+        "completionCriteria": "设备完成正常煮饭程序。",
+        "troubleshooting": "报警或水量异常需检查，不能因计时结束就判断熟。",
+        "safetyNote": null,
+        "continuousGroup": "米饭煮制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 1200,
+        "maxDurationSeconds": 3000,
+        "reminderNote": "设备完成正常煮饭程序。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "保温焖饭",
+        "instructionText": "程序结束后保温焖约5分钟。",
+        "durationSeconds": 300,
+        "activeCook": false,
+        "equipmentType": "电饭煲",
+        "heatLevel": "保温",
+        "technique": "利用余热使水分均匀。",
+        "completionCriteria": "米粒没有明显硬白芯。",
+        "troubleshooting": "夹生时补少量热水，按设备说明重新加热。",
+        "safetyNote": null,
+        "continuousGroup": "米饭煮制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": "米粒没有明显硬白芯。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "翻松分饭",
+        "instructionText": "开盖避蒸汽，用干净饭勺从边缘翻松。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不要用生肉器具碰熟饭。",
+        "completionCriteria": "整锅熟透，米粒松散。",
+        "troubleshooting": "剩饭及时分浅盒冷藏，不在室温久放。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "紫菜蛋花汤",
+    "category": "汤",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "紫菜",
+        "quantity": 20,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "鸡蛋",
+        "quantity": 2,
+        "unit": "个",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "香油",
+        "quantity": 5,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "检查紫菜",
+        "instructionText": "按包装确认是否需要清洗，撕小片并检查可见杂质。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "即食型与需清洗型按各自包装处理。",
+        "completionCriteria": "没有硬杂质或霉变。",
+        "troubleshooting": "异常霉味不使用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "打散鸡蛋",
+        "instructionText": "鸡蛋打散，盐和香油准备好。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "先把蛋液搅匀才能形成细蛋花。",
+        "completionCriteria": "蛋液均匀无碎壳。",
+        "troubleshooting": "不要将整蛋直接磕进滚汤。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "烧水下紫菜",
+        "instructionText": "约800毫升水煮开，加入紫菜散开。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中大火",
+        "technique": "水量按汤碗和人数调整。",
+        "completionCriteria": "紫菜展开，汤重新沸腾。",
+        "troubleshooting": "紫菜粘成团时用筷轻轻拨开。",
+        "safetyNote": null,
+        "continuousGroup": "紫菜汤",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "细流淋蛋液",
+        "instructionText": "转中火，让汤保持微滚，蛋液沿锅边细流淋入。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中火",
+        "technique": "蛋液淋完稍等再轻推，不立刻猛搅。",
+        "completionCriteria": "蛋花成形，没有整团生蛋液。",
+        "troubleshooting": "蛋液成大块可轻拨开继续加热。",
+        "safetyNote": null,
+        "continuousGroup": "紫菜汤",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "煮熟调味",
+        "instructionText": "继续微沸，确认蛋花凝固后加盐和香油。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "中火",
+        "technique": "调味最后加，香油少量即可。",
+        "completionCriteria": "蛋花完全凝固，汤热透。",
+        "troubleshooting": "仍有透明蛋白继续加热。",
+        "safetyNote": "蛋液须彻底凝固；蛋类菜肴中心至少71°C。",
+        "continuousGroup": "紫菜汤",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "盛汤关火",
+        "instructionText": "关火后用汤勺分装。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "盛汤时留出碗沿防溢。",
+        "completionCriteria": "灶台关闭。",
+        "troubleshooting": "过热先稍降温再饮用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "红烧鸡翅",
+    "category": "热菜",
+    "flavor": "咸甜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "鸡翅",
+        "quantity": 500,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生姜",
+        "quantity": 15,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 25,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "白糖",
+        "quantity": 10,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 10,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "鸡翅擦干",
+        "instructionText": "鸡翅冷藏解冻，擦干表面，厚处浅划刀，姜切片。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "生禽不冲洗飞溅，处理后清洁台面。",
+        "completionCriteria": "无残冰且表面较干。",
+        "troubleshooting": "未解冻透先继续安全解冻。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "煎鸡翅一面",
+        "instructionText": "中火热锅加油，鸡翅单层铺开煎至表皮浅金黄。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "含水时不要大火猛煎。",
+        "completionCriteria": "底面形成浅色焦香壳。",
+        "troubleshooting": "粘锅先等表皮定型，勿硬撕。",
+        "safetyNote": null,
+        "continuousGroup": "鸡翅煎焖",
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "翻面下姜",
+        "instructionText": "翻面稍煎，加入姜片炒香。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "姜片不煎焦。",
+        "completionCriteria": "两面表皮变色。",
+        "troubleshooting": "表面上色不等于内部已熟。",
+        "safetyNote": null,
+        "continuousGroup": "鸡翅煎焖",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "加调味和水",
+        "instructionText": "加入生抽、糖和约250毫升热水，煮开后转小火。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "煮开后小火",
+        "technique": "水约到鸡翅一半高度，按锅大小调整。",
+        "completionCriteria": "调料溶解且锅内沸腾。",
+        "troubleshooting": "酱油含盐，此时不急着再加盐。",
+        "safetyNote": null,
+        "continuousGroup": "鸡翅煎焖",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "焖熟鸡翅",
+        "instructionText": "盖锅小火焖约15分钟，中途翻一次并检查水量。",
+        "durationSeconds": 900,
+        "activeCook": false,
+        "equipmentType": "炒锅",
+        "heatLevel": "小火",
+        "technique": "锅具持续占用，提醒时回看水量。",
+        "completionCriteria": "厚肉处达到安全温度。",
+        "troubleshooting": "没达温就补水续焖；不得靠皮色宣布熟。",
+        "safetyNote": "禽肉最厚处中心至少74°C，探针避开骨头；时间和表面颜色不能代替测温。",
+        "continuousGroup": "鸡翅煎焖",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 675,
+        "maxDurationSeconds": 1350,
+        "reminderNote": "厚肉处达到安全温度。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "开盖收汁",
+        "instructionText": "确认熟透后开盖转中火，持续翻动收汁。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "有糖的汁易糊，收至挂薄汁即停。",
+        "completionCriteria": "鸡翅表面均匀挂汁，锅底未烧干。",
+        "troubleshooting": "出现焦味立即关火，不刮焦层。",
+        "safetyNote": null,
+        "continuousGroup": "鸡翅煎焖",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "装盘检查",
+        "instructionText": "关火装盘，提醒骨头和盘温。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "使用干净熟食夹具。",
+        "completionCriteria": "鸡翅熟透且灶台已关。",
+        "troubleshooting": "儿童食用由照护者处理骨头。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "胡萝卜炒肉片",
+    "category": "热菜",
+    "flavor": "咸鲜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "胡萝卜",
+        "quantity": 250,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "猪肉片",
+        "quantity": 250,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "胡萝卜切薄片",
+        "instructionText": "去除老皮，切约2毫米薄片。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "胡萝卜较硬，薄片能缩短占锅时间。",
+        "completionCriteria": "片厚均匀。",
+        "troubleshooting": "已经切厚可改切细条。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "备猪肉片",
+        "instructionText": "猪肉切约3毫米薄片，用一部分生抽拌匀，另留一部分调蔬菜。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "肉片与蔬菜分开放。",
+        "completionCriteria": "肉片散开不粘成团。",
+        "troubleshooting": "薄片不宜切厚，否则需要更久加热。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "先炒胡萝卜",
+        "instructionText": "中火热锅放部分油，下胡萝卜，沿锅边加少量水翻炒。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "先让硬蔬菜接近熟，避免后面久炒肉。",
+        "completionCriteria": "胡萝卜可折弯、无硬脆生芯。",
+        "troubleshooting": "仍硬可再补一勺水翻炒。",
+        "safetyNote": null,
+        "continuousGroup": "胡萝卜肉片",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "滑炒肉片",
+        "instructionText": "胡萝卜盛出；原锅补油，下肉片拨散炒熟。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "不要让肉片叠成厚团。",
+        "completionCriteria": "最厚肉片或肉丝中心达到70°C以上，薄片全部熟透。",
+        "troubleshooting": "厚片仍生时继续加热；若无法测温，切成更薄均匀片充分炒熟。",
+        "safetyNote": "按食品安全五大要点，肉类彻底加热；用温度计确认中心温度。",
+        "continuousGroup": "胡萝卜肉片",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "合炒调味",
+        "instructionText": "倒回胡萝卜和余下生抽，翻匀加热。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "已熟配料合炒不需过久。",
+        "completionCriteria": "肉片与胡萝卜都热透。",
+        "troubleshooting": "偏干补少量热水，不加大量油补救。",
+        "safetyNote": null,
+        "continuousGroup": "胡萝卜肉片",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "关火出锅",
+        "instructionText": "确认猪肉熟透后盛出。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "熟肉不放回装过生肉的碗。",
+        "completionCriteria": "无夹生肉片、蔬菜已熟软。",
+        "troubleshooting": "仍有生硬厚片先留锅续炒。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "蒜蓉粉丝蒸虾",
+    "category": "热菜",
+    "flavor": "鲜香|蒜香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "虾仁",
+        "quantity": 300,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "粉丝",
+        "quantity": 120,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "大蒜",
+        "quantity": 20,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "粉丝浸软",
+        "instructionText": "粉丝按包装要求用清水浸至可弯曲，沥水后剪短。",
+        "durationSeconds": 600,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不是所有粉丝都需同样泡发时间，以包装为准。",
+        "completionCriteria": "能弯曲但未泡烂。",
+        "troubleshooting": "泡发后不用继续长时间室温放置。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 450,
+        "maxDurationSeconds": 900,
+        "reminderNote": "能弯曲但未泡烂。",
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "处理虾仁切蒜",
+        "instructionText": "虾仁安全解冻去残留肠线并擦干；大蒜切细末。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "虾仁、蒜和即食器具分区放置。",
+        "completionCriteria": "虾仁无残冰和明显杂质。",
+        "troubleshooting": "有异味或变质迹象不用。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "铺粉丝摆虾",
+        "instructionText": "粉丝铺浅盘，加入约40毫升水，虾仁单层摆上，撒蒜末。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不要堆叠很厚，确保蒸汽能传热。",
+        "completionCriteria": "虾仁分布均匀，粉丝略有水润。",
+        "troubleshooting": "盘太满就分盘蒸。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1,
+          2
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "1,2"
+      },
+      {
+        "shortTitle": "烧开蒸锅",
+        "instructionText": "蒸锅加足水烧开。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "大火",
+        "technique": "蒸盘留出蒸汽通道。",
+        "completionCriteria": "蒸汽充足。",
+        "troubleshooting": "水不足补热水。",
+        "safetyNote": null,
+        "continuousGroup": "蒜蓉虾蒸制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "上锅蒸熟",
+        "instructionText": "放入虾盘，盖锅蒸约8分钟，按虾大小调整。",
+        "durationSeconds": 480,
+        "activeCook": false,
+        "equipmentType": "蒸锅",
+        "heatLevel": "中大火",
+        "technique": "计时从蒸汽恢复后起。",
+        "completionCriteria": "虾肉呈乳白不透明，质地熟紧，粉丝无硬芯。",
+        "troubleshooting": "虾中心透明则续蒸；粉丝干硬可加少量热水。",
+        "safetyNote": null,
+        "continuousGroup": "蒜蓉虾蒸制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 360,
+        "maxDurationSeconds": 720,
+        "reminderNote": "虾肉呈乳白不透明，质地熟紧，粉丝无硬芯。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "检查出锅",
+        "instructionText": "避开蒸汽开盖，检查最厚虾仁，再取出淋生抽。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "关火前检查",
+        "technique": "生抽已经含盐，先少量。",
+        "completionCriteria": "所有虾仁熟透，粉丝软熟。",
+        "troubleshooting": "发现夹生继续蒸，不能先上桌。",
+        "safetyNote": null,
+        "continuousGroup": "蒜蓉虾蒸制",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "趁热上桌",
+        "instructionText": "用干净工具轻拌粉丝和汤汁。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "蒸盘滚烫，使用托盘。",
+        "completionCriteria": "虾和粉丝都均匀受味。",
+        "troubleshooting": "甲壳类过敏者不使用同盘挑虾后的粉丝。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "蒜蓉西兰花",
+    "category": "热菜",
+    "flavor": "清淡|蒜香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "西兰花",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "大蒜",
+        "quantity": 15,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 12,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "分小朵清洗",
+        "instructionText": "西兰花切约3厘米小朵，粗梗去硬皮切薄片，冲洗缝隙。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "小朵大小接近，粗梗单独留。",
+        "completionCriteria": "没有泥沙，硬皮已去。",
+        "troubleshooting": "大朵要从根部劈开，不直接切碎花球。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "备蒜烧水",
+        "instructionText": "蒜切末，锅中足量水烧沸。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "大火",
+        "technique": "水要足以让菜下锅后快速恢复沸腾。",
+        "completionCriteria": "水持续沸腾。",
+        "troubleshooting": "锅小分批处理。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "焯至断生",
+        "instructionText": "先下梗片，稍后下花朵，焯约2分钟捞出。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "沸水",
+        "technique": "按朵大小调节，不煮到花球散落。",
+        "completionCriteria": "梗可扎入，花球鲜亮且熟化。",
+        "troubleshooting": "梗硬再焯片刻，不只凭变绿判断。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "沥干爆香",
+        "instructionText": "充分沥水；炒锅加油，中火炒香蒜末。",
+        "durationSeconds": 75,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "蒜不炒黄褐，避免发苦。",
+        "completionCriteria": "蒜香出现。",
+        "troubleshooting": "沥水不足先放篮中再甩干。",
+        "safetyNote": null,
+        "continuousGroup": "蒜蓉西兰花",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 56,
+        "maxDurationSeconds": 112,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "合炒调盐",
+        "instructionText": "放西兰花加盐翻匀，翻动让蒜蓉分布均匀。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "炒制时间短，主要完成调味。",
+        "completionCriteria": "花球热透且梗熟软。",
+        "troubleshooting": "梗仍硬加一勺水盖片刻再开盖翻。",
+        "safetyNote": null,
+        "continuousGroup": "蒜蓉西兰花",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "立即装盘",
+        "instructionText": "关火盛盘，保留整朵形状。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不要留在锅里继续焖。",
+        "completionCriteria": "没有硬生梗和焦蒜。",
+        "troubleshooting": "有焦蒜尽量不要混入整盘。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "蒸南瓜",
+    "category": "热菜",
+    "flavor": "清甜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "南瓜",
+        "quantity": 500,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "选洗南瓜",
+        "instructionText": "南瓜洗净，去籽和瓤，必要时削去硬皮。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "切面无霉斑，不能仅切掉霉斑继续用。",
+        "completionCriteria": "无籽和硬瓤。",
+        "troubleshooting": "外皮极硬时先稳固摆放再切。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "均匀切块",
+        "instructionText": "切约2–3厘米块，浅盘单层摆放。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "厚度一致比块形好看更影响同步熟。",
+        "completionCriteria": "没有很厚的大块。",
+        "troubleshooting": "盘太满分两盘或两次。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "蒸锅烧开",
+        "instructionText": "加足水烧开，检查蒸架稳固。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "大火",
+        "technique": "水不应淹到蒸盘。",
+        "completionCriteria": "蒸汽持续充足。",
+        "troubleshooting": "蒸架不稳先调整，勿勉强放盘。",
+        "safetyNote": null,
+        "continuousGroup": "南瓜蒸制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "蒸到软熟",
+        "instructionText": "放南瓜盘，盖锅蒸约15分钟。",
+        "durationSeconds": 900,
+        "activeCook": false,
+        "equipmentType": "蒸锅",
+        "heatLevel": "中大火",
+        "technique": "到时用筷子检查最厚块。",
+        "completionCriteria": "中心能轻松穿透，无硬芯。",
+        "troubleshooting": "块厚时每次续蒸3分钟复查。",
+        "safetyNote": null,
+        "continuousGroup": "南瓜蒸制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 600,
+        "maxDurationSeconds": 1500,
+        "reminderNote": "中心能轻松穿透，无硬芯。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "取盘检查",
+        "instructionText": "关火避开蒸汽揭盖，用夹盘器取出。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "关火",
+        "technique": "盘底冷凝水热，保持水平。",
+        "completionCriteria": "南瓜最厚处软熟。",
+        "troubleshooting": "未熟可放回续蒸，不能靠表面颜色判断。",
+        "safetyNote": null,
+        "continuousGroup": "南瓜蒸制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "稍凉分食",
+        "instructionText": "稍降温后分装。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "熟软南瓜轻拿，避免碎散。",
+        "completionCriteria": "适合入口且无硬块。",
+        "troubleshooting": "给儿童分食时留意中心仍烫。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "蒸蛋羹",
+    "category": "热菜",
+    "flavor": "清淡",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "鸡蛋",
+        "quantity": 3,
+        "unit": "个",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "香油",
+        "quantity": 5,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "称量打蛋",
+        "instructionText": "鸡蛋打散，先量蛋液体积，准备约1.5倍体积的温水。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "水温温热不烫手，不能用沸水冲蛋。",
+        "completionCriteria": "蛋液均匀。",
+        "troubleshooting": "蛋被热水烫成絮状应重新调整。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "加水过筛",
+        "instructionText": "盐化入温水后与蛋液混合，过筛入耐热浅碗，撇掉大泡。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "碗中蛋液不要过深。",
+        "completionCriteria": "表面较平，没有大泡和蛋筋。",
+        "troubleshooting": "深碗需更久蒸制，优先分成浅碗。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "烧开蒸锅",
+        "instructionText": "蒸锅水烧开，蛋碗盖耐热盖或松覆锡纸防滴水。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "大火后中小火",
+        "technique": "覆盖物不密封压力。",
+        "completionCriteria": "水沸腾，蒸汽通道畅通。",
+        "troubleshooting": "不要使用非耐热塑料盖。",
+        "safetyNote": null,
+        "continuousGroup": "蛋羹蒸制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "温和蒸制",
+        "instructionText": "放入蛋碗后用中小火稳定蒸约12分钟。",
+        "durationSeconds": 720,
+        "activeCook": false,
+        "equipmentType": "蒸锅",
+        "heatLevel": "中小火",
+        "technique": "避免猛烈沸腾造成蜂窝；不要为嫩滑保留生蛋。",
+        "completionCriteria": "中心凝固且达到安全温度。",
+        "troubleshooting": "表面熟中心流动就继续蒸2分钟复查。",
+        "safetyNote": "蛋液须彻底凝固；蛋类菜肴中心至少71°C。",
+        "continuousGroup": "蛋羹蒸制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 600,
+        "maxDurationSeconds": 1200,
+        "reminderNote": "中心凝固且达到安全温度。",
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "检查中心",
+        "instructionText": "轻晃碗并测中心温度，完全凝固后再关火取出。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "蒸锅",
+        "heatLevel": "关火前检查",
+        "technique": "表面凝固不能代表深处已熟。",
+        "completionCriteria": "中心不流动且符合温度标准。",
+        "troubleshooting": "中心未熟先续蒸，不直接端出。",
+        "safetyNote": null,
+        "continuousGroup": "蛋羹蒸制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "滴油上桌",
+        "instructionText": "滴香油，稍凉后用干净勺分食。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "蛋羹和碗保温明显，入口前试温。",
+        "completionCriteria": "无生蛋液，碗稳定。",
+        "troubleshooting": "过咸可减少下次盐量，不加生水稀释成品。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "虾仁滑蛋",
+    "category": "热菜",
+    "flavor": "鲜香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "虾仁",
+        "quantity": 250,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "鸡蛋",
+        "quantity": 3,
+        "unit": "个",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "处理虾仁",
+        "instructionText": "虾仁冷藏解冻，去残留肠线并擦干。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "擦干减少下锅出水。",
+        "completionCriteria": "无残冰、异味和明显杂质。",
+        "troubleshooting": "解冻后的水倒掉，不混入蛋液。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "调均匀蛋液",
+        "instructionText": "鸡蛋加盐打散，另备熟食盘。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "留意蛋和虾双重过敏信息。",
+        "completionCriteria": "无蛋白条和碎壳。",
+        "troubleshooting": "明确过敏时换菜，不能挑掉某一原料。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "炒熟虾仁",
+        "instructionText": "炒锅中火加油，虾仁铺开翻炒。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "虾仁大小不同时先下大的。",
+        "completionCriteria": "虾肉乳白不透明，质地熟紧。",
+        "troubleshooting": "最厚虾中心仍透明则继续炒。",
+        "safetyNote": null,
+        "continuousGroup": "虾仁滑蛋",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "转小火倒蛋",
+        "instructionText": "把虾均匀摊开，转中小火倒入蛋液。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中小火",
+        "technique": "蛋液下锅后短暂停顿再推。",
+        "completionCriteria": "边缘蛋液开始凝固。",
+        "troubleshooting": "锅过热移离火源片刻再继续。",
+        "safetyNote": null,
+        "continuousGroup": "虾仁滑蛋",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "轻推到凝固",
+        "instructionText": "从边缘向中心轻推，让未凝固蛋液接触锅面。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中小火",
+        "technique": "嫩滑不是流心生蛋，不以半熟为目标。",
+        "completionCriteria": "整份蛋液凝固并达到安全温度。",
+        "troubleshooting": "仍有流动部分就继续轻推加热。",
+        "safetyNote": "蛋液须彻底凝固；蛋类菜肴中心至少71°C。",
+        "continuousGroup": "虾仁滑蛋",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "关火装盘",
+        "instructionText": "确认虾与蛋均熟透后装盘。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "立即离开热锅减少干老。",
+        "completionCriteria": "没有流动生蛋液或透明虾心。",
+        "troubleshooting": "不把成品装入处理生虾的容器。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "蛋炒饭",
+    "category": "主食",
+    "flavor": "咸香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "大米",
+        "quantity": 160,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "鸡蛋",
+        "quantity": 2,
+        "unit": "个",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 10,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "淘米加水",
+        "instructionText": "大米按电饭煲说明淘洗加水，擦干内胆外侧。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "库存计干米160克；不要按同重量熟饭替代。",
+        "completionCriteria": "米量与水量适合程序。",
+        "troubleshooting": "若使用已有熟饭需在实际菜单用量中调整库存。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "启动并煮饭",
+        "instructionText": "先确认电饭煲已启动，再等待米饭程序结束；检查内胆与锅盖状态。",
+        "durationSeconds": 1800,
+        "activeCook": false,
+        "equipmentType": "电饭煲",
+        "heatLevel": "电饭煲程序",
+        "technique": "结束时间以机器为准。",
+        "completionCriteria": "米饭熟透，没有硬米芯。",
+        "troubleshooting": "夹生先补水按说明继续加热。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 1200,
+        "maxDurationSeconds": 3000,
+        "reminderNote": "米饭熟透，没有硬米芯。",
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "翻松散汽",
+        "instructionText": "熟饭摊在干净浅盘，短时翻松散汽后立即使用。",
+        "durationSeconds": 300,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不需要室温放隔夜；若延后做，及时冷藏。",
+        "completionCriteria": "米粒可拨散但仍新鲜。",
+        "troubleshooting": "不要把长时间室温存放的饭靠炒热补救。",
+        "safetyNote": "米饭尽快分浅盒冷却冷藏；再热剩饭中心至少74°C。",
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": "米粒可拨散但仍新鲜。",
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "打蛋备汁",
+        "instructionText": "鸡蛋打散，生抽量好备用。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "此步可在电饭煲等待时完成。",
+        "completionCriteria": "蛋液均匀，无碎壳。",
+        "troubleshooting": "蛋液准备后按卫生要求短时保存。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "炒蛋盛出",
+        "instructionText": "中火热锅放一半油，炒熟蛋块后盛出。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "保持小块，方便与饭混合。",
+        "completionCriteria": "蛋液全部凝固。",
+        "troubleshooting": "火太大造成焦边时调小。",
+        "safetyNote": "蛋液须彻底凝固；蛋类菜肴中心至少71°C。",
+        "continuousGroup": "蛋炒饭快炒",
+        "dependsOnOrders": [
+          3,
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "3,4"
+      },
+      {
+        "shortTitle": "炒散米饭",
+        "instructionText": "补余油，下米饭用铲背轻压散，再翻炒热透。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "少量多次压散，不把饭砸烂。",
+        "completionCriteria": "米饭松散且中心热透。",
+        "troubleshooting": "饭湿黏时不要加大量油，分批炒。",
+        "safetyNote": null,
+        "continuousGroup": "蛋炒饭快炒",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "回蛋加生抽",
+        "instructionText": "倒回鸡蛋，沿锅边加入生抽，翻匀后装盘。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "生抽量少，避免饭过湿过咸。",
+        "completionCriteria": "整锅热透、无冷饭团。",
+        "troubleshooting": "若用冷藏剩饭需测最冷处达到74°C。",
+        "safetyNote": null,
+        "continuousGroup": "蛋炒饭快炒",
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "酸辣土豆丝",
+    "category": "热菜",
+    "flavor": "酸辣",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "土豆",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "青椒",
+        "quantity": 80,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "香醋",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "干辣椒",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "去皮切丝",
+        "instructionText": "土豆去皮去芽眼，切约2毫米细丝，青椒切丝。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "丝粗细一致；刀工慢可使用有护手的切丝器。",
+        "completionCriteria": "没有明显厚条。",
+        "troubleshooting": "发绿或严重发芽土豆不用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "冲去浮粉",
+        "instructionText": "土豆丝用清水冲洗表面淀粉，充分沥水；干辣椒剪段去部分籽。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "沥干后再下锅减少飞溅。",
+        "completionCriteria": "水明显变清，土豆不成团。",
+        "troubleshooting": "不吃辣在菜单中降低辣椒用量，并确认修改。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "低温出辣香",
+        "instructionText": "炒锅中火加油，干辣椒短炒出香。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中小火",
+        "technique": "辣椒极易焦黑，浅色出香即可。",
+        "completionCriteria": "有香味但无焦烟。",
+        "troubleshooting": "已经黑焦就换油重做，别继续盖味。",
+        "safetyNote": null,
+        "continuousGroup": "土豆丝快炒",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "翻炒土豆丝",
+        "instructionText": "下土豆丝，中大火快速翻炒并拨散。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "保持翻动，避免锅底成厚堆。",
+        "completionCriteria": "土豆丝从粉白变较透明。",
+        "troubleshooting": "粘底可沿锅边加一勺水。",
+        "safetyNote": null,
+        "continuousGroup": "土豆丝快炒",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "加青椒盐醋",
+        "instructionText": "放青椒、盐和香醋，继续翻炒。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "醋接近熟时放，保持香气。",
+        "completionCriteria": "土豆已熟无粉生芯，仍有脆感。",
+        "troubleshooting": "粗丝仍夹生应延长，脆口不能以夹生实现。",
+        "safetyNote": null,
+        "continuousGroup": "土豆丝快炒",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "即刻装盘",
+        "instructionText": "尝一根确认熟透，关火装盘。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不在热锅中焖着。",
+        "completionCriteria": "无生硬芯，无焦辣椒苦味。",
+        "troubleshooting": "酸味不足可少量补醋拌匀。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "青椒肉丝",
+    "category": "热菜",
+    "flavor": "咸鲜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "猪里脊",
+        "quantity": 250,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "青椒",
+        "quantity": 180,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 20,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "切青椒丝",
+        "instructionText": "青椒去蒂籽，切约3毫米丝。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "选择是否辣的品种应在采购时确认。",
+        "completionCriteria": "丝长短厚度相近。",
+        "troubleshooting": "过长可切成便于夹取长度。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "逆纹切肉丝",
+        "instructionText": "里脊按肉纹切成薄片后切细丝，拌一半生抽。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "肉丝不过厚，生肉刀板单独使用。",
+        "completionCriteria": "肉丝分散不成团。",
+        "troubleshooting": "稍冷藏可帮助切整齐，不室温久放。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "炒青椒盛出",
+        "instructionText": "中火热锅用一部分油炒青椒至接近熟，盛出。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "先处理蔬菜有利于后面短时合炒。",
+        "completionCriteria": "青椒颜色亮、无明显生硬感。",
+        "troubleshooting": "锅过干补一小勺水。",
+        "safetyNote": null,
+        "continuousGroup": "青椒肉丝",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "滑炒肉丝",
+        "instructionText": "原锅加余油，肉丝下锅迅速拨散，翻炒熟透。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "一次量大时分批，不能只炒熟外层。",
+        "completionCriteria": "最厚肉片或肉丝中心达到70°C以上，薄片全部熟透。",
+        "troubleshooting": "成团立即拨开继续加热，不能只看外面白色。",
+        "safetyNote": "按食品安全五大要点，肉类彻底加热；用温度计确认中心温度。",
+        "continuousGroup": "青椒肉丝",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "合炒调味",
+        "instructionText": "倒回青椒和余下生抽，翻匀。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "两者都接近熟后合炒，减少肉变老。",
+        "completionCriteria": "整锅热透，汁不过多。",
+        "troubleshooting": "过干少量补水，过咸不要再收浓。",
+        "safetyNote": null,
+        "continuousGroup": "青椒肉丝",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "关火盛盘",
+        "instructionText": "确认猪肉熟透，关火装盘。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "换干净熟食盘。",
+        "completionCriteria": "肉丝无夹生厚团。",
+        "troubleshooting": "发现厚团先回锅炒熟。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "香煎三文鱼",
+    "category": "热菜",
+    "flavor": "咸鲜",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "三文鱼",
+        "quantity": 350,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 12,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "黑胡椒",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "去刺擦干",
+        "instructionText": "检查鱼排细刺，擦干表面，厚度尽量均匀。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "本食谱是熟食煎鱼，不提供生食处理。",
+        "completionCriteria": "表面干爽，明显细刺已去。",
+        "troubleshooting": "冷冻鱼先安全解冻。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "薄撒调味",
+        "instructionText": "鱼两面均匀撒盐和黑胡椒。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不要厚厚裹盐，后续水分会蒸发。",
+        "completionCriteria": "调味薄而均匀。",
+        "troubleshooting": "盐集中时轻拨散。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "皮面先煎",
+        "instructionText": "中火热锅加油，若有皮先皮面朝下，轻压数秒防卷。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "定型前不频繁移动。",
+        "completionCriteria": "皮面定型，鱼肉下半部逐渐变不透明。",
+        "troubleshooting": "锅烟很大则降火，防皮焦肉生。",
+        "safetyNote": null,
+        "continuousGroup": "三文鱼煎制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "翻面续煎",
+        "instructionText": "用宽铲翻面，煎另一面并视厚度短煎侧面。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中小火",
+        "technique": "厚鱼排降低火力让热进入中心。",
+        "completionCriteria": "各面熟化，中心接近安全温度。",
+        "troubleshooting": "表面过深可加一勺水加盖短焖。",
+        "safetyNote": null,
+        "continuousGroup": "三文鱼煎制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "测最厚中心",
+        "instructionText": "用食物温度计从侧面探到中心，达到标准后关火。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "按需续煎",
+        "technique": "探针尖端在鱼肉中间，不碰锅。",
+        "completionCriteria": "中心至少63°C。",
+        "troubleshooting": "未达到则续煎或短焖后复测。",
+        "safetyNote": "鱼最厚处中心至少63°C；注意检查鱼刺。",
+        "continuousGroup": "三文鱼煎制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "稍静置装盘",
+        "instructionText": "放干净盘短时静置，及时上桌。",
+        "durationSeconds": 120,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "熟鱼轻拿，不放回生鱼盘。",
+        "completionCriteria": "鱼排完整、熟透。",
+        "troubleshooting": "仍需检查遗漏鱼刺。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": "鱼排完整、熟透。",
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "香菇炖鸡",
+    "category": "热菜",
+    "flavor": "鲜香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "鸡腿",
+        "quantity": 500,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "香菇",
+        "quantity": 180,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生姜",
+        "quantity": 15,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "生抽",
+        "quantity": 20,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 10,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "切配分区",
+        "instructionText": "鸡腿用独立刀板切块，检查碎骨；鲜香菇去硬蒂切半，姜切片。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "此用量为鲜香菇，不按同重量干香菇替代。",
+        "completionCriteria": "鸡块大小接近，香菇无泥沙。",
+        "troubleshooting": "切鸡后清洗刀板再处理其他食材。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "擦干煸鸡块",
+        "instructionText": "鸡块擦干，中火热锅加油后煸至表面变色。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "不要冲洗生禽造成飞溅。",
+        "completionCriteria": "表面收紧、略有浅色焦香。",
+        "troubleshooting": "出水多时稍等蒸发，不急着倒大量油。",
+        "safetyNote": null,
+        "continuousGroup": "香菇鸡炖煮",
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "放姜和香菇",
+        "instructionText": "加姜片、香菇翻炒片刻。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "香菇接触锅面释放香味。",
+        "completionCriteria": "香菇略软，姜香出现。",
+        "troubleshooting": "姜片焦得快就降火。",
+        "safetyNote": null,
+        "continuousGroup": "香菇鸡炖煮",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "加水和生抽",
+        "instructionText": "加生抽与约400毫升热水，煮开转小火。",
+        "durationSeconds": 150,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "煮开后小火",
+        "technique": "水到鸡块约一半高度，按锅调整。",
+        "completionCriteria": "锅内稳定微沸。",
+        "troubleshooting": "水太少补热水。",
+        "safetyNote": null,
+        "continuousGroup": "香菇鸡炖煮",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 112,
+        "maxDurationSeconds": 225,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "焖熟鸡块",
+        "instructionText": "盖锅小火焖约20分钟，中途检查并翻动。",
+        "durationSeconds": 1200,
+        "activeCook": false,
+        "equipmentType": "炒锅",
+        "heatLevel": "小火",
+        "technique": "厚块靠骨处需测温确认。",
+        "completionCriteria": "最厚鸡块符合安全温度。",
+        "troubleshooting": "未熟加少量热水继续焖，不用表面颜色作判定。",
+        "safetyNote": "禽肉最厚处中心至少74°C，探针避开骨头；时间和表面颜色不能代替测温。",
+        "continuousGroup": "香菇鸡炖煮",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 900,
+        "maxDurationSeconds": 1800,
+        "reminderNote": "最厚鸡块符合安全温度。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "检查收汁",
+        "instructionText": "揭盖测温合格后略收汁，尝味。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "留一些汤汁拌饭，不必全收干。",
+        "completionCriteria": "鸡肉熟透、香菇软熟。",
+        "troubleshooting": "汤咸则不继续浓缩。",
+        "safetyNote": null,
+        "continuousGroup": "香菇鸡炖煮",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "装盘上桌",
+        "instructionText": "关火盛盘，提醒有骨头。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "用熟食工具取餐。",
+        "completionCriteria": "没有夹生厚块，灶台关闭。",
+        "troubleshooting": "照护者应帮助儿童剔骨。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "麻婆豆腐",
+    "category": "热菜",
+    "flavor": "麻辣",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "豆腐",
+        "quantity": 400,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "豆瓣酱",
+        "quantity": 25,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "猪肉片",
+        "quantity": 100,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "花椒粉",
+        "quantity": 1,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "切豆腐和肉末",
+        "instructionText": "豆腐切2厘米块，猪肉用独立刀板切碎，豆瓣酱量好。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "豆瓣酱可能含大豆或小麦，按实际包装确认限制。",
+        "completionCriteria": "豆腐块完整，肉末较细。",
+        "troubleshooting": "相关过敏者改菜或使用已确认配料版本。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "豆腐微沸焯热",
+        "instructionText": "锅中水烧开转小火，豆腐轻放微沸片刻后沥水。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "微沸",
+        "technique": "焯热减少后续碎裂，但仍需烧入味。",
+        "completionCriteria": "豆腐中心热透。",
+        "troubleshooting": "大滚容易冲碎，及时调小火。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "炒熟肉末",
+        "instructionText": "炒锅中火加油，下肉末充分拨散炒熟。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "不留下紧实大肉团。",
+        "completionCriteria": "肉末中心达到安全温度。",
+        "troubleshooting": "有大团先压散继续加热。",
+        "safetyNote": "绞碎的肉中心至少71°C，不只看表面变色。",
+        "continuousGroup": "麻婆豆腐烧制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炒香豆瓣酱",
+        "instructionText": "肉末拨到一边，下豆瓣酱小火炒出香味，再混匀。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "小火",
+        "technique": "豆瓣酱易糊，不用大火爆烧。",
+        "completionCriteria": "出现酱香、油色变红。",
+        "troubleshooting": "焦苦时不要用糖遮盖。",
+        "safetyNote": null,
+        "continuousGroup": "麻婆豆腐烧制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "放豆腐加水",
+        "instructionText": "加入豆腐和约200毫升热水，轻推均匀后煮开。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "用铲背轻推，不大力翻碎。",
+        "completionCriteria": "汤汁分布均匀且沸腾。",
+        "troubleshooting": "水太少先补少量热水。",
+        "safetyNote": null,
+        "continuousGroup": "麻婆豆腐烧制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "小火入味",
+        "instructionText": "保持轻沸约6分钟，间歇轻推锅底。",
+        "durationSeconds": 360,
+        "activeCook": false,
+        "equipmentType": "炒锅",
+        "heatLevel": "小火",
+        "technique": "此版不用额外淀粉，保留适量自然汤汁。",
+        "completionCriteria": "豆腐热透入味，汤略浓。",
+        "troubleshooting": "锅底易干及时补水或提前检查。",
+        "safetyNote": null,
+        "continuousGroup": "麻婆豆腐烧制",
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": "豆腐热透入味，汤略浓。",
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      },
+      {
+        "shortTitle": "撒花椒粉装盘",
+        "instructionText": "尝味后少量撒花椒粉，关火装盘。",
+        "durationSeconds": 60,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "关火前小火",
+        "technique": "豆瓣酱含盐，先尝再决定是否额外加盐。",
+        "completionCriteria": "香麻适度、肉末熟透。",
+        "troubleshooting": "麻辣不合适时本餐换菜，不靠挑出辣酱解决。",
+        "safetyNote": null,
+        "continuousGroup": "麻婆豆腐烧制",
+        "dependsOnOrders": [
+          6
+        ],
+        "minDurationSeconds": 45,
+        "maxDurationSeconds": 90,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "6"
+      }
+    ]
+  },
+  {
+    "name": "黄瓜拌木耳",
+    "category": "凉菜",
+    "flavor": "清爽|酸香",
+    "showcase": false,
+    "ingredients": [
+      {
+        "name": "黄瓜",
+        "quantity": 300,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "干木耳",
+        "quantity": 8,
+        "unit": "克",
+        "specification": "干品重量；泡后重量不用于干品库存扣减"
+      },
+      {
+        "name": "香醋",
+        "quantity": 15,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "香油",
+        "quantity": 8,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "核对干木耳",
+        "instructionText": "取干木耳8克，检查包装日期、储存和外观；备清洁容器与饮用水。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "干品8克按原形态计入库存，泡发后的湿重不同。",
+        "completionCriteria": "数量为干品克数，无霉变或异味。",
+        "troubleshooting": "已经泡发的木耳需另记录原料，不按干品同重量替换。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "冷藏泡发",
+        "instructionText": "按包装说明用清水短时泡发；本版以30分钟为检查点，需等待时保持冷藏。",
+        "durationSeconds": 1800,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "泡发时间随干品变化，检查柔软度，不用高温久泡催发。",
+        "completionCriteria": "木耳舒展、柔软且有韧性，无异常黏液或异味。",
+        "troubleshooting": "尚未展开按包装继续检查；变黏、有异味或保存不明则弃用。",
+        "safetyNote": "泡发不等于已可直接食用，后续仍须清洗并煮熟。",
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 900,
+        "maxDurationSeconds": 3600,
+        "reminderNote": "木耳舒展、柔软且有韧性，无异常黏液或异味。",
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "洗木耳去硬根",
+        "instructionText": "撕去木耳硬根，反复冲洗褶皱并撕小朵。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "不要在室温下长时间浸泡。",
+        "completionCriteria": "没有硬根和泥沙。",
+        "troubleshooting": "质地黏滑异常的整批弃用。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "煮熟木耳",
+        "instructionText": "锅中足量水煮开，放木耳保持沸腾约3–5分钟。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "沸水",
+        "technique": "煮熟后用清洁漏勺捞出。",
+        "completionCriteria": "木耳完全受热、口感熟软有韧性。",
+        "troubleshooting": "太厚的木耳适当延长，不直接生拌。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "沥水降温",
+        "instructionText": "木耳摊浅盘短时降温，备干净拌菜碗。",
+        "durationSeconds": 180,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "用清洁器具，不接触生肉台面。",
+        "completionCriteria": "无积水且适合拌菜。",
+        "troubleshooting": "需要等待时及时冷藏，不久放室温。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": "无积水且适合拌菜。",
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "清洗切黄瓜",
+        "instructionText": "黄瓜流水洗净，去两端后切片或轻拍小块。",
+        "durationSeconds": 180,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "用即食食材专用刀板。",
+        "completionCriteria": "没有泥沙，块形便于食用。",
+        "troubleshooting": "不要使用刚切过生肉未清洗的刀。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "拌汁即食",
+        "instructionText": "木耳与黄瓜加入香醋和香油拌匀，现拌现吃。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "醋不是消毒剂，不能代替清洁与煮熟。",
+        "completionCriteria": "木耳熟透，调味均匀。",
+        "troubleshooting": "无法即食时分开冷藏，食用前再拌。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5,
+          6
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 7,
+        "dependsOnCsv": "5,6"
+      }
+    ]
+  },
+  {
+    "name": "清炒时蔬",
+    "category": "热菜",
+    "flavor": "清淡",
+    "showcase": true,
+    "ingredients": [
+      {
+        "name": "西兰花",
+        "quantity": 180,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "胡萝卜",
+        "quantity": 80,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "青椒",
+        "quantity": 80,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "大蒜",
+        "quantity": 8,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 12,
+        "unit": "毫升",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "分切三种蔬菜",
+        "instructionText": "西兰花分小朵；胡萝卜切2毫米片；青椒去蒂籽切片。",
+        "durationSeconds": 300,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "硬蔬菜切薄，方便后面同步熟。",
+        "completionCriteria": "清洗干净，大小适合一口食用。",
+        "troubleshooting": "花朵太大从梗处劈开。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 225,
+        "maxDurationSeconds": 450,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "焯硬蔬菜",
+        "instructionText": "锅中水煮开，先下胡萝卜再下西兰花，焯到接近熟。",
+        "durationSeconds": 360,
+        "activeCook": true,
+        "equipmentType": "灶台",
+        "heatLevel": "沸水",
+        "technique": "青椒留到快炒时放。",
+        "completionCriteria": "胡萝卜可弯，西兰花梗可扎入。",
+        "troubleshooting": "仍有硬芯继续焯片刻。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 270,
+        "maxDurationSeconds": 540,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "沥水备蒜",
+        "instructionText": "蔬菜充分沥水，大蒜切末。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "沥水避免炒成一锅汤。",
+        "completionCriteria": "没有明显积水。",
+        "troubleshooting": "可用干净沥水篮轻甩。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "炒香蒜末",
+        "instructionText": "炒锅中火加油，蒜末短炒出香。",
+        "durationSeconds": 45,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "浅色出香就下菜。",
+        "completionCriteria": "蒜无焦苦味。",
+        "troubleshooting": "焦黑时换锅重做。",
+        "safetyNote": null,
+        "continuousGroup": "时蔬快炒",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 33,
+        "maxDurationSeconds": 67,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "合炒调味",
+        "instructionText": "放青椒、西兰花、胡萝卜与盐，翻炒热透。",
+        "durationSeconds": 120,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中大火",
+        "technique": "三种颜色均匀翻拌，避免锅底挤堆。",
+        "completionCriteria": "青椒熟化，其他蔬菜无硬芯。",
+        "troubleshooting": "锅小分批，不能只炒热上层。",
+        "safetyNote": null,
+        "continuousGroup": "时蔬快炒",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 90,
+        "maxDurationSeconds": 180,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "立即出锅",
+        "instructionText": "尝味并确认熟透，关火盛出。",
+        "durationSeconds": 30,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "这是可烹饪正式步骤，不再使用验收压缩计时。",
+        "completionCriteria": "当前锅具释放，蔬菜熟透。",
+        "troubleshooting": "若尚硬继续炒，计时结束仅表示检查点。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 22,
+        "maxDurationSeconds": 45,
+        "reminderNote": null,
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  },
+  {
+    "name": "香煎鸡胸肉",
+    "category": "热菜",
+    "flavor": "咸鲜",
+    "showcase": true,
+    "ingredients": [
+      {
+        "name": "鸡胸肉",
+        "quantity": 300,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "黑胡椒",
+        "quantity": 1,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食盐",
+        "quantity": 2,
+        "unit": "克",
+        "specification": null
+      },
+      {
+        "name": "食用油",
+        "quantity": 12,
+        "unit": "毫升",
+        "specification": null
+      }
+    ],
+    "steps": [
+      {
+        "shortTitle": "修整厚度",
+        "instructionText": "鸡胸冷藏解冻后擦干，横剖或轻拍至约1.5厘米厚。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "厚度均匀能减少外干内生。",
+        "completionCriteria": "没有特别厚的凸起或残冰。",
+        "troubleshooting": "过厚先横剖，不能靠大火短煎解决。",
+        "safetyNote": "生肉与即食食材分用刀板；处理后洗手并清洗用具。",
+        "continuousGroup": null,
+        "dependsOnOrders": [],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 1,
+        "dependsOnCsv": ""
+      },
+      {
+        "shortTitle": "均匀调味",
+        "instructionText": "两面薄撒盐和胡椒，放清洁生肉盘。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "准备另一只盘盛熟肉。",
+        "completionCriteria": "调味分布均匀。",
+        "troubleshooting": "不要让盐集中成堆。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          1
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 2,
+        "dependsOnCsv": "1"
+      },
+      {
+        "shortTitle": "煎第一面",
+        "instructionText": "炒锅中火热锅加油，鸡胸铺平，不频繁移动。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中火",
+        "technique": "表面定型后自然更容易离锅。",
+        "completionCriteria": "底面浅金黄。",
+        "troubleshooting": "焦得太快调中小火。",
+        "safetyNote": null,
+        "continuousGroup": "鸡胸煎制",
+        "dependsOnOrders": [
+          2
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 3,
+        "dependsOnCsv": "2"
+      },
+      {
+        "shortTitle": "翻面煎透",
+        "instructionText": "翻面转中小火续煎，厚处必要时加一小勺水加盖短焖。",
+        "durationSeconds": 240,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "中小火",
+        "technique": "加盖时仍看顾锅具，避免烧干。",
+        "completionCriteria": "厚处中心接近安全温度。",
+        "troubleshooting": "表面颜色不代表中心熟度。",
+        "safetyNote": null,
+        "continuousGroup": "鸡胸煎制",
+        "dependsOnOrders": [
+          3
+        ],
+        "minDurationSeconds": 180,
+        "maxDurationSeconds": 360,
+        "reminderNote": null,
+        "stepOrder": 4,
+        "dependsOnCsv": "3"
+      },
+      {
+        "shortTitle": "测温复查",
+        "instructionText": "从侧面将温度计探至最厚中心，达到安全标准再出锅。",
+        "durationSeconds": 90,
+        "activeCook": true,
+        "equipmentType": "炒锅",
+        "heatLevel": "按需继续加热",
+        "technique": "探针不触锅底。",
+        "completionCriteria": "中心至少74°C。",
+        "troubleshooting": "未达温再加热1–2分钟复测。",
+        "safetyNote": "禽肉最厚处中心至少74°C，探针避开骨头；时间和表面颜色不能代替测温。",
+        "continuousGroup": "鸡胸煎制",
+        "dependsOnOrders": [
+          4
+        ],
+        "minDurationSeconds": 67,
+        "maxDurationSeconds": 135,
+        "reminderNote": null,
+        "stepOrder": 5,
+        "dependsOnCsv": "4"
+      },
+      {
+        "shortTitle": "静置切片",
+        "instructionText": "放熟食盘静置约3分钟，再逆纹切片。",
+        "durationSeconds": 180,
+        "activeCook": false,
+        "equipmentType": null,
+        "heatLevel": "无需加热",
+        "technique": "换干净刀板，不用接触生肉的器具。",
+        "completionCriteria": "熟肉片完整，餐具清洁。",
+        "troubleshooting": "发现未熟立即回锅充分加热。",
+        "safetyNote": null,
+        "continuousGroup": null,
+        "dependsOnOrders": [
+          5
+        ],
+        "minDurationSeconds": 135,
+        "maxDurationSeconds": 270,
+        "reminderNote": "熟肉片完整，餐具清洁。",
+        "stepOrder": 6,
+        "dependsOnCsv": "5"
+      }
+    ]
+  }
+]
