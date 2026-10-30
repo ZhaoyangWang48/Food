@@ -63,6 +63,7 @@ fun readableError(e:Throwable):String=when(e){
     is SecurityException->"本地网络访问未获允许。请在系统应用设置中允许‘附近的设备’，返回软件后重试。"
     is java.net.ProtocolException,is java.io.EOFException->"服务响应未完整读取。请重新连接核实当前状态，避免重复提交上次操作。"
     is java.net.SocketTimeoutException->"请求超时，结果待确认。请先刷新正式状态，输入已保留。"
+    is java.io.IOException->if(e.message?.contains("unexpected end of stream",ignoreCase=true)==true)"服务连接已中断，请重新连接。"else e.message?.takeIf{it.isNotBlank()}?:"服务连接中断，请重试。"
     else->e.message?.takeIf{it.isNotBlank()}?:"操作未完成，请重试。"
 }
 

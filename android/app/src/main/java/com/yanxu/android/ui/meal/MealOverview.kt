@@ -19,51 +19,129 @@ import com.yanxu.android.ui.main.*
 
 @Composable fun MealOverview(vm:FoodViewModel,navigate:(Detail)->Unit,settings:()->Unit){
     val s=vm.state
-    Box(Modifier.fillMaxSize()){
+    BoxWithConstraints(Modifier.fillMaxSize()){
+        if(maxHeight<400.dp || LocalDensity.current.fontScale>=1.3f || (s.meal!=null && s.error!=null && maxHeight<700.dp)){
+            MinimalMealOverview(vm,navigate,settings)
+            return@BoxWithConstraints
+        }
+        val tight=maxHeight<560.dp
+        val compact=maxHeight<700.dp || (s.meal!=null && maxHeight<820.dp) || LocalDensity.current.fontScale>1.3f
         Decoration(Modifier.align(Alignment.TopStart))
-        PageColumn {
-            Row(Modifier.fillMaxWidth().padding(top=8.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically){Spacer(Modifier.size(48.dp));Text("当前聚餐",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center);IconAction(Glyph.Settings,"设置",settings)}
-            if(s.error!=null)Notice(s.error,vm::refresh)
-            if(s.loading&&s.meal==null)BusyState()
+        Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(if(compact)8.dp else 14.dp)){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Spacer(Modifier.size(48.dp));Text("当前聚餐",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center);IconAction(Glyph.Settings,"设置",settings)}
+            s.error?.let{message->
+                SoftSurface(Modifier.fillMaxWidth(),radius=20.dp,padding=8.dp,spacing=0.dp){
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        AppIcon(Glyph.Info,Modifier.size(20.dp))
+                        Text(message,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        TextButton(onClick=vm::refresh){Text("重新连接")}
+                    }
+                }
+            }
+            if(s.loading&&s.meal==null)Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){BusyState()}
             else if(s.meal==null){
-                SoftSurface(Modifier.fillMaxWidth()){
-                    Artwork(Art.Cloche,Modifier.size(152.dp).align(Alignment.CenterHorizontally))
-                    Text(if(s.meals.any{it.status !in listOf("COMPLETED","CANCELLED")})"选择正在准备的一餐" else "开始准备一餐",style=MaterialTheme.typography.headlineLarge)
+                SoftSurface(Modifier.fillMaxWidth().weight(1f),padding=if(compact)16.dp else 24.dp){
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Artwork(Art.Cloche,Modifier.size(minOf(maxWidth,maxHeight,152.dp)))}
+                    Text(if(s.meals.any{it.status !in listOf("COMPLETED","CANCELLED")})"选择正在准备的一餐" else "开始准备一餐",style=MaterialTheme.typography.headlineSmall,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     ActionButton(if(s.meals.any{it.status !in listOf("COMPLETED","CANCELLED")})"选择聚餐" else "新建聚餐",{navigate(Detail(if(s.meals.any{it.status !in listOf("COMPLETED","CANCELLED")})"meals" else "create"))},icon=Glyph.Arrow)
                 }
             } else {
                 val meal=s.meal;val stage=stageOf(meal,s.schedule)
-                SoftSurface(Modifier.fillMaxWidth(),padding=20.dp){
-                    BoxWithConstraints(Modifier.fillMaxWidth()){
-                        val artSize=if(maxWidth<300.dp)112.dp else 144.dp
-                        val stacked=LocalDensity.current.fontScale>1.3f
-                        Row(Modifier.heightIn(min=160.dp),verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                Text(meal.title,style=MaterialTheme.typography.headlineLarge)
-                                Text("${meal.participants.size} 人 · ${if(meal.serveAt.isBlank())statusLabel(meal.status) else displayTime(meal.serveAt)}",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                            }
-                            if(!stacked)Artwork(Art.Cloche,Modifier.size(artSize))
+                SoftSurface(Modifier.fillMaxWidth().weight(1f),padding=if(compact)12.dp else 20.dp,spacing=8.dp){
+                    Row(Modifier.fillMaxWidth().weight(1f),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            Text(meal.title,style=if(compact)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,maxLines=if(tight)1 else 2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if(!tight)Text("${meal.participants.size} 人 · ${if(meal.serveAt.isBlank())statusLabel(meal.status) else displayTime(meal.serveAt)}",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
+                        if(!compact)BoxWithConstraints(Modifier.weight(.65f).fillMaxHeight(),contentAlignment=Alignment.Center){Artwork(Art.Cloche,Modifier.size(minOf(maxWidth,maxHeight,144.dp)))}
                     }
-                    StageProgress(stage){index->navigate(Detail(listOf("people","menu","shopping","schedule","cooking")[index],meal.id))}
-                    Spacer(Modifier.height(8.dp))
+                    if(!tight)StageProgress(stage){index->navigate(Detail(listOf("people","menu","shopping","schedule","cooking")[index],meal.id))}
                     val route=listOf("people","menu","shopping","schedule","cooking","photos")[stage]
-                    ActionButton(listOf("完善人员","选择菜单","查看采购","制定计划","进入做饭空间","查看餐后记录")[stage],{navigate(Detail(route,meal.id))},icon=Glyph.Arrow,large=true)
+                    ActionButton(listOf("完善人员","选择菜单","查看采购","制定计划","进入做饭空间","查看餐后记录")[stage],{navigate(Detail(route,meal.id))},icon=Glyph.Arrow,large=!compact)
                 }
             }
             s.meal?.let{meal->
-                EntryRow("本餐人员",Glyph.People,"${meal.participants.size} 人 · 查看档案与调整人员"){navigate(Detail("people",meal.id))}
-                if(meal.items.isNotEmpty())EntryRow("本餐菜单",Glyph.Chef,"${meal.items.size} 道 · 查看或调整菜品"){navigate(Detail("manualMenu",meal.id))}
+                if(compact){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        OverviewEntry("本餐人员",Glyph.People,Modifier.weight(1f),"${meal.participants.size} 人",showIcon=!tight){navigate(Detail("people",meal.id))}
+                        if(meal.items.isNotEmpty())OverviewEntry("本餐菜单",Glyph.Chef,Modifier.weight(1f),"${meal.items.size} 道",showIcon=!tight){navigate(Detail("manualMenu",meal.id))}
+                    }
+                }else{
+                    EntryRow("本餐人员",Glyph.People,"${meal.participants.size} 人 · 查看档案与调整人员"){navigate(Detail("people",meal.id))}
+                    if(meal.items.isNotEmpty())EntryRow("本餐菜单",Glyph.Chef,"${meal.items.size} 道 · 查看或调整菜品"){navigate(Detail("manualMenu",meal.id))}
+                }
             }
-            EntryRow("菜谱与食材",Glyph.Chef){navigate(Detail("foodLibrary"))}
-            EntryRow("人员与厨房",Glyph.People){navigate(Detail("peopleLibrary"))}
-            val secondaryActions:@Composable ()->Unit={
+            if(tight){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    OverviewEntry("菜谱与食材",Glyph.Chef,Modifier.weight(1f),showIcon=false){navigate(Detail("foodLibrary"))}
+                    OverviewEntry("人员与厨房",Glyph.People,Modifier.weight(1f),showIcon=false){navigate(Detail("peopleLibrary"))}
+                }
+            }else if(compact){
+                OverviewEntry("菜谱与食材",Glyph.Chef){navigate(Detail("foodLibrary"))}
+                OverviewEntry("人员与厨房",Glyph.People){navigate(Detail("peopleLibrary"))}
+            }else{
+                EntryRow("菜谱与食材",Glyph.Chef){navigate(Detail("foodLibrary"))}
+                EntryRow("人员与厨房",Glyph.People){navigate(Detail("peopleLibrary"))}
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 TextButton(onClick={navigate(Detail("meals"))}){Text("全部聚餐")}
                 TextButton(onClick={navigate(Detail("create"))}){Text("新建聚餐")}
                 if(s.meal!=null)TextButton(onClick={navigate(Detail("photos",s.meal.id))}){Text("本餐记录")}
             }
-            if(LocalDensity.current.fontScale>1.3f)Column(Modifier.fillMaxWidth(),content= {secondaryActions()})
-            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){secondaryActions()}
+        }
+    }
+}
+/** Short windows and large fonts keep the main action; secondary links remain in a menu. */
+@Composable private fun MinimalMealOverview(vm:FoodViewModel,navigate:(Detail)->Unit,settings:()->Unit){
+    val s=vm.state
+    val meal=s.meal
+    var shortcuts by remember{mutableStateOf(false)}
+    val stage=meal?.let{stageOf(it,s.schedule)}?:0
+    val action=if(meal==null)"新建聚餐"else listOf("完善人员","选择菜单","查看采购","制定计划","进入做饭空间","查看餐后记录")[stage]
+    Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("当前聚餐",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(s.error!=null)IconAction(Glyph.Refresh,"重新连接",vm::refresh)
+            Box{
+                IconAction(Glyph.Book,"首页快捷入口",{shortcuts=true})
+                DropdownMenu(expanded=shortcuts,onDismissRequest={shortcuts=false}){
+                    DropdownMenuItem(text={Text("全部聚餐")},onClick={shortcuts=false;navigate(Detail("meals"))})
+                    DropdownMenuItem(text={Text("新建聚餐")},onClick={shortcuts=false;navigate(Detail("create"))})
+                    DropdownMenuItem(text={Text("菜谱与食材")},onClick={shortcuts=false;navigate(Detail("foodLibrary"))})
+                    DropdownMenuItem(text={Text("人员与厨房")},onClick={shortcuts=false;navigate(Detail("peopleLibrary"))})
+                    meal?.let{
+                        DropdownMenuItem(text={Text("本餐人员")},onClick={shortcuts=false;navigate(Detail("people",it.id))})
+                        if(it.items.isNotEmpty())DropdownMenuItem(text={Text("本餐菜单")},onClick={shortcuts=false;navigate(Detail("manualMenu",it.id))})
+                        DropdownMenuItem(text={Text("本餐记录")},onClick={shortcuts=false;navigate(Detail("photos",it.id))})
+                    }
+                    DropdownMenuItem(text={Text("设置")},onClick={shortcuts=false;settings()})
+                }
+            }
+        }
+        SoftSurface(Modifier.fillMaxWidth().weight(1f),padding=8.dp){
+            Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text(meal?.title?:"开始准备一餐",style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(s.error?:action,style=if(s.error!=null)MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                if(s.loading)CircularProgressIndicator(Modifier.size(32.dp),color=FoodColors.Secondary)
+                else IconAction(Glyph.Arrow,action,{
+                    if(meal==null)navigate(Detail("create"))
+                    else navigate(Detail(listOf("people","menu","shopping","schedule","cooking","photos")[stage],meal.id))
+                })
+            }
+        }
+    }
+}
+@Composable private fun OverviewEntry(title:String,icon:Glyph,modifier:Modifier=Modifier,subtitle:String?=null,showIcon:Boolean=true,onClick:()->Unit){
+    SoftSurface(modifier.fillMaxWidth().heightIn(min=56.dp).clickable(onClick=onClick,role=Role.Button),radius=20.dp,padding=12.dp,spacing=0.dp){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            if(showIcon)AppIcon(icon,Modifier.size(24.dp))
+            Column(Modifier.weight(1f)){
+                Text(title,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                subtitle?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary,maxLines=1)}
+            }
+            if(showIcon && subtitle==null)AppIcon(Glyph.Next,Modifier.size(20.dp))
         }
     }
 }

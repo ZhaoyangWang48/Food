@@ -54,14 +54,16 @@ object LocalApi {
     /** Private image bytes use the same transport and remain bounded like uploads. */
     suspend fun photoBytes(mealId:Long,photoId:Long):ByteArray = withContext(Dispatchers.IO){
         val request=Request.Builder().url("$baseUrl/meals/$mealId/photos/$photoId").get().build()
-        client.newCall(request).execute().use{response->
-            if(!response.isSuccessful)throw ApiException(response.code,"照片读取失败 HTTP ${response.code}")
-            require(response.body.contentLength()<=8L*1024*1024){"照片超过读取上限"}
-            response.body.byteStream().use{input->
-                val output=ByteArrayOutputStream()
-                val buffer=ByteArray(8192)
-                while(true){val count=input.read(buffer);if(count<0)break;output.write(buffer,0,count);require(output.size()<=8*1024*1024){"照片超过读取上限"}}
-                output.toByteArray()
+        recoverInterruptedRead("GET", { client.connectionPool.evictAll() }) {
+            client.newCall(request).execute().use{response->
+                if(!response.isSuccessful)throw ApiException(response.code,"照片读取失败 HTTP ${response.code}")
+                require(response.body.contentLength()<=8L*1024*1024){"照片超过读取上限"}
+                response.body.byteStream().use{input->
+                    val output=ByteArrayOutputStream()
+                    val buffer=ByteArray(8192)
+                    while(true){val count=input.read(buffer);if(count<0)break;output.write(buffer,0,count);require(output.size()<=8*1024*1024){"照片超过读取上限"}}
+                    output.toByteArray()
+                }
             }
         }
     }
@@ -72,13 +74,15 @@ object LocalApi {
         val payload=if(body!=null||method in setOf("POST","PUT","PATCH"))
             (body?.toString().orEmpty()).toRequestBody("application/json; charset=utf-8".toMediaType())else null
         val request=Request.Builder().url(baseUrl+path).header("Accept","application/json").method(method,payload).build()
-        client.newCall(request).execute().use{response->
-            val text=response.body.string()
-            if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"服务暂时不可用 HTTP ${response.code}"})
-            when {
-                text.trimStart().startsWith("[") -> JSONArray(text)
-                text.isBlank() -> JSONObject()
-                else -> JSONObject(text)
+        recoverInterruptedRead(method, { client.connectionPool.evictAll() }) {
+            client.newCall(request).execute().use{response->
+                val text=response.body.string()
+                if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"服务暂时不可用 HTTP ${response.code}"})
+                when {
+                    text.trimStart().startsWith("[") -> JSONArray(text)
+                    text.isBlank() -> JSONObject()
+                    else -> JSONObject(text)
+                }
             }
         }
     }
