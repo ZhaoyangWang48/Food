@@ -40,11 +40,12 @@ data class RecipeTileAction(val label:String,val enabled:Boolean=true,val onClic
     }
 }
 
-@Composable fun RecipeTile(name:String,actions:List<RecipeTileAction>,modifier:Modifier=Modifier,locked:Boolean=false){
+@Composable fun RecipeTile(name:String,actions:List<RecipeTileAction>,modifier:Modifier=Modifier,locked:Boolean=false,assetKey:String?=null,warnings:List<String> = emptyList()){
     val fontScale=LocalDensity.current.fontScale
     SoftSurface(modifier.fillMaxWidth().semantics{stateDescription=if(locked)"已锁定"else"未锁定"},radius=22.dp,padding=10.dp,spacing=8.dp){
-        RecipePhoto(name,Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(15.dp)))
+        RecipePhoto(name,Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(15.dp)),assetKey)
         Text(name,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
+        warnings.forEach{Text("偏好提醒：$it",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)}
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val singleRow=actions.size<=2||(maxWidth>=148.dp&&fontScale<=1.3f)
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){

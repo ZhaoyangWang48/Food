@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:usesCleartextTraffic="true">
+        <activity android:name=".ParticipantDiningPreviewActivity" android:exported="true" android:label="真实人员2D圆桌预览" />
+        <activity android:name=".PeoplePreviewActivity" android:exported="true" android:label="人员界面离线预览" />
         <activity android:name=".DiningMotionPreviewActivity" android:exported="true" android:label="圆桌动效预览" />
     </application>
 </manifest>

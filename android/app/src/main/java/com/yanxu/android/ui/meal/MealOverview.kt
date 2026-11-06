@@ -56,7 +56,7 @@ import com.yanxu.android.ui.main.*
                         if(!compact)BoxWithConstraints(Modifier.weight(.65f).fillMaxHeight(),contentAlignment=Alignment.Center){Artwork(Art.Cloche,Modifier.size(minOf(maxWidth,maxHeight,144.dp)))}
                     }
                     if(!tight)StageProgress(stage){index->navigate(Detail(listOf("people","menu","shopping","schedule","cooking")[index],meal.id))}
-                    val route=listOf("people","menu","shopping","schedule","cooking","photos")[stage]
+                    val route=listOf("people","menu","shopping","schedule","cooking","history")[stage]
                     ActionButton(listOf("完善人员","选择菜单","查看采购","制定计划","进入做饭空间","查看餐后记录")[stage],{navigate(Detail(route,meal.id))},icon=Glyph.Arrow,large=!compact)
                 }
             }
@@ -127,7 +127,7 @@ import com.yanxu.android.ui.main.*
                 if(s.loading)CircularProgressIndicator(Modifier.size(32.dp),color=FoodColors.Secondary)
                 else IconAction(Glyph.Arrow,action,{
                     if(meal==null)navigate(Detail("create"))
-                    else navigate(Detail(listOf("people","menu","shopping","schedule","cooking","photos")[stage],meal.id))
+                    else navigate(Detail(listOf("people","menu","shopping","schedule","cooking","history")[stage],meal.id))
                 })
             }
         }
@@ -169,12 +169,11 @@ import com.yanxu.android.ui.main.*
     Text(meal.title,style=MaterialTheme.typography.headlineLarge)
     var style by remember(meal.id){mutableStateOf("清爽家常")}
     LaunchedEffect(meal.id,meal.version){try{style=LocalApi.objectRequest("GET","/meals/${meal.id}/menu-sessions/latest").optJSONObject("answers")?.str("style")?.ifBlank{null}?:"清爽家常"}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}}
-    MealGuestControls(vm,meal.occasion,style,onChanged={vm.refresh()})
-    Text("档案中的过敏与禁食自动检查，人员变化后会重新核对菜单。",color=FoodColors.Secondary)
-    meal.menuConflicts.forEach{Notice("${it.participantName} · ${it.restriction}：${it.recipeName}含${it.matchedIngredient}，请替换这道菜。")}
-    meal.unresolvedRestrictions.forEach{Notice("需要核对：$it")}
+    MealGuestControls(vm,meal.occasion,style,onEditPeople={navigate("editPeople")},showTable=true)
+    Text("本餐快照中的过敏与禁食自动检查，不喜欢独立作为软偏好提醒。",color=FoodColors.Secondary)
+    MealRestrictionNotices(meal)
     ActionButton("继续选择菜单",{navigate("menu")})
-    ActionButton("编辑本餐安排与人员",{navigate("editMeal")},primary=false,enabled=meal.canEditArrangement())
+    ActionButton("编辑本餐基本安排",{navigate("editMeal")},primary=false,enabled=meal.canEditArrangement())
     if(!meal.canEditArrangement())Text(meal.capabilities?.editArrangementReason?.ifBlank{null}?:"本餐已开始执行，人员快照保留。可新建一餐使用新的安排。",color=FoodColors.Secondary)
     vm.state.error?.let{Notice(it,vm::refresh)}
 }}

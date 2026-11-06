@@ -67,6 +67,7 @@ class ResumeFlowUiTest {
         click("修改菜数")
         ui.onNodeWithContentDescription("菜品数量（1–12 道）").performTextReplacement("4")
         click("调整数量");waitText("菜单已调整");click("知道了")
+        ui.waitUntil(25000){runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest").optJSONObject("answers")?.optInt("targetDishCount")==4}}
         val session=runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest")}
         Assert.assertEquals(4,session.optJSONObject("answers")?.optInt("targetDishCount"))
         Assert.assertEquals(4,session.list("items").size)
@@ -131,7 +132,7 @@ class ResumeFlowUiTest {
         waitText("直接编辑菜单")
         ui.onNodeWithContentDescription("白米饭，详情").performScrollTo().performClick()
         waitText("解锁后可以调整本餐份量。")
-        click("解锁");waitText("先解锁这道菜？")
+        ui.onNode(hasText("解锁") and hasAnyAncestor(isDialog())).performClick();waitText("先解锁这道菜？")
         ui.onNode(hasText("解锁这道菜") and hasAnyAncestor(isDialog())).assertIsDisplayed().performClick()
         ui.onNodeWithContentDescription("白米饭，锁定").assertExists()
         Assert.assertTrue(runBlocking{vm.repository.meal(id)}.items.single().locked)

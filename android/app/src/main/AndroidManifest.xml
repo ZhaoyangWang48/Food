@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -15,6 +16,10 @@
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
         android:theme="@style/Theme.">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.meal-tickets" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/meal_ticket_paths" />
+        </provider>
+        <activity android:name=".ui.records.MealTicketActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

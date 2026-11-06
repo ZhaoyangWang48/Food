@@ -42,13 +42,14 @@ class IterationRegressionTest {
     @Test fun failedProfileLoadKeepsSnapshotsAndBlocksOnlyUnresolvedPeople(){
         repository.failProfiles=true
         launch()
-        ui.onNodeWithText("本餐人员").performScrollTo().performClick()
+        ui.onNodeWithText("本餐人员").assertIsDisplayed().performClick()
         ui.onNodeWithText("编辑本餐安排与人员").performScrollTo().performClick()
         ui.waitUntil(5000){ui.onAllNodesWithText("档案读取失败，请重试").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithText("下一步").performScrollTo().assertIsEnabled()
         ui.onAllNodes(hasSetTextAction())[0].performTextReplacement("保留修改的聚餐名称")
         ui.onNodeWithText("档案读取失败，请重试").assertExists()
         ui.onNodeWithText("下一步").performScrollTo().performClick()
+        ui.waitUntil(5000){ui.onAllNodesWithText("2 / 3 · 用餐人员").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithText("原有家人").assertExists()
         ui.onNodeWithText("原有朋友").assertExists()
         ui.onNodeWithContentDescription("原有家人详情").performScrollTo().performClick()
@@ -72,7 +73,7 @@ class IterationRegressionTest {
     @Test fun changedLibraryProfileDoesNotMisrepresentMealRestrictionSnapshot(){
         repository.profileRows=listOf(JSONObject().put("id",7).put("displayName","长期档案已改名").put("ageGroup","成人").put("allergies",org.json.JSONArray()).put("dietaryRestrictions",org.json.JSONArray()))
         launch()
-        ui.onNodeWithText("本餐人员").performScrollTo().performClick()
+        ui.onNodeWithText("本餐人员").assertIsDisplayed().performClick()
         ui.onNodeWithText("编辑本餐安排与人员").performScrollTo().performClick()
         ui.waitUntil(5000){ui.onAllNodesWithText("下一步").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithText("下一步").performScrollTo().performClick()
@@ -92,7 +93,7 @@ class IterationRegressionTest {
         launch()
         ui.onNodeWithText("无法连接聚餐服务。请在电脑上运行‘启动二阶段试用’，保持 Docker 与服务运行，再点击重试。").assertExists()
         repository.readMeal={repository.first.copy(title="恢复后的聚餐")}
-        ui.onNodeWithText("重新连接").performScrollTo().performClick()
+        ui.onNodeWithText("重新连接").assertIsDisplayed().performClick()
         ui.waitUntil(5000){vm.state.error==null&&vm.state.meal?.title=="恢复后的聚餐"}
         ui.onNodeWithText("恢复后的聚餐").assertExists()
     }
@@ -124,7 +125,7 @@ class IterationRegressionTest {
         ui.runOnUiThread{vm.refresh()}
         ui.waitUntil(5000){vm.state.shopping?.batchId==4L}
         launch()
-        ui.onNodeWithText("查看采购").performScrollTo().performClick()
+        ui.onNodeWithText("查看采购").assertIsDisplayed().performClick()
         ui.onNodeWithContentDescription("待购番茄，买到了，立即入库").performClick()
         ui.waitUntil(5000){repository.commands.size==1&&ui.onAllNodesWithText("当前食材已备齐").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithText("记录购买").assertDoesNotExist()
@@ -154,7 +155,7 @@ class IterationRegressionTest {
         ui.runOnUiThread{vm.refresh()}
         ui.waitUntil(5000){vm.state.shopping?.batchId==4L}
         launch()
-        ui.onNodeWithText("查看采购").performScrollTo().performClick()
+        ui.onNodeWithText("查看采购").assertIsDisplayed().performClick()
         ui.onNodeWithText("断网番茄").performClick()
         ui.onNodeWithContentDescription("累计已购数量（克）").performTextReplacement("45")
         ui.onNodeWithContentDescription("实际单价（元/克，可稍后补）").performTextReplacement("0.02")

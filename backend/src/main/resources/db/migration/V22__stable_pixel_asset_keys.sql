@@ -1,0 +1,43 @@
+-- Logical catalog and artwork identities. Never store a device path or change recipe contents.
+CREATE TEMPORARY TABLE pixel_recipe_bindings(name VARCHAR(120) PRIMARY KEY,catalog_key VARCHAR(80) UNIQUE,asset_key VARCHAR(80));
+INSERT INTO pixel_recipe_bindings VALUES('番茄炒蛋','recipe.tomato_egg','dish.tomato_egg');
+INSERT INTO pixel_recipe_bindings VALUES('宫保鸡丁','recipe.kung_pao_chicken','dish.kung_pao_chicken');
+INSERT INTO pixel_recipe_bindings VALUES('麻婆豆腐','recipe.mapo_tofu','dish.mapo_tofu');
+INSERT INTO pixel_recipe_bindings VALUES('清蒸鲈鱼','recipe.steamed_bass','dish.steamed_bass');
+INSERT INTO pixel_recipe_bindings VALUES('冬瓜排骨汤','recipe.wintermelon_rib_soup','dish.wintermelon_rib_soup');
+INSERT INTO pixel_recipe_bindings VALUES('黄瓜拌木耳','recipe.cucumber_wood_ear','dish.cucumber_wood_ear');
+INSERT INTO pixel_recipe_bindings VALUES('烤南瓜','recipe.roasted_pumpkin','dish.roasted_pumpkin');
+INSERT INTO pixel_recipe_bindings VALUES('白米饭','recipe.white_rice','dish.white_rice');
+-- UNIQUE catalog_key makes ambiguous built-in roots fail rather than silently bind two families.
+CREATE TEMPORARY TABLE pixel_family_targets(root_id BIGINT PRIMARY KEY,catalog_key VARCHAR(80) UNIQUE,asset_key VARCHAR(80));
+INSERT INTO pixel_family_targets SELECT r.id,b.catalog_key,b.asset_key FROM recipes r JOIN pixel_recipe_bindings b ON b.name=r.name WHERE r.parent_recipe_id IS NULL AND r.catalog_origin='BUILTIN';
+-- Resolve ambiguous identities before any permanent DDL (MySQL DDL is not transactionally rolled back).
+ALTER TABLE recipes ADD COLUMN catalog_key VARCHAR(80) NULL, ADD COLUMN asset_key VARCHAR(80) NULL;
+ALTER TABLE ingredients ADD COLUMN asset_key VARCHAR(80) NULL;
+CREATE INDEX ix_recipe_catalog_key ON recipes(catalog_key);
+UPDATE recipes r JOIN pixel_family_targets t ON COALESCE(r.parent_recipe_id,r.id)=t.root_id SET r.catalog_key=t.catalog_key,r.asset_key=t.asset_key;
+DROP TEMPORARY TABLE pixel_family_targets;
+DROP TEMPORARY TABLE pixel_recipe_bindings;
+UPDATE ingredients SET asset_key='ingredient.tomato' WHERE name='番茄';
+UPDATE ingredients SET asset_key='ingredient.egg' WHERE name='鸡蛋';
+UPDATE ingredients SET asset_key='ingredient.chicken_breast' WHERE name='鸡胸肉';
+UPDATE ingredients SET asset_key='ingredient.peanut' WHERE name='花生';
+UPDATE ingredients SET asset_key='ingredient.green_pepper' WHERE name='青椒';
+UPDATE ingredients SET asset_key='ingredient.tofu' WHERE name='豆腐';
+UPDATE ingredients SET asset_key='ingredient.pork_slices' WHERE name='猪肉片';
+UPDATE ingredients SET asset_key='ingredient.bass' WHERE name='鲈鱼';
+UPDATE ingredients SET asset_key='ingredient.ginger' WHERE name='生姜';
+UPDATE ingredients SET asset_key='ingredient.wintermelon' WHERE name='冬瓜';
+UPDATE ingredients SET asset_key='ingredient.pork_ribs' WHERE name='排骨';
+UPDATE ingredients SET asset_key='ingredient.cucumber' WHERE name='黄瓜';
+UPDATE ingredients SET asset_key='ingredient.dried_wood_ear' WHERE name='干木耳';
+UPDATE ingredients SET asset_key='ingredient.pumpkin' WHERE name='南瓜';
+UPDATE ingredients SET asset_key='ingredient.rice' WHERE name='大米';
+UPDATE ingredients SET asset_key='ingredient.cooking_oil' WHERE name='食用油';
+UPDATE ingredients SET asset_key='ingredient.salt' WHERE name='食盐';
+UPDATE ingredients SET asset_key='ingredient.light_soy_sauce' WHERE name='生抽';
+UPDATE ingredients SET asset_key='ingredient.vinegar' WHERE name='香醋';
+UPDATE ingredients SET asset_key='ingredient.sugar' WHERE name='白糖';
+UPDATE ingredients SET asset_key='ingredient.doubanjiang' WHERE name='豆瓣酱';
+UPDATE ingredients SET asset_key='ingredient.sichuan_pepper_powder' WHERE name='花椒粉';
+UPDATE ingredients SET asset_key='ingredient.sesame_oil' WHERE name='香油';

@@ -84,6 +84,7 @@ class PhaseThreeUiTest {
         click("朋友聚餐")
         click("继续：本餐条件")
         waitText("本餐条件")
+        ui.waitUntil(25000){ui.onAllNodesWithContentDescription("预算（元，可不填）").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithContentDescription("预算（元，可不填）").performScrollTo().performTextReplacement("160")
         click("继续：挑主菜")
         waitText("挑主菜")

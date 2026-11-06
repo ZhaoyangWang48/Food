@@ -18,5 +18,6 @@ data class MealEditPreview(
     val menuConflicts: List<MenuConflictView>, val unresolvedRestrictions: List<String>,
     val oldParticipantCount: Int, val newParticipantCount: Int,
     val servingSuggestions: List<ServingSuggestion>, val shoppingChanges: List<ShoppingChange>, val messages: List<String>,
+    val menuWarnings: List<MenuConflictView> = emptyList(), val unresolvedRestrictionDetails: List<UnresolvedRestrictionView> = emptyList(),
 )
 data class SetPurchasedInput(val desiredState: Boolean, val quantity: BigDecimal? = null, val actualUnitPrice: BigDecimal? = null, val expectedVersion: Long, val operationKey: String)

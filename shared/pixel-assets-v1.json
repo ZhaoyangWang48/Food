@@ -1,0 +1,530 @@
+{
+  "schemaVersion": 1,
+  "assetVersion": 1,
+  "androidPathPattern": "pixel_v1/<assetKey>.png",
+  "assets": [
+    {
+      "assetKey": "dish.tomato_egg",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "番茄炒蛋",
+      "binding": {
+        "sourceRecipeName": "番茄炒蛋",
+        "catalogKey": "recipe.tomato_egg"
+      }
+    },
+    {
+      "assetKey": "dish.kung_pao_chicken",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "宫保鸡丁",
+      "binding": {
+        "sourceRecipeName": "宫保鸡丁",
+        "catalogKey": "recipe.kung_pao_chicken"
+      }
+    },
+    {
+      "assetKey": "dish.mapo_tofu",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "麻婆豆腐",
+      "binding": {
+        "sourceRecipeName": "麻婆豆腐",
+        "catalogKey": "recipe.mapo_tofu"
+      }
+    },
+    {
+      "assetKey": "dish.steamed_bass",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "清蒸鲈鱼",
+      "binding": {
+        "sourceRecipeName": "清蒸鲈鱼",
+        "catalogKey": "recipe.steamed_bass"
+      }
+    },
+    {
+      "assetKey": "dish.wintermelon_rib_soup",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "冬瓜排骨汤",
+      "binding": {
+        "sourceRecipeName": "冬瓜排骨汤",
+        "catalogKey": "recipe.wintermelon_rib_soup"
+      }
+    },
+    {
+      "assetKey": "dish.cucumber_wood_ear",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "黄瓜拌木耳",
+      "binding": {
+        "sourceRecipeName": "黄瓜拌木耳",
+        "catalogKey": "recipe.cucumber_wood_ear"
+      }
+    },
+    {
+      "assetKey": "dish.roasted_pumpkin",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "烤南瓜",
+      "binding": {
+        "sourceRecipeName": "烤南瓜",
+        "catalogKey": "recipe.roasted_pumpkin"
+      }
+    },
+    {
+      "assetKey": "dish.white_rice",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "白米饭",
+      "binding": {
+        "sourceRecipeName": "白米饭",
+        "catalogKey": "recipe.white_rice"
+      }
+    },
+    {
+      "assetKey": "ingredient.tomato",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "番茄",
+      "binding": {
+        "standardIngredientName": "番茄"
+      }
+    },
+    {
+      "assetKey": "ingredient.egg",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "鸡蛋",
+      "binding": {
+        "standardIngredientName": "鸡蛋"
+      }
+    },
+    {
+      "assetKey": "ingredient.chicken_breast",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "鸡胸肉",
+      "binding": {
+        "standardIngredientName": "鸡胸肉"
+      }
+    },
+    {
+      "assetKey": "ingredient.peanut",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "花生",
+      "binding": {
+        "standardIngredientName": "花生"
+      }
+    },
+    {
+      "assetKey": "ingredient.green_pepper",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "青椒",
+      "binding": {
+        "standardIngredientName": "青椒"
+      }
+    },
+    {
+      "assetKey": "ingredient.tofu",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "豆腐",
+      "binding": {
+        "standardIngredientName": "豆腐"
+      }
+    },
+    {
+      "assetKey": "ingredient.pork_slices",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "猪肉片",
+      "binding": {
+        "standardIngredientName": "猪肉片"
+      }
+    },
+    {
+      "assetKey": "ingredient.bass",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "鲈鱼",
+      "binding": {
+        "standardIngredientName": "鲈鱼"
+      }
+    },
+    {
+      "assetKey": "ingredient.ginger",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "生姜",
+      "binding": {
+        "standardIngredientName": "生姜"
+      }
+    },
+    {
+      "assetKey": "ingredient.wintermelon",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "冬瓜",
+      "binding": {
+        "standardIngredientName": "冬瓜"
+      }
+    },
+    {
+      "assetKey": "ingredient.pork_ribs",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "排骨",
+      "binding": {
+        "standardIngredientName": "排骨"
+      }
+    },
+    {
+      "assetKey": "ingredient.cucumber",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "黄瓜",
+      "binding": {
+        "standardIngredientName": "黄瓜"
+      }
+    },
+    {
+      "assetKey": "ingredient.dried_wood_ear",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "干木耳",
+      "binding": {
+        "standardIngredientName": "干木耳"
+      }
+    },
+    {
+      "assetKey": "ingredient.pumpkin",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "南瓜",
+      "binding": {
+        "standardIngredientName": "南瓜"
+      }
+    },
+    {
+      "assetKey": "ingredient.rice",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "大米",
+      "binding": {
+        "standardIngredientName": "大米"
+      }
+    },
+    {
+      "assetKey": "ingredient.cooking_oil",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "食用油",
+      "binding": {
+        "standardIngredientName": "食用油"
+      }
+    },
+    {
+      "assetKey": "ingredient.salt",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "食盐",
+      "binding": {
+        "standardIngredientName": "食盐"
+      }
+    },
+    {
+      "assetKey": "ingredient.light_soy_sauce",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "生抽",
+      "binding": {
+        "standardIngredientName": "生抽"
+      }
+    },
+    {
+      "assetKey": "ingredient.vinegar",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "香醋",
+      "binding": {
+        "standardIngredientName": "香醋"
+      }
+    },
+    {
+      "assetKey": "ingredient.sugar",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "白糖",
+      "binding": {
+        "standardIngredientName": "白糖"
+      }
+    },
+    {
+      "assetKey": "ingredient.doubanjiang",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "豆瓣酱",
+      "binding": {
+        "standardIngredientName": "豆瓣酱"
+      }
+    },
+    {
+      "assetKey": "ingredient.sichuan_pepper_powder",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "花椒粉",
+      "binding": {
+        "standardIngredientName": "花椒粉"
+      }
+    },
+    {
+      "assetKey": "ingredient.sesame_oil",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "香油",
+      "binding": {
+        "standardIngredientName": "香油"
+      }
+    },
+    {
+      "assetKey": "kitchen.burner",
+      "assetVersion": 1,
+      "category": "kitchen",
+      "label": "灶眼",
+      "binding": {
+        "schedulerResource": "BURNER"
+      }
+    },
+    {
+      "assetKey": "kitchen.wok",
+      "assetVersion": 1,
+      "category": "kitchen",
+      "label": "炒锅",
+      "binding": {
+        "schedulerResource": "WOK"
+      }
+    },
+    {
+      "assetKey": "kitchen.steamer",
+      "assetVersion": 1,
+      "category": "kitchen",
+      "label": "蒸锅",
+      "binding": {
+        "schedulerResource": "STEAMER"
+      }
+    },
+    {
+      "assetKey": "kitchen.rice_cooker",
+      "assetVersion": 1,
+      "category": "kitchen",
+      "label": "电饭煲",
+      "binding": {
+        "schedulerResource": "RICE_COOKER"
+      }
+    },
+    {
+      "assetKey": "kitchen.oven",
+      "assetVersion": 1,
+      "category": "kitchen",
+      "label": "烤箱",
+      "binding": {
+        "schedulerResource": "OVEN"
+      }
+    },
+    {
+      "assetKey": "avatar.child.masculine",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "儿童男性外观",
+      "binding": {
+        "ageAppearance": "child",
+        "genderAppearance": "masculine"
+      }
+    },
+    {
+      "assetKey": "avatar.child.feminine",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "儿童女性外观",
+      "binding": {
+        "ageAppearance": "child",
+        "genderAppearance": "feminine"
+      }
+    },
+    {
+      "assetKey": "avatar.child.neutral",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "儿童中性外观",
+      "binding": {
+        "ageAppearance": "child",
+        "genderAppearance": "neutral"
+      }
+    },
+    {
+      "assetKey": "avatar.adult.masculine",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "成人男性外观",
+      "binding": {
+        "ageAppearance": "adult",
+        "genderAppearance": "masculine"
+      }
+    },
+    {
+      "assetKey": "avatar.adult.feminine",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "成人女性外观",
+      "binding": {
+        "ageAppearance": "adult",
+        "genderAppearance": "feminine"
+      }
+    },
+    {
+      "assetKey": "avatar.adult.neutral",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "成人中性外观",
+      "binding": {
+        "ageAppearance": "adult",
+        "genderAppearance": "neutral"
+      }
+    },
+    {
+      "assetKey": "avatar.elder.masculine",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "长者男性外观",
+      "binding": {
+        "ageAppearance": "elder",
+        "genderAppearance": "masculine"
+      }
+    },
+    {
+      "assetKey": "avatar.elder.feminine",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "长者女性外观",
+      "binding": {
+        "ageAppearance": "elder",
+        "genderAppearance": "feminine"
+      }
+    },
+    {
+      "assetKey": "avatar.elder.neutral",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "长者中性外观",
+      "binding": {
+        "ageAppearance": "elder",
+        "genderAppearance": "neutral"
+      }
+    },
+    {
+      "assetKey": "avatar.unknown.neutral",
+      "assetVersion": 1,
+      "category": "avatar",
+      "label": "未知年龄通用头像",
+      "binding": {
+        "ageAppearance": "unknown",
+        "genderAppearance": "neutral"
+      }
+    },
+    {
+      "assetKey": "action.cut",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "切配",
+      "binding": {
+        "existingArtEnum": "CutTools"
+      }
+    },
+    {
+      "assetKey": "action.wash",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "清洗",
+      "binding": {
+        "existingArtEnum": "WashTools"
+      }
+    },
+    {
+      "assetKey": "action.prepare",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "准备/拌/腌",
+      "binding": {
+        "existingArtEnum": "PrepareTools"
+      }
+    },
+    {
+      "assetKey": "action.stir_fry",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "炒",
+      "binding": {
+        "existingArtEnum": "WokTools"
+      }
+    },
+    {
+      "assetKey": "action.pan_fry",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "煎",
+      "binding": {
+        "existingArtEnum": "PanTools"
+      }
+    },
+    {
+      "assetKey": "action.deep_fry",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "炸",
+      "binding": {
+        "existingArtEnum": "FryTools"
+      }
+    },
+    {
+      "assetKey": "action.boil",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "煮/炖/焯",
+      "binding": {
+        "existingArtEnum": "BoilTools"
+      }
+    },
+    {
+      "assetKey": "action.steam",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "蒸",
+      "binding": {
+        "existingArtEnum": "SteamTools"
+      }
+    },
+    {
+      "assetKey": "action.bake",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "烤",
+      "binding": {
+        "existingArtEnum": "OvenTools"
+      }
+    },
+    {
+      "assetKey": "action.wait",
+      "assetVersion": 1,
+      "category": "action",
+      "label": "等待/焖/静置",
+      "binding": {
+        "existingArtEnum": "WaitTools"
+      }
+    }
+  ],
+  "contractStatus": "stage2_implemented; binary_acceptance_separate"
+}

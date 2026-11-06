@@ -56,7 +56,7 @@ private fun fields(page:String)=when(page){
     val visibleError=error?:vm.state.error
     LaunchedEffect(visibleError){if(visibleError!=null)pageScroll.scrollTo(0)}
     LaunchedEffect(refresh){try{loading=true;rows=LocalApi.arrayRequest(path).objects();error=null}catch(e:Exception){error=readableError(e)}finally{loading=false}}
-    fun open(row:JSONObject?){editing=(row?:JSONObject().apply{if(page=="kitchen"){put("name","默认厨房");listOf("stoveBurners","woks","steamers","riceCookers","ovens").forEach{put(it,0)}}}).toString();delta="";note="";adjustmentKey=UUID.randomUUID().toString()}
+    fun open(row:JSONObject?){editing=(row?:JSONObject().apply{if(page=="profiles"){put("ageGroup","未指定");put("gender","UNSPECIFIED");put("avatarMode","AUTO")};if(page=="kitchen"){put("name","默认厨房");listOf("stoveBurners","woks","steamers","riceCookers","ovens").forEach{put(it,0)}}}).toString();delta="";note="";adjustmentKey=UUID.randomUUID().toString()}
     PageColumn(state=pageScroll) {
         (error?:vm.state.error)?.let{Notice(it){refresh++}}
         if(editing!=null&&visibleError?.contains("版本")==true)Text("当前填写内容已保留。核对后取消编辑，再重新打开最新资料。",style=MaterialTheme.typography.bodyMedium)
@@ -75,10 +75,17 @@ private fun fields(page:String)=when(page){
             if(found.isNotEmpty()&&page!="profiles")SoftSurface(Modifier.fillMaxWidth()){
                 found.forEachIndexed{i,row->
                     if(i>0)HorizontalDivider(color=FoodColors.Line)
+                    if(page=="ingredients"||page=="inventory")PixelAsset(row.str("assetKey"),row.str("name").ifBlank{row.str("ingredientName")},Modifier.size(64.dp))
                     Text(when(page){"profiles"->row.str("displayName");"inventory"->row.str("ingredientName");else->row.str("name")},style=MaterialTheme.typography.titleLarge)
                     when(page){
                         "profiles"->{Text("${row.str("ageGroup")} · ${row.str("hometown")}",style=MaterialTheme.typography.bodyMedium);Text("过敏：${row.textList("allergies").joinToString("、").ifBlank{"未填写"}}",style=MaterialTheme.typography.bodyMedium);Text("禁食：${row.textList("dietaryRestrictions").joinToString("、").ifBlank{"未填写"}}",style=MaterialTheme.typography.bodyMedium)}
-                        "kitchen"->{Text("灶眼 ${row.optInt("stoveBurners")} · 炒锅 ${row.optInt("woks")} · 蒸锅 ${row.optInt("steamers")}");Text("电饭煲 ${row.optInt("riceCookers")} · 烤箱 ${row.optInt("ovens")}")}
+                        "kitchen"->{
+                            listOf("stoveBurners" to "灶眼","woks" to "炒锅","steamers" to "蒸锅","riceCookers" to "电饭煲","ovens" to "烤箱").forEach{(field,label)->
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                    KitchenAsset(label,Modifier.size(48.dp));Text("$label ${row.optInt(field)}")
+                                }
+                            }
+                            }
                         "inventory"->Text("${numberText(row.str("quantity"))} ${row.str("unit")}",style=MaterialTheme.typography.headlineSmall)
                         else->Text("${row.str("category")} · ${row.str("baseUnit")}\n${row.textList("aliases").joinToString("、")}",style=MaterialTheme.typography.bodyMedium)
                     }
@@ -97,7 +104,8 @@ private fun fields(page:String)=when(page){
                     Segments(listOf("增加库存","减少库存"),if(decrease)1 else 0,{decrease=it==1;dirty(true)})
                     InputField("调整数量（${data.str("unit")}）",delta,{delta=it;dirty(true)},numeric=true)
                     InputField("调整原因",note,{note=it;dirty(true)},multiline=true)
-                }else fields(page).forEach{field->
+                }else if(page=="profiles")PersonEditorFields(data,{editing=it.toString();dirty(true)})
+                else fields(page).forEach{field->
                     val value=if(data.opt(field.key) is JSONArray)data.textList(field.key).joinToString(",")else data.str(field.key)
                     InputField(field.label,value,{editing=JSONObject(editing!!).put(field.key,it).toString();dirty(true)},numeric=field.kind=="int",multiline=field.kind=="multiline")
                 }

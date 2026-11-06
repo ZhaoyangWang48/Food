@@ -292,7 +292,7 @@ class AgentWorkflows(
     private data class Candidate(val id: Long, val name: String, val category: String, val flavors: String, val difficulty: String, val ingredients: String)
 
     private fun eligibleRecipes(mealId: Long): List<Candidate> {
-        val banned = jdbc.query("SELECT allergies,dietary_restrictions FROM meal_participants WHERE meal_id=?", { rs, _ ->
+        val banned = jdbc.query("SELECT allergies,dietary_restrictions FROM meal_participants WHERE meal_id=? AND active=TRUE", { rs, _ ->
             (rs.getString(1).orEmpty() + "|" + rs.getString(2).orEmpty()).split('|').map(String::trim).filter(String::isNotBlank)
         }, mealId).flatten()
         return jdbc.query("""SELECT r.id,r.name,r.category,r.flavor_tags,r.difficulty,

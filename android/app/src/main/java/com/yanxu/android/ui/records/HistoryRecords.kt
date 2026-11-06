@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.time.LocalDateTime
 
 @Composable fun HistoryRecords(vm:FoodViewModel,create:()->Unit){
+    val ticketContext=androidx.compose.ui.platform.LocalContext.current
     var history by remember{mutableStateOf(emptyList<JSONObject>())}
     var selected by rememberSaveable{mutableStateOf<Long?>(null)}
     var itemId by rememberSaveable{mutableStateOf("")}
@@ -26,6 +27,12 @@ import java.time.LocalDateTime
     var target by rememberSaveable{mutableStateOf("")}
     var confirmCopy by remember{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
+    val ticketLifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(ticketLifecycle){
+        val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==androidx.lifecycle.Lifecycle.Event.ON_RESUME)refresh++}
+        ticketLifecycle.lifecycle.addObserver(observer)
+        onDispose{ticketLifecycle.lifecycle.removeObserver(observer)}
+    }
     var loading by remember{mutableStateOf(true)}
     var error by remember{mutableStateOf<String?>(null)}
     var details by rememberSaveable(selected){mutableStateOf(false)}
@@ -85,6 +92,7 @@ import java.time.LocalDateTime
             val purchases=record.list("purchases")
             val cooking=record.list("cooking")
             Text(meal.str("title"),style=MaterialTheme.typography.headlineLarge)
+            ActionButton(if(record.optLong("ticketRevision",0)>0)"查看像素饭票" else "制作像素饭票",{MealTicketActivity.open(ticketContext,meal.getLong("id"))})
             Text("${displayTime(meal.str("serveAt"))} · ${record.list("participants").size} 人 · 已完成",color=FoodColors.Secondary)
             SoftSurface(Modifier.fillMaxWidth()){
                 Text("这一餐的概况",style=MaterialTheme.typography.titleLarge)

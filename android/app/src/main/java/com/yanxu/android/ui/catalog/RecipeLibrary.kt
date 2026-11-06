@@ -12,6 +12,7 @@ import com.yanxu.android.ui.main.*
 import com.yanxu.android.ui.meal.RecipeDetailsContent
 import com.yanxu.android.ui.meal.RecipeReadDialog
 import org.json.*
+import kotlinx.coroutines.CancellationException
 
 @Composable fun RecipeLibrary(vm:FoodViewModel){
     val reportDirty=LocalEditorDirty.current
@@ -22,6 +23,8 @@ import org.json.*
     var ingredients by remember{mutableStateOf(emptyList<JSONObject>())}
     var json by rememberSaveable{mutableStateOf<String?>(null)}
     var search by rememberSaveable{mutableStateOf("")}
+    var recipeScopeName by rememberSaveable{mutableStateOf(RecipeScope.FEATURED.name)}
+    val recipeScope=RecipeScope.valueOf(recipeScopeName)
     var step by rememberSaveable{mutableIntStateOf(0)}
     var refresh by remember{mutableIntStateOf(0)}
     var loading by remember{mutableStateOf(true)}
@@ -29,7 +32,15 @@ import org.json.*
     var detailId by rememberSaveable{mutableStateOf<Long?>(null)}
     var archive by remember{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
-    LaunchedEffect(refresh){try{loading=true;recipes=LocalApi.arrayRequest("/recipes").objects();ingredients=LocalApi.arrayRequest("/ingredients").objects();error=null}catch(e:Exception){error=readableError(e)}finally{loading=false}}
+    LaunchedEffect(refresh,recipeScope){
+        loading=true;recipes=emptyList();error=null
+        try{
+            val loaded=LocalApi.arrayRequest(recipeScope.catalogPath).objects()
+            val loadedIngredients=LocalApi.arrayRequest("/ingredients").objects()
+            recipes=loaded;ingredients=loadedIngredients
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){error=readableError(e)}finally{loading=false}
+    }
     fun set(key:String,value:Any){json=JSONObject(json!!).put(key,value).toString();dirty(true)}
     fun rowSet(group:String,index:Int,key:String,value:Any){val root=JSONObject(json!!);root.getJSONArray(group).getJSONObject(index).put(key,value);json=root.toString();dirty(true)}
     fun newRecipe(){json=JSONObject().put("name","").put("category","热菜").put("cuisine","家常").put("difficulty","普通").put("servings","1").put("status","DRAFT").put("ingredients",JSONArray()).put("steps",JSONArray()).toString();step=0}
@@ -37,6 +48,10 @@ import org.json.*
         (error?:vm.state.error)?.let{Notice(it){refresh++}}
         if(json==null){
             ActionButton("新建菜谱草稿",::newRecipe,icon=Glyph.Plus)
+            Segments(RecipeScope.entries.map{it.label},recipeScope.ordinal,{index->
+                if(index!=recipeScope.ordinal){recipes=emptyList();loading=true;recipeScopeName=RecipeScope.entries[index].name}
+            })
+            Text("${recipeScope.label}菜谱 · 搜索仅在当前范围内进行",color=FoodColors.Secondary)
             InputField("搜索已加载的菜谱",search,{search=it})
             if(loading)BusyState()
             val shown=recipes.filter{it.str("name").contains(search)}
@@ -44,7 +59,7 @@ import org.json.*
             RecipeTileGrid(shown,{it.optLong("id")}){r->
                 RecipeTile(r.str("name"),listOf(
                     RecipeTileAction("详情"){detailId=r.optLong("id")},
-                    RecipeTileAction(if(r.str("status")=="DRAFT")"编辑"else"管理"){json=r.toString();step=0;dirty(false)}))
+                    RecipeTileAction(if(r.str("status")=="DRAFT")"编辑"else"管理"){json=r.toString();step=0;dirty(false)}),assetKey=r.str("assetKey"))
             }
 
         }else{

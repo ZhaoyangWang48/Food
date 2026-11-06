@@ -14,7 +14,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
-class ApiException(val status:Int,message:String):IllegalStateException(message)
+class ApiException(val status:Int,message:String,val code:String?=null):IllegalStateException(message)
 
 /** Debug API endpoint is configurable at build time; HTTP is allowed only in debug. */
 object LocalApi {
@@ -77,7 +77,8 @@ object LocalApi {
         recoverInterruptedRead(method, { client.connectionPool.evictAll() }) {
             client.newCall(request).execute().use{response->
                 val text=response.body.string()
-                if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"服务暂时不可用 HTTP ${response.code}"})
+                if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"服务暂时不可用 HTTP ${response.code}"},
+                    runCatching{JSONObject(text).str("code").ifBlank{null}}.getOrNull())
                 when {
                     text.trimStart().startsWith("[") -> JSONArray(text)
                     text.isBlank() -> JSONObject()

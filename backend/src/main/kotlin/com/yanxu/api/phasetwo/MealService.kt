@@ -13,12 +13,17 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.sql.Statement
 import java.time.LocalDateTime
+import java.util.UUID
+import com.yanxu.api.phaseone.Gender
+import com.yanxu.api.phaseone.AvatarMode
+import com.yanxu.api.phaseone.PersonAppearance
+import com.yanxu.api.phaseone.DislikedIngredientView
 
 class Conflict(message: String, val code: String? = null, val details: Map<String, Any?> = emptyMap()) : RuntimeException(message)
 
-data class GuestInput(val displayName: String, val ageGroup: String, val allergies: List<String> = emptyList(), val dietaryRestrictions: List<String> = emptyList(), val notes: String = "")
-data class MealInput(val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null)
-data class EditMealInput(val expectedVersion: Long, val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null)
+data class GuestInput(val displayName: String, val ageGroup: String, val allergies: List<String> = emptyList(), val dietaryRestrictions: List<String> = emptyList(), val notes: String = "", val participantKey: String? = null, val gender: Gender? = null, val avatarMode: AvatarMode? = null, val avatarKey: String? = null, val dislikedIngredientIds: List<Long>? = null, val profileId: Long? = null, val hometown: String? = null, val cuisinePreferences: List<String>? = null, val flavorPreferences: List<String>? = null)
+data class MealInput(val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null, val participants: List<GuestInput>? = null)
+data class EditMealInput(val expectedVersion: Long, val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null, val participants: List<GuestInput>? = null)
 data class ConfirmParticipantsInput(val expectedVersion: Long)
 data class ScenarioUpdateInput(val expectedVersion: Long, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null)
 data class MenuItemInput(val recipeId: Long, val servings: BigDecimal, val locked: Boolean = false)
@@ -29,10 +34,12 @@ data class PurchaseCompleteInput(val batchId: Long, val operationKey: String, va
 data class ShoppingEstimateInput(val expectedMealVersion: Long, val estimatedUnitPrice: BigDecimal?, val source: String? = null)
 data class StartCookingInput(val operationKey: String)
 
-data class ParticipantView(val displayName: String, val ageGroup: String, val allergies: List<String>, val dietaryRestrictions: List<String>, val profileId: Long? = null, val notes: String = "", val hometown: String? = null, val cuisinePreferences: List<String> = emptyList(), val flavorPreferences: List<String> = emptyList())
-data class MenuItemView(val recipeId: Long, val recipeName: String, val servings: BigDecimal, val locked: Boolean)
-data class MealView(val id: Long, val title: String, val occasion: String, val serveAt: LocalDateTime?, val budgetAmount: BigDecimal?, val status: String, val version: Long, val restrictionsConfirmed: Boolean, val participants: List<ParticipantView>, val items: List<MenuItemView>, val capabilities: MealCapabilities = MealCapabilities(), val menuConflicts: List<MenuConflictView> = emptyList(), val unresolvedRestrictions: List<String> = emptyList(), val targetDishCount: Int? = null)
-data class InventoryView(val ingredientId: Long, val ingredientName: String, val category: String, val quantity: BigDecimal, val unit: String)
+data class ParticipantView(val displayName: String, val ageGroup: String, val allergies: List<String>, val dietaryRestrictions: List<String>, val profileId: Long? = null, val notes: String = "", val hometown: String? = null, val cuisinePreferences: List<String> = emptyList(), val flavorPreferences: List<String> = emptyList(), val participantKey: String? = null, val gender: Gender = Gender.UNSPECIFIED, val avatarMode: AvatarMode = AvatarMode.AUTO, val avatarKey: String = "avatar.unknown.neutral", val dislikedIngredientIds: List<Long> = emptyList(), val dislikedIngredients: List<DislikedIngredientView> = emptyList())
+fun ParticipantView.toParticipantInput() = GuestInput(displayName, ageGroup, allergies, dietaryRestrictions, notes, participantKey, gender, avatarMode, avatarKey, dislikedIngredientIds, profileId, hometown, cuisinePreferences, flavorPreferences)
+
+data class MenuItemView(val recipeId: Long, val recipeName: String, val servings: BigDecimal, val locked: Boolean, val assetKey: String? = null)
+data class MealView(val id: Long, val title: String, val occasion: String, val serveAt: LocalDateTime?, val budgetAmount: BigDecimal?, val status: String, val version: Long, val restrictionsConfirmed: Boolean, val participants: List<ParticipantView>, val items: List<MenuItemView>, val capabilities: MealCapabilities = MealCapabilities(), val menuConflicts: List<MenuConflictView> = emptyList(), val unresolvedRestrictions: List<String> = emptyList(), val targetDishCount: Int? = null, val menuWarnings: List<MenuConflictView> = emptyList(), val unresolvedRestrictionDetails: List<UnresolvedRestrictionView> = emptyList())
+data class InventoryView(val ingredientId: Long, val ingredientName: String, val category: String, val quantity: BigDecimal, val unit: String, val assetKey: String? = null)
 data class ShoppingLineView(val id: Long, val ingredientId: Long, val ingredientName: String, val category: String, val requestedQuantity: BigDecimal, val unit: String, val estimatedUnitPrice: BigDecimal?, val priceSource: String?, val priceUpdatedAt: LocalDateTime?, val checked: Boolean, val boughtQuantity: BigDecimal?, val actualUnitPrice: BigDecimal?, val version: Long = 0, val canPurchase: Boolean = false, val purchaseReason: String? = null, val canUndo: Boolean = false, val undoReason: String? = null, val reversibleQuantity: BigDecimal = BigDecimal.ZERO, val consumedQuantity: BigDecimal? = null, val suggestedPurchaseQuantity: BigDecimal = BigDecimal.ZERO, val consumptionRecords: List<ConsumptionRecordView> = emptyList())
 data class ShoppingView(val batchId: Long?, val status: String, val lines: List<ShoppingLineView>, val estimatedTotal: BigDecimal?, val unpricedCount: Int, val budgetAmount: BigDecimal?, val budgetExceeded: Boolean?, val purchasedLines: List<ShoppingLineView> = emptyList(), val mealVersion: Long = 0)
 
@@ -48,15 +55,15 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         val row = jdbc.query("SELECT id,title,occasion,serve_at,budget_amount,status,version,restrictions_confirmed,target_dish_count FROM meals WHERE id=?", { rs, _ ->
             MealView(rs.getLong("id"), rs.getString("title"), rs.getString("occasion"), rs.getTimestamp("serve_at")?.toLocalDateTime(), rs.getBigDecimal("budget_amount"), rs.getString("status"), rs.getLong("version"), true, emptyList(), emptyList(), targetDishCount = rs.getInt("target_dish_count").takeUnless { rs.wasNull() })
         }, id).firstOrNull() ?: throw NoSuchElementException("聚餐 #$id 不存在")
-        val participants = jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,profile_id,notes,hometown,cuisine_preferences,flavor_preferences FROM meal_participants WHERE meal_id=? ORDER BY id", { rs, _ ->
-            ParticipantView(rs.getString(1), rs.getString(2), split(rs.getString(3)), split(rs.getString(4)), rs.getLong(5).takeUnless { rs.wasNull() }, rs.getString(6).orEmpty(), rs.getString(7), split(rs.getString(8)), split(rs.getString(9)))
+        val participants = jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,profile_id,notes,hometown,cuisine_preferences,flavor_preferences,participant_key,gender,avatar_mode,avatar_key,id FROM meal_participants WHERE meal_id=? AND active=TRUE ORDER BY sort_order,id", { rs, _ ->
+            readParticipant(rs)
         }, id)
-        val items = jdbc.query("SELECT mi.recipe_id,r.name,mi.servings,mi.locked_item FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id WHERE mi.meal_id=? ORDER BY mi.id", { rs, _ ->
-            MenuItemView(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4))
+        val items = jdbc.query("SELECT mi.recipe_id,r.name,mi.servings,mi.locked_item,r.asset_key FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id WHERE mi.meal_id=? ORDER BY mi.id", { rs, _ ->
+            MenuItemView(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4), rs.getString(5))
         }, id)
         val result = row.copy(participants = participants, items = items)
         val evaluation = restrictions.evaluate(items.map { it.recipeId }, participants)
-        return result.copy(menuConflicts = evaluation.conflicts, unresolvedRestrictions = evaluation.unresolvedRestrictions, capabilities = capabilities(result, evaluation))
+        return result.copy(menuConflicts = evaluation.conflicts, unresolvedRestrictions = evaluation.unresolvedRestrictions, capabilities = capabilities(result, evaluation), menuWarnings = evaluation.warnings, unresolvedRestrictionDetails = evaluation.unresolvedDetails)
     }
 
     @Transactional
@@ -66,38 +73,102 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         require(input.profileIds.distinct().size == input.profileIds.size) { "参与档案不能重复" }
         require(input.targetDishCount == null || input.targetDishCount in 1..12) { "菜品数量须在1到12之间" }
         val id = insert("INSERT INTO meals(title,occasion,serve_at,budget_amount,status,restrictions_confirmed,target_dish_count) VALUES(?,?,?,?,?,?,?)", input.title.trim(), input.occasion.trim(), input.serveAt, input.budgetAmount, "DRAFT", true, input.targetDishCount)
-        insertParticipants(id, input.profileIds, input.guests)
+        writeParticipants(id, resolveParticipants(id, input.profileIds, input.guests, emptyList(), input.participants))
         market.snapshotDefaults(id)
         return getMeal(id)
     }
 
-    private fun resolveParticipants(profileIds: List<Long>, guests: List<GuestInput>, existingProfiles: Map<Long, ParticipantView> = emptyMap()): List<ParticipantView> {
-        require(profileIds.distinct().size == profileIds.size) { "参与档案不能重复" }
-        val profiles = profileIds.map { profileId ->
-            existingProfiles[profileId] ?: jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,notes,hometown,cuisine_preferences,flavor_preferences FROM person_profiles WHERE id=? AND archived=FALSE", { rs, _ ->
-                ParticipantView(rs.getString(1), rs.getString(2), split(rs.getString(3)), split(rs.getString(4)), profileId, rs.getString(5).orEmpty(), rs.getString(6), split(rs.getString(7)), split(rs.getString(8)))
-            }, profileId).firstOrNull() ?: throw NoSuchElementException("档案 #$profileId 不存在")
-        }
-        return profiles + guests.map { guest ->
-            require(guest.displayName.isNotBlank() && guest.displayName.length <= 80 && guest.ageGroup.isNotBlank() && guest.ageGroup.length <= 32) { "临时客人的称呼和年龄段必填且不能过长" }
-            require(guest.notes.length <= 2000) { "临时人员备注不得超过2000字" }
-            ParticipantView(guest.displayName.trim(), guest.ageGroup.trim(), split(join(guest.allergies)), split(join(guest.dietaryRestrictions)), notes = guest.notes.trim())
-        }
+    private fun readParticipant(rs: java.sql.ResultSet): ParticipantView {
+        val gender = Gender.valueOf(rs.getString(11)); val mode = AvatarMode.valueOf(rs.getString(12))
+        val dislikes = dislikedIngredients("meal_participant_dislikes", "participant_id", rs.getLong(14))
+        return ParticipantView(rs.getString(1), rs.getString(2), split(rs.getString(3)), split(rs.getString(4)), rs.getLong(5).takeUnless { rs.wasNull() }, rs.getString(6).orEmpty(), rs.getString(7), split(rs.getString(8)), split(rs.getString(9)), rs.getString(10), gender, mode, PersonAppearance.resolve(rs.getString(2), gender, mode, rs.getString(13)), dislikes.map { it.id }, dislikes)
     }
 
-    private fun insertParticipants(id: Long, profileIds: List<Long>, guests: List<GuestInput>, existingProfiles: Map<Long, ParticipantView> = emptyMap()) {
-        writeParticipants(id, resolveParticipants(profileIds, guests, existingProfiles))
+    private fun dislikedIngredients(table: String, column: String, id: Long): List<DislikedIngredientView> =
+        jdbc.query("SELECT i.id,i.name FROM $table d JOIN ingredients i ON i.id=d.ingredient_id WHERE d.$column=? ORDER BY i.id", { r, _ -> DislikedIngredientView(r.getLong(1), r.getString(2)) }, id)
+
+    private fun standardDislikes(ids: List<Long>): List<DislikedIngredientView> {
+        require(ids.size <= 200 && ids.distinct().size == ids.size && ids.all { it > 0 }) { "不喜欢食材请选择不同的标准食材" }
+        if (ids.isEmpty()) return emptyList()
+        val found = jdbc.query("SELECT id,name FROM ingredients WHERE id IN (${ids.joinToString(",") { "?" }}) ORDER BY id", { r, _ -> DislikedIngredientView(r.getLong(1), r.getString(2)) }, *ids.toTypedArray())
+        require(found.size == ids.size) { "不喜欢食材包含不存在的标准食材" }
+        return found
+    }
+
+    private fun profileSnapshot(profileId: Long): ParticipantView = jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,notes,hometown,cuisine_preferences,flavor_preferences,gender,avatar_mode,avatar_key FROM person_profiles WHERE id=? AND archived=FALSE", { r, _ ->
+        val gender = Gender.valueOf(r.getString(9)); val mode = AvatarMode.valueOf(r.getString(10))
+        val dislikes = dislikedIngredients("person_profile_dislikes", "profile_id", profileId)
+        ParticipantView(r.getString(1), r.getString(2), split(r.getString(3)), split(r.getString(4)), profileId, r.getString(5).orEmpty(), r.getString(6), split(r.getString(7)), split(r.getString(8)), UUID.randomUUID().toString(), gender, mode, PersonAppearance.resolve(r.getString(2), gender, mode, r.getString(11)), dislikes.map { it.id }, dislikes)
+    }, profileId).firstOrNull() ?: throw NoSuchElementException("档案 #$profileId 不存在")
+
+    private fun resolveParticipants(mealId: Long, profileIds: List<Long>, guests: List<GuestInput>, existing: List<ParticipantView>, complete: List<GuestInput>?): List<ParticipantView> {
+        require(profileIds.distinct().size == profileIds.size) { "参与档案不能重复" }
+        require(complete == null || (profileIds.isEmpty() && guests.isEmpty())) { "完整人员快照不能与旧人员数组同时提交" }
+        require(guests.all { it.profileId == null }) { "临时人员不能借用档案身份，请使用完整人员快照" }
+        val used = mutableSetOf<String>()
+        val inactive = jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,profile_id,notes,hometown,cuisine_preferences,flavor_preferences,participant_key,gender,avatar_mode,avatar_key,id FROM meal_participants WHERE meal_id=? AND active=FALSE ORDER BY id", { r, _ -> readParticipant(r) }, mealId)
+        val known = (existing + inactive).distinctBy { it.participantKey }
+        val oldByKey = known.associateBy { it.participantKey }
+        val oldProfiles = known.filter { it.profileId != null }.distinctBy { it.profileId }.associateBy { it.profileId }
+        fun identity(p: ParticipantView) = listOf(p.displayName, p.ageGroup, join(p.allergies), join(p.dietaryRestrictions), p.notes)
+        fun resolve(g: GuestInput): ParticipantView {
+            require(g.displayName.isNotBlank() && g.displayName.length <= 80 && g.ageGroup.isNotBlank() && g.ageGroup.length <= 32) { "人员称呼和年龄描述必填且不能过长" }
+            require(g.notes.length <= 2000) { "人员备注不得超过2000字" }
+            val requestedKey = g.participantKey?.let { value ->
+                val normalized = runCatching { UUID.fromString(value).toString() }.getOrElse { throw IllegalArgumentException("人员标识须为UUID") }
+                require(normalized.equals(value, true)) { "人员标识须为完整UUID" }; normalized
+            }
+            var prior = requestedKey?.let { oldByKey[it] }
+            if (requestedKey != null && prior == null) {
+                val owner = jdbc.query("SELECT meal_id FROM meal_participants WHERE participant_key=?", { r, _ -> r.getLong(1) }, requestedKey).firstOrNull()
+                require(owner == null) { "人员标识不属于当前活动快照；不可跨餐次复用或重新分配" }
+                require(g.profileId == null || g.profileId !in oldProfiles) { "该档案在本餐已有稳定人员标识，请保留原标识或省略后恢复旧快照" }
+            }
+            if (prior == null && requestedKey == null && g.profileId != null) prior = oldProfiles[g.profileId]
+            if (prior == null && requestedKey == null && g.profileId == null) {
+                val available = existing.filter { it.profileId == null && it.participantKey !in used }
+                val draft = ParticipantView(g.displayName.trim(), g.ageGroup.trim(), split(join(g.allergies)), split(join(g.dietaryRestrictions)), notes = g.notes.trim())
+                val exact = available.filter { identity(it) == identity(draft) }
+                val matching = if (exact.isNotEmpty()) exact else available.filter { it.displayName == draft.displayName && it.ageGroup == draft.ageGroup }
+                require(matching.size <= 1) { "同名临时人员无法可靠匹配，请恢复最新人员标识后再编辑" }
+                prior = matching.singleOrNull() ?: available.singleOrNull()?.takeIf { (complete ?: guests).count { it.profileId == null && it.participantKey == null } == 1 }
+            }
+            require(prior == null || prior.profileId == g.profileId) { "已有人员标识不能改绑其他档案" }
+            val base = prior ?: g.profileId?.let(::profileSnapshot)
+            val key = prior?.participantKey ?: requestedKey ?: UUID.randomUUID().toString()
+            require(used.add(requireNotNull(key))) { "人员标识不能重复" }
+            val gender = g.gender ?: base?.gender ?: Gender.UNSPECIFIED
+            val mode = g.avatarMode ?: base?.avatarMode ?: AvatarMode.AUTO
+            val manual = g.avatarKey ?: base?.avatarKey?.takeIf { base.avatarMode == AvatarMode.MANUAL }
+            PersonAppearance.validate(mode, manual)
+            val dislikes = g.dislikedIngredientIds?.let(::standardDislikes) ?: base?.dislikedIngredients.orEmpty()
+            return ParticipantView(g.displayName.trim(), g.ageGroup.trim(), split(join(g.allergies)), split(join(g.dietaryRestrictions)), g.profileId, g.notes.trim(), g.hometown ?: base?.hometown, g.cuisinePreferences?.let { split(join(it)) } ?: base?.cuisinePreferences.orEmpty(), g.flavorPreferences?.let { split(join(it)) } ?: base?.flavorPreferences.orEmpty(), key, gender, mode, PersonAppearance.resolve(g.ageGroup, gender, mode, manual), dislikes.map { it.id }, dislikes)
+        }
+        val people = complete?.map(::resolve) ?: (profileIds.map { id ->
+            val old = oldProfiles[id] ?: profileSnapshot(id)
+            require(used.add(requireNotNull(old.participantKey))) { "人员标识不能重复" }; old
+        } + guests.map(::resolve))
+        require(people.mapNotNull { it.profileId }.distinct().size == people.count { it.profileId != null }) { "参与档案不能重复" }
+        return people
     }
 
     private fun writeParticipants(id: Long, people: List<ParticipantView>) {
-        people.forEach { person -> jdbc.update("INSERT INTO meal_participants(meal_id,profile_id,display_name,age_group,allergies,dietary_restrictions,notes,hometown,cuisine_preferences,flavor_preferences) VALUES(?,?,?,?,?,?,?,?,?,?)", id, person.profileId, person.displayName, person.ageGroup, join(person.allergies), join(person.dietaryRestrictions), person.notes, person.hometown, join(person.cuisinePreferences), join(person.flavorPreferences)) }
+        val existing = jdbc.query("SELECT participant_key,id FROM meal_participants WHERE meal_id=?", { r, _ -> r.getString(1) to r.getLong(2) }, id).toMap()
+        jdbc.update("UPDATE meal_participants SET active=FALSE WHERE meal_id=?", id)
+        people.forEachIndexed { position, p ->
+            val key = requireNotNull(p.participantKey)
+            val rowId = existing[key] ?: insert("INSERT INTO meal_participants(meal_id,participant_key,display_name,age_group,allergies,dietary_restrictions) VALUES(?,?,?,?,?,?)", id, key, p.displayName, p.ageGroup, join(p.allergies), join(p.dietaryRestrictions))
+            jdbc.update("UPDATE meal_participants SET profile_id=?,display_name=?,age_group=?,allergies=?,dietary_restrictions=?,notes=?,hometown=?,cuisine_preferences=?,flavor_preferences=?,gender=?,avatar_mode=?,avatar_key=?,active=TRUE,sort_order=? WHERE id=? AND meal_id=?", p.profileId, p.displayName, p.ageGroup, join(p.allergies), join(p.dietaryRestrictions), p.notes, p.hometown, join(p.cuisinePreferences), join(p.flavorPreferences), p.gender.name, p.avatarMode.name, p.avatarKey.takeIf { p.avatarMode == AvatarMode.MANUAL }, position, rowId, id)
+            jdbc.update("DELETE FROM meal_participant_dislikes WHERE participant_id=?", rowId)
+            p.dislikedIngredientIds.forEach { ingredient -> jdbc.update("INSERT INTO meal_participant_dislikes(participant_id,ingredient_id) VALUES(?,?)", rowId, ingredient) }
+        }
     }
 
     @Transactional(readOnly = true)
     fun previewEdit(id: Long, input: EditMealInput): MealEditPreview {
         val current = getMeal(id)
         checkEdit(current, input)
-        val people = resolveParticipants(input.profileIds, input.guests, current.participants.mapNotNull { p -> p.profileId?.let { it to p } }.toMap())
+        val people = resolveParticipants(id, input.profileIds, input.guests, current.participants, input.participants)
         return editPreview(current, input, people)
     }
 
@@ -106,15 +177,19 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         lockedMeal(id)
         val current = getMeal(id)
         checkEdit(current, input)
-        val people = resolveParticipants(input.profileIds, input.guests, current.participants.mapNotNull { p -> p.profileId?.let { it to p } }.toMap())
+        val people = resolveParticipants(id, input.profileIds, input.guests, current.participants, input.participants)
         val impact = editPreview(current, input, people)
         if (impact.changedFields.isEmpty()) return current
         if (impact.participantsChanged) {
-            jdbc.update("DELETE FROM meal_participants WHERE meal_id=?", id)
             writeParticipants(id, people)
         }
         if (impact.scheduleInvalidated) clearSchedules(id)
-        val needsReview = impact.scheduleInvalidated || impact.menuConflicts.isNotEmpty() || impact.unresolvedRestrictions.isNotEmpty()
+        // Only an already-fresh proposal may follow a non-safety participant/title edit.
+        // An older proposal remains stale; optimistic expectedMealVersion checks are unchanged.
+        if (!impact.scheduleInvalidated && impact.changedFields.all { it in setOf("participants", "title") }) {
+            jdbc.update("UPDATE schedule_plans SET based_on_meal_version=? WHERE meal_id=? AND plan_state='PROPOSED' AND based_on_meal_version=?", current.version + 1, id, current.version)
+        }
+        val needsReview = impact.scheduleInvalidated
         jdbc.update("UPDATE meals SET title=?,occasion=?,serve_at=?,budget_amount=?,restrictions_confirmed=TRUE,target_dish_count=?,status=?,version=version+1 WHERE id=?", input.title.trim(), input.occasion.trim(), input.serveAt, input.budgetAmount, input.targetDishCount ?: current.targetDishCount, if (needsReview) "DRAFT" else current.status, id)
         return getMeal(id)
     }
@@ -133,7 +208,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         lockedMeal(mealId)
         val current = getMeal(mealId)
         return editMeal(mealId, EditMealInput(input.expectedVersion, current.title, input.occasion, input.serveAt, input.budgetAmount,
-            current.participants.mapNotNull { it.profileId }, current.participants.filter { it.profileId == null }.map { GuestInput(it.displayName, it.ageGroup, it.allergies, it.dietaryRestrictions, it.notes) }, current.restrictionsConfirmed))
+            restrictionsConfirmed = current.restrictionsConfirmed, participants = current.participants.map { it.toParticipantInput() }))
     }
 
     @Transactional
@@ -177,8 +252,8 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
     }
 
     @Transactional(readOnly = true)
-    fun inventory(): List<InventoryView> = jdbc.query("SELECT i.id,i.name,i.category,COALESCE(b.quantity,0),i.base_unit FROM ingredients i LEFT JOIN inventory_balances b ON b.ingredient_id=i.id ORDER BY i.category,i.name", { rs, _ ->
-        InventoryView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4), rs.getString(5))
+    fun inventory(): List<InventoryView> = jdbc.query("SELECT i.id,i.name,i.category,COALESCE(b.quantity,0),i.base_unit,i.asset_key FROM ingredients i LEFT JOIN inventory_balances b ON b.ingredient_id=i.id ORDER BY i.category,i.name", { rs, _ ->
+        InventoryView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4), rs.getString(5), rs.getString(6))
     })
 
     @Transactional
@@ -438,10 +513,10 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         require(input.budgetAmount == null || input.budgetAmount >= zero) { "预算不能为负数" }
     }
 
-    private fun participantKey(people: List<ParticipantView>, includeNotes: Boolean = true) = people.map { p -> listOf(p.profileId?.toString().orEmpty(), p.displayName.trim(), p.ageGroup.trim(), p.allergies.map(String::trim).sorted().joinToString("|"), p.dietaryRestrictions.map(String::trim).sorted().joinToString("|"), if (includeNotes) p.notes.trim() else "").joinToString("\u001f") }.sorted()
+    private fun participantKey(people: List<ParticipantView>, includeNotes: Boolean = true) = people.map { p -> listOf(p.participantKey.orEmpty(), p.profileId?.toString().orEmpty(), p.displayName.trim(), p.ageGroup.trim(), p.allergies.map(String::trim).sorted().joinToString("|"), p.dietaryRestrictions.map(String::trim).sorted().joinToString("|"), if (includeNotes) listOf(p.notes.trim(), p.gender.name, p.avatarMode.name, p.avatarKey, p.dislikedIngredientIds.sorted().joinToString(","), p.hometown.orEmpty(), p.cuisinePreferences.joinToString("|"), p.flavorPreferences.joinToString("|")).joinToString("\u001f") else "").joinToString("\u001f") }.sorted()
 
     private fun editPreview(current: MealView, input: EditMealInput, people: List<ParticipantView>): MealEditPreview {
-        val peopleChanged = participantKey(current.participants) != participantKey(people)
+        val peopleChanged = participantKey(current.participants) != participantKey(people) || current.participants.map { it.participantKey } != people.map { it.participantKey }
         val changed = buildList {
             if (current.title != input.title.trim()) add("title")
             if (current.occasion != input.occasion.trim()) add("occasion")
@@ -459,14 +534,14 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             ShoppingChange(ingredient, name, ingredientUnit(ingredient), quantity.subtract(balance(ingredient)).max(zero), quantity.multiply(factor).subtract(balance(ingredient)).max(zero).setScale(3, RoundingMode.HALF_UP))
         }
         val messages = buildList {
-            if (peopleChanged) add("人员信息会保存，菜单需重新核对；现有菜品和已购库存均保留。")
+            if (peopleChanged) add(if (invalidated) "人员信息会保存，菜单需重新核对；现有菜品和已购库存均保留。" else "已保存人员外观、顺序或偏好；现有菜单、采购与排程保留。")
             if (suggestions.isNotEmpty()) add("份量与待购量为人数比例建议，保存安排不会自动修改菜品份量。")
             if (evaluation.conflicts.isNotEmpty()) add("${evaluation.conflicts.map { it.recipeId }.distinct().size} 道菜需要替换，处理前不能确认菜单或开饭。")
             if (evaluation.unresolvedRestrictions.isNotEmpty()) add("存在尚未识别的限制，请补充对应食材后再确认菜单。")
             if (invalidated) add("原排程将失效，需要按新的安排重新排程。")
             if (changed == listOf("title")) add("只修改聚餐名称，保留现有菜单、采购和排程。")
         }
-        return MealEditPreview(current.version, changed, peopleChanged, invalidated, if (invalidated) "人员、限制核对或用餐时间发生变化" else null, evaluation.conflicts, evaluation.unresolvedRestrictions, current.participants.size, people.size, suggestions, changes, messages)
+        return MealEditPreview(current.version, changed, peopleChanged, invalidated, if (invalidated) "人员、限制核对或用餐时间发生变化" else null, evaluation.conflicts, evaluation.unresolvedRestrictions, current.participants.size, people.size, suggestions, changes, messages, evaluation.warnings, evaluation.unresolvedDetails)
     }
 
     private fun capabilities(meal: MealView, evaluation: RestrictionEvaluation): MealCapabilities {

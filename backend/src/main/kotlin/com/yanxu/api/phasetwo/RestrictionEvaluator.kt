@@ -3,10 +3,11 @@ package com.yanxu.api.phasetwo
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 
-data class MenuConflictView(val recipeId: Long, val recipeName: String, val restriction: String, val participantName: String, val matchedIngredient: String) {
-    val reason: String get() = if (matchedIngredient.contains("未标准化")) "$participantName 的限制“$restriction”尚无法对 $matchedIngredient 完成核对" else "$participantName 的限制“$restriction”与 $matchedIngredient 冲突"
+data class MenuConflictView(val recipeId: Long, val recipeName: String, val restriction: String, val participantName: String, val matchedIngredient: String, val source: String = "DIETARY_RESTRICTION", val severity: String = "HARD", val participantKey: String? = null, val profileId: Long? = null) {
+    val reason: String get() = if (source == "DISLIKE") "$participantName 不喜欢 $matchedIngredient；这是偏好提醒，可保留菜品" else if (matchedIngredient.contains("未标准化")) "$participantName 的限制“$restriction”尚无法对 $matchedIngredient 完成核对" else "$participantName 的限制“$restriction”与 $matchedIngredient 冲突"
 }
-data class RestrictionEvaluation(val conflicts: List<MenuConflictView>, val unresolvedRestrictions: List<String>)
+data class UnresolvedRestrictionView(val restriction: String, val participantName: String, val source: String, val participantKey: String? = null, val profileId: Long? = null, val status: String = "UNKNOWN", val severity: String = "HARD")
+data class RestrictionEvaluation(val conflicts: List<MenuConflictView>, val unresolvedRestrictions: List<String>, val warnings: List<MenuConflictView> = emptyList(), val unresolvedDetails: List<UnresolvedRestrictionView> = emptyList())
 
 /** Resolves user restrictions to known ingredient IDs; unknown wording is never treated as safe. */
 @Service
@@ -36,16 +37,21 @@ class RestrictionEvaluator(private val jdbc: JdbcTemplate) {
     )
     private val animalTerms = listOf("猪", "牛肉", "牛腩", "羊", "鸡肉", "鸡胸", "鸡翅", "鸡腿", "鸭", "鹅", "排骨", "虾", "蟹", "鱼", "贝", "蛤", "蚝", "鱿鱼", "墨鱼", "培根", "火腿", "香肠", "肉松", "动物油", "猪油", "明胶", "蚝油", "鱼露")
     private val strictVeganTerms = animalTerms + listOf("蛋", "奶", "黄油", "乳", "蜂蜜")
-    private val emptyRestrictions = setOf("无", "没有", "无已知", "无过敏", "无禁忌", "无禁食", "无已知过敏")
+    companion object {
+        private val emptyRestrictions = setOf("无", "没有", "无已知", "无过敏", "无禁忌", "无禁食", "无已知过敏")
+        fun isExplicitNone(text: String) = text in emptyRestrictions
+        fun restrictionTokens(values: List<String>) = values.flatMap { it.split('、', ',', '，', ';', '；') }.map(String::trim).filter(String::isNotEmpty).distinct()
+    }
 
     fun evaluate(recipeIds: List<Long>, participants: List<ParticipantView>): RestrictionEvaluation {
-        val restrictions = participants.flatMap { person -> (person.allergies + person.dietaryRestrictions).flatMap { it.split('、', ',', '，', ';', '；') }.map(String::trim).filter { it.isNotEmpty() && it !in emptyRestrictions }.distinct().map { person.displayName to it } }
-        if (restrictions.isEmpty()) return RestrictionEvaluation(emptyList(), emptyList())
+        val restrictions = participants.flatMap { person -> listOf("ALLERGY" to person.allergies, "DIETARY_RESTRICTION" to person.dietaryRestrictions).flatMap { (source, texts) -> restrictionTokens(texts).filterNot(::isExplicitNone).map { Triple(person, it, source) } } }
+        if (restrictions.isEmpty() && participants.all { it.dislikedIngredientIds.isEmpty() }) return RestrictionEvaluation(emptyList(), emptyList())
         val ingredients = jdbc.query("SELECT id,name,aliases,category FROM ingredients", { rs, _ -> Ingredient(rs.getLong(1), rs.getString(2), rs.getString(3).orEmpty().split('|').filter(String::isNotBlank), rs.getString(4)) })
         val rows = if (recipeIds.isEmpty()) emptyList() else jdbc.query("SELECT r.id,r.name,ri.ingredient_id,ri.display_name FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id=r.id WHERE r.id IN (${recipeIds.distinct().joinToString(",") { "?" }})", { rs, _ -> RecipeIngredient(rs.getLong(1), rs.getString(2), rs.getLong(3).takeUnless { rs.wasNull() }, rs.getString(4)) }, *recipeIds.distinct().toTypedArray())
         val conflicts = mutableListOf<MenuConflictView>()
         val unresolved = mutableListOf<String>()
-        restrictions.forEach { (person, original) ->
+        val details = mutableListOf<UnresolvedRestrictionView>()
+        restrictions.forEach { (person, original, source) ->
             val normalized = original.removePrefix("不吃").removePrefix("禁食").removePrefix("忌").removeSuffix("过敏").trim()
             val groupTerms = when (normalized) {
                 "全素", "纯素", "严格素食", "vegan" -> strictVeganTerms
@@ -58,12 +64,14 @@ class RestrictionEvaluator(private val jdbc: JdbcTemplate) {
             val ids = if (groupTerms != null) ingredients.filter { ingredient -> groupTerms.any { term -> (listOf(ingredient.name) + ingredient.aliases).any { it.contains(term, ignoreCase = true) } } }.map { it.id }.toSet()
                 else ingredients.filter { it.name.equals(normalized, true) || it.aliases.any { alias -> alias.equals(normalized, true) } }.map { it.id }.toSet()
             if (groupTerms == null && ids.isEmpty()) {
-                unresolved += "$person：$original（尚不能映射到标准食材，请进一步说明）"
+                unresolved += "${person.displayName}：$original（尚不能映射到标准食材，请进一步说明）"
+                details += UnresolvedRestrictionView(original, person.displayName, source, person.participantKey, person.profileId)
             } else {
-                rows.filter { it.ingredientId in ids }.forEach { row -> conflicts += MenuConflictView(row.recipeId, row.recipeName, original, person, row.displayName) }
-                rows.filter { it.ingredientId == null }.forEach { row -> conflicts += MenuConflictView(row.recipeId, row.recipeName, original, person, "${row.displayName}（未标准化，无法确认）") }
+                rows.filter { it.ingredientId in ids }.forEach { row -> conflicts += MenuConflictView(row.recipeId, row.recipeName, original, person.displayName, row.displayName, source, "HARD", person.participantKey, person.profileId) }
+                rows.filter { it.ingredientId == null }.forEach { row -> conflicts += MenuConflictView(row.recipeId, row.recipeName, original, person.displayName, "${row.displayName}（未标准化，无法确认）", source, "HARD", person.participantKey, person.profileId) }
             }
         }
-        return RestrictionEvaluation(conflicts.distinct(), unresolved.distinct())
+        val warnings = participants.flatMap { person -> rows.filter { it.ingredientId in person.dislikedIngredientIds }.map { row -> MenuConflictView(row.recipeId, row.recipeName, "不喜欢", person.displayName, row.displayName, "DISLIKE", "SOFT", person.participantKey, person.profileId) } }
+        return RestrictionEvaluation(conflicts.distinct(), unresolved.distinct(), warnings.distinct(), details.distinct())
     }
 }

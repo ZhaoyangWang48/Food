@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -53,7 +54,11 @@ fun recipePhotoSource(recipeName:String):String? = recipePhotos[recipeName]?.sou
 fun recipePhotoSampleNote(recipeName:String):String? = recipePhotos[recipeName]?.sampleNote
 
 /** Offline dish photograph. Missing or unreadable files keep the preparation illustration. */
-@Composable fun RecipePhoto(recipeName:String,modifier:Modifier=Modifier) {
+@Composable fun RecipePhoto(recipeName:String,modifier:Modifier=Modifier,assetKey:String?=null) {
+    PixelAsset(assetKey,"$recipeName，像素菜品示意",modifier){LegacyRecipePhoto(recipeName,Modifier.fillMaxSize())}
+}
+
+@Composable private fun LegacyRecipePhoto(recipeName:String,modifier:Modifier) {
     val context = LocalContext.current.applicationContext
     val entry = recipePhotos[recipeName]
     val bitmap by produceState<Pair<String,Bitmap>?>(initialValue = entry?.let { e -> RecipePhotoCache.get(e.asset)?.let { e.asset to it } }, key1 = entry?.asset) {

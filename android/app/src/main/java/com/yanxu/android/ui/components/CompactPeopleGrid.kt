@@ -19,9 +19,12 @@ import org.json.JSONObject
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
             pair.forEach{(index,p)->
                 SoftSurface(Modifier.weight(1f),radius=20.dp,padding=12.dp,spacing=6.dp){
+                    PersonAvatar(p)
                     Text(p.str("displayName").ifBlank{"临时客人 ${index+1}"},style=MaterialTheme.typography.titleLarge)
-                    val note=p.str("notes").ifBlank{p.str("ageGroup")}
-                    if(note.isNotBlank())Text(note,maxLines=2,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+                    Text("${p.str("ageGroup").ifBlank{"年龄未填写"}} · ${personGenderChoices[p.str("gender")]?:"未填写"}",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+                    PersonRestrictionLine("过敏",compactPersonList(p.personTextValues("allergies"),"未填写，请核对"))
+                    PersonRestrictionLine("明确禁食",compactPersonList(p.personTextValues("dietaryRestrictions"),"未填写，请核对"))
+                    PersonRestrictionLine("不喜欢",compactPersonList(p.dislikedNameValues(),"未填写"))
                     val actions:@Composable ()->Unit={
                         if(onRemove!=null)PersonCardAction("取消","取消${p.str("displayName")}"){onRemove(index)}
                         PersonCardAction("详情","${p.str("displayName")}详情"){onDetails(index)}
@@ -42,9 +45,12 @@ import org.json.JSONObject
 @Composable fun PersonReadDetails(person:JSONObject,onEdit:(()->Unit)?=null,onArchive:(()->Unit)?=null,onClose:()->Unit){
     AlertDialog(onDismissRequest=onClose,title={Text(person.str("displayName"),style=MaterialTheme.typography.headlineSmall)},text={
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            PersonAvatar(person,96)
             Text("${person.str("ageGroup")} ${person.str("hometown")}".trim())
-            Text("过敏：${person.textList("allergies").joinToString("、").ifBlank{if(person.optBoolean("restrictionsConfirmed"))"未记录相关限制"else"未填写，请核对"}}")
-            Text("明确禁食：${person.textList("dietaryRestrictions").joinToString("、").ifBlank{if(person.optBoolean("restrictionsConfirmed"))"未记录相关限制"else"未填写，请核对"}}")
+            Text("性别：${personGenderChoices[person.str("gender")]?:"未填写"}")
+            PersonRestrictionLine("过敏",restrictionSummary(person.personTextValues("allergies")))
+            PersonRestrictionLine("明确禁食",restrictionSummary(person.personTextValues("dietaryRestrictions")))
+            PersonRestrictionLine("不喜欢",person.dislikedNames())
             person.textList("cuisinePreferences").takeIf{it.isNotEmpty()}?.let{Text("菜系：${it.joinToString("、")}")}
             person.textList("flavorPreferences").takeIf{it.isNotEmpty()}?.let{Text("口味：${it.joinToString("、")}")}
             if(person.str("notes").isNotBlank())Text(person.str("notes"))

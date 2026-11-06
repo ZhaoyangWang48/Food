@@ -68,6 +68,15 @@ class CookingService(
     @Transactional(readOnly = true)
     fun active(mealId: Long): ScheduleView = view(mealId, getMeal(mealId).activePlanId)
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    fun proposal(mealId: Long, planId: Long): ScheduleView {
+        val baseVersion = jdbc.query(
+            "SELECT based_on_meal_version FROM schedule_plans WHERE id=? AND meal_id=? AND plan_state='PROPOSED'",
+            { rs, _ -> rs.getLong(1) }, planId, mealId,
+        ).singleOrNull() ?: throw NoSuchElementException("该排程提案已不可用，请重新生成。")
+        return view(mealId, planId).copy(mealVersion = baseVersion)
+    }
+
     /** This outer transaction includes the existing FIFO inventory transaction and the first actual task. */
     @Transactional
     fun startCooking(mealId: Long, input: CookingStartInput): CookingOperationReceipt {

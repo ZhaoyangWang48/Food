@@ -2,6 +2,9 @@ package com.yanxu.api.phasefive
 
 import com.yanxu.api.phasetwo.MealService
 import com.yanxu.api.phasetwo.MealView
+import com.yanxu.api.phaseone.Gender
+import com.yanxu.api.phaseone.AvatarMode
+import com.yanxu.api.phaseone.PersonAppearance
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -16,14 +19,14 @@ data class DishFeedbackInput(val satisfaction: Int? = null, val difficultyNote: 
 data class PersonFeedbackInput(val sentiment: String, val reason: String? = null)
 data class DishFeedbackView(val menuItemId: Long, val recipeId: Long, val recipeVersion: Int, val satisfaction: Int?, val difficultyNote: String?, val actualMinutes: Int?, val notes: String?)
 data class PersonFeedbackView(val menuItemId: Long, val participantId: Long, val recipeId: Long, val recipeVersion: Int, val sentiment: String, val reason: String?)
-data class ParticipantSnapshot(val id: Long, val displayName: String, val ageGroup: String, val allergies: List<String>, val dietaryRestrictions: List<String>)
+data class ParticipantSnapshot(val id: Long, val displayName: String, val ageGroup: String, val allergies: List<String>, val dietaryRestrictions: List<String>, val participantKey: String? = null, val gender: Gender = Gender.UNSPECIFIED, val avatarMode: AvatarMode = AvatarMode.AUTO, val avatarKey: String = "avatar.unknown.neutral", val active: Boolean = true)
 data class MenuSnapshot(val id: Long, val recipeId: Long, val recipeVersion: Int, val recipeName: String, val servings: java.math.BigDecimal, val locked: Boolean)
 data class PurchaseSnapshot(val batchId: Long, val status: String, val ingredientName: String, val requestedQuantity: java.math.BigDecimal, val boughtQuantity: java.math.BigDecimal?, val unit: String, val actualUnitPrice: java.math.BigDecimal?)
 data class CookingSnapshot(val taskId: Long, val recipeId: Long, val dishName: String, val instruction: String, val state: String, val plannedSeconds: Int, val startedAt: java.time.LocalDateTime?, val completedAt: java.time.LocalDateTime?)
 data class InventorySnapshot(val ingredientName: String, val quantityChange: java.math.BigDecimal, val unit: String, val sourceType: String)
 data class ScheduleSnapshot(val planVersion: Int, val mode: String, val solverStatus: String, val planState: String, val estimatedFinishSeconds: Int?)
 data class FoodSnapshot(val photoId: Long, val recipeId: Long, val consumedServings: java.math.BigDecimal, val nutritionStatus: String, val kcal: java.math.BigDecimal?, val proteinGrams: java.math.BigDecimal?, val fatGrams: java.math.BigDecimal?, val carbsGrams: java.math.BigDecimal?)
-data class HistoryView(val meal: MealView, val participants: List<ParticipantSnapshot>, val menu: List<MenuSnapshot>, val dishFeedback: List<DishFeedbackView>, val personFeedback: List<PersonFeedbackView>, val purchases: List<PurchaseSnapshot>, val cooking: List<CookingSnapshot>, val inventory: List<InventorySnapshot>, val schedules: List<ScheduleSnapshot>, val foodEntries: List<FoodSnapshot>, val copiedFromMealId: Long?)
+data class HistoryView(val meal: MealView, val participants: List<ParticipantSnapshot>, val menu: List<MenuSnapshot>, val dishFeedback: List<DishFeedbackView>, val personFeedback: List<PersonFeedbackView>, val purchases: List<PurchaseSnapshot>, val cooking: List<CookingSnapshot>, val inventory: List<InventorySnapshot>, val schedules: List<ScheduleSnapshot>, val foodEntries: List<FoodSnapshot>, val copiedFromMealId: Long?, val ticketRevision: Long? = null)
 
 @RestController
 @RequestMapping("/api/v1")
@@ -45,8 +48,9 @@ class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealSer
     fun detail(mealId: Long): HistoryView {
         val meal = meals.getMeal(mealId)
         require(meal.status == "COMPLETED") { "只有已完成聚餐可进入历史" }
-        val participants = jdbc.query("SELECT id,display_name,age_group,allergies,dietary_restrictions FROM meal_participants WHERE meal_id=? ORDER BY id", { rs, _ ->
-            ParticipantSnapshot(rs.getLong(1), rs.getString(2), rs.getString(3), split(rs.getString(4)), split(rs.getString(5)))
+        val participants = jdbc.query("SELECT p.id,p.display_name,p.age_group,p.allergies,p.dietary_restrictions,p.participant_key,p.gender,p.avatar_mode,p.avatar_key,p.active FROM meal_participants p WHERE p.meal_id=? AND (p.active=TRUE OR EXISTS(SELECT 1 FROM person_recipe_feedback f WHERE f.meal_participant_id=p.id)) ORDER BY p.sort_order,p.id", { rs, _ ->
+            val gender = Gender.valueOf(rs.getString(7)); val mode = AvatarMode.valueOf(rs.getString(8))
+            ParticipantSnapshot(rs.getLong(1), rs.getString(2), rs.getString(3), split(rs.getString(4)), split(rs.getString(5)), rs.getString(6), gender, mode, PersonAppearance.resolve(rs.getString(3), gender, mode, rs.getString(9)), rs.getBoolean(10))
         }, mealId)
         val menu = jdbc.query("SELECT mi.id,mi.recipe_id,r.version_number,r.name,mi.servings,mi.locked_item FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id WHERE mi.meal_id=? ORDER BY mi.id", { rs, _ ->
             MenuSnapshot(rs.getLong(1), rs.getLong(2), rs.getInt(3), rs.getString(4), rs.getBigDecimal(5), rs.getBoolean(6))
@@ -79,7 +83,7 @@ class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealSer
             FoodSnapshot(rs.getLong(1), rs.getLong(2), rs.getBigDecimal(3), rs.getString(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8))
         }, mealId)
         val copiedFrom = jdbc.queryForObject("SELECT copied_from_meal_id FROM meals WHERE id=?", Long::class.java, mealId)
-        return HistoryView(meal, participants, menu, dishes, people, purchases, cooking, inventory, schedules, foodEntries, copiedFrom)
+        return HistoryView(meal, participants, menu, dishes, people, purchases, cooking, inventory, schedules, foodEntries, copiedFrom, jdbc.query("SELECT revision FROM meal_tickets WHERE meal_id=?", { r, _ -> r.getLong(1) }, mealId).firstOrNull())
     }
 
     @Transactional
@@ -100,7 +104,7 @@ class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealSer
     fun savePerson(mealId: Long, itemId: Long, participantId: Long, input: PersonFeedbackInput): PersonFeedbackView {
         completedMeal(mealId)
         require(input.sentiment in setOf("LIKE", "NEUTRAL", "DISLIKE")) { "评价只能是 LIKE、NEUTRAL 或 DISLIKE" }
-        val exists = jdbc.queryForObject("SELECT COUNT(*) FROM meal_participants WHERE id=? AND meal_id=?", Int::class.java, participantId, mealId) ?: 0
+        val exists = jdbc.queryForObject("SELECT COUNT(*) FROM meal_participants p WHERE p.id=? AND p.meal_id=? AND (p.active=TRUE OR EXISTS(SELECT 1 FROM person_recipe_feedback f WHERE f.meal_participant_id=p.id AND f.menu_item_id=?))", Int::class.java, participantId, mealId, itemId) ?: 0
         if (exists == 0) throw NoSuchElementException("本餐参与者不存在")
         val (recipeId, version) = recipeForItem(mealId, itemId)
         val reason = clean(input.reason)

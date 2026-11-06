@@ -81,7 +81,9 @@ import org.json.JSONObject
         actions.receipt?.let{Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite},style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)}
         if(plan?.state!="ACTIVE"){Notice("请先生成并确认采用排程。");ActionButton("制定排程计划",{navigate("schedule")});return@PageColumn}
         if(meal.status=="COMPLETED"){
-            SoftSurface(Modifier.fillMaxWidth()){Artwork(Art.Cloche,Modifier.size(150.dp));Text("聚餐已完成",style=MaterialTheme.typography.headlineLarge);Text("${tasks.size} 个步骤已确认完成");ActionButton("查看餐后记录",{navigate("photos")})}
+            val ticketContext=androidx.compose.ui.platform.LocalContext.current
+            ActionButton("制作像素饭票",{com.yanxu.android.ui.records.MealTicketActivity.open(ticketContext,meal.id)})
+            SoftSurface(Modifier.fillMaxWidth()){Artwork(Art.Cloche,Modifier.size(150.dp));Text("聚餐已完成",style=MaterialTheme.typography.headlineLarge);Text("${tasks.size} 个步骤已确认完成");ActionButton("查看餐后记录",{navigate("history")})}
             return@PageColumn
         }
         AnimatedContent(targetState=current,transitionSpec={

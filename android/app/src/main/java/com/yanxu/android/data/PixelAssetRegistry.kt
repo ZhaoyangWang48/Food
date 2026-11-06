@@ -1,0 +1,75 @@
+package com.yanxu.android.data
+
+/** Keys match shared/pixel-assets-v1.json; files and visual version are client owned. */
+object PixelAssetRegistry {
+    const val assetVersion = 1
+    val labels: Map<String, String> = linkedMapOf(
+        "dish.tomato_egg" to "番茄炒蛋",
+        "dish.kung_pao_chicken" to "宫保鸡丁",
+        "dish.mapo_tofu" to "麻婆豆腐",
+        "dish.steamed_bass" to "清蒸鲈鱼",
+        "dish.wintermelon_rib_soup" to "冬瓜排骨汤",
+        "dish.cucumber_wood_ear" to "黄瓜拌木耳",
+        "dish.roasted_pumpkin" to "烤南瓜",
+        "dish.white_rice" to "白米饭",
+        "ingredient.tomato" to "番茄",
+        "ingredient.egg" to "鸡蛋",
+        "ingredient.chicken_breast" to "鸡胸肉",
+        "ingredient.peanut" to "花生",
+        "ingredient.green_pepper" to "青椒",
+        "ingredient.tofu" to "豆腐",
+        "ingredient.pork_slices" to "猪肉片",
+        "ingredient.bass" to "鲈鱼",
+        "ingredient.ginger" to "生姜",
+        "ingredient.wintermelon" to "冬瓜",
+        "ingredient.pork_ribs" to "排骨",
+        "ingredient.cucumber" to "黄瓜",
+        "ingredient.dried_wood_ear" to "干木耳",
+        "ingredient.pumpkin" to "南瓜",
+        "ingredient.rice" to "大米",
+        "ingredient.cooking_oil" to "食用油",
+        "ingredient.salt" to "食盐",
+        "ingredient.light_soy_sauce" to "生抽",
+        "ingredient.vinegar" to "香醋",
+        "ingredient.sugar" to "白糖",
+        "ingredient.doubanjiang" to "豆瓣酱",
+        "ingredient.sichuan_pepper_powder" to "花椒粉",
+        "ingredient.sesame_oil" to "香油",
+        "kitchen.burner" to "灶眼",
+        "kitchen.wok" to "炒锅",
+        "kitchen.steamer" to "蒸锅",
+        "kitchen.rice_cooker" to "电饭煲",
+        "kitchen.oven" to "烤箱",
+        "avatar.child.masculine" to "儿童男性外观",
+        "avatar.child.feminine" to "儿童女性外观",
+        "avatar.child.neutral" to "儿童中性外观",
+        "avatar.adult.masculine" to "成人男性外观",
+        "avatar.adult.feminine" to "成人女性外观",
+        "avatar.adult.neutral" to "成人中性外观",
+        "avatar.elder.masculine" to "长者男性外观",
+        "avatar.elder.feminine" to "长者女性外观",
+        "avatar.elder.neutral" to "长者中性外观",
+        "avatar.unknown.neutral" to "未知年龄通用头像",
+        "action.cut" to "切配",
+        "action.wash" to "清洗",
+        "action.prepare" to "准备/拌/腌",
+        "action.stir_fry" to "炒",
+        "action.pan_fry" to "煎",
+        "action.deep_fry" to "炸",
+        "action.boil" to "煮/炖/焯",
+        "action.steam" to "蒸",
+        "action.bake" to "烤",
+        "action.wait" to "等待/焖/静置",
+    )
+    // UI-only symbols do not create catalog ingredients or alter the shared 56-asset contract.
+    private val uiOnlyKeys = setOf("restriction.chili")
+    fun path(key: String?): String? = key?.takeIf { it in labels || it in uiOnlyKeys }?.let { "pixel_v1/$it.png" }
+    fun kitchen(resource: String): String? = when(resource.uppercase()) {
+        "炒锅", "WOK" -> "kitchen.wok"
+        "灶台", "炉灶", "灶眼", "BURNER" -> "kitchen.burner"
+        "蒸锅", "STEAMER" -> "kitchen.steamer"
+        "电饭煲", "RICE_COOKER" -> "kitchen.rice_cooker"
+        "烤箱", "OVEN" -> "kitchen.oven"
+        else -> null
+    }
+}

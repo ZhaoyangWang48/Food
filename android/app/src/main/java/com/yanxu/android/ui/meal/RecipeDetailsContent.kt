@@ -47,8 +47,9 @@ import org.json.JSONObject
 @Composable fun RecipeDetailsContent(recipe:JSONObject){
     val steps=recipe.list("steps")
     val active=steps.filter{it.optBoolean("activeCook")}.sumOf{it.optInt("durationSeconds")}
-    RecipePhoto(recipe.str("name"),Modifier.fillMaxWidth().height(180.dp))
+    RecipePhoto(recipe.str("name"),Modifier.fillMaxWidth().height(180.dp),recipe.str("assetKey"))
     val uriHandler=LocalUriHandler.current
+    if(!recipe.str("assetKey").isNullOrBlank())Text("像素菜品示意；缺失时使用下列来源的照片兜底。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
     recipePhotoSampleNote(recipe.str("name"))?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)}
     recipePhotoCredit(recipe.str("name"))?.let{credit->
         Text(credit,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
@@ -58,7 +59,10 @@ import org.json.JSONObject
     Text("${steps.size} 个步骤 · 动手约 ${(active+59)/60} 分钟",style=MaterialTheme.typography.titleMedium)
     Text("食材用量",style=MaterialTheme.typography.titleLarge)
     recipe.list("ingredients").forEach{ingredient->
-        Text("${ingredient.str("displayName")}  ${numberText(ingredient.str("quantity"))} ${ingredient.str("unit")}${if(ingredient.optBoolean("optionalItem"))"（可选）"else""}")
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            PixelAsset(ingredient.str("assetKey"),ingredient.str("displayName"),Modifier.size(48.dp))
+            Text("${ingredient.str("displayName")}  ${numberText(ingredient.str("quantity"))} ${ingredient.str("unit")}${if(ingredient.optBoolean("optionalItem"))"（可选）"else""}")
+        }
         ingredient.str("specification").takeIf(String::isNotBlank)?.let{Text(it,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)}
     }
     HorizontalDivider(color=FoodColors.Line)

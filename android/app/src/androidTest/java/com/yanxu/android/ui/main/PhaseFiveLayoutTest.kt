@@ -101,11 +101,12 @@ class PhaseFiveLayoutTest {
             val prefix="$page-${width}dp-font$scale"
             capture(prefix)
             textLayouts(page,width,scale,"top")
-            val matcher=when(page){"home"->hasText("进入做饭空间");"shopping"->hasContentDescription("青菜，买到了，立即入库");else->hasText("完成并继续")}
+            val matcher=when(page){"home"->(hasText("进入做饭空间") or hasContentDescription("进入做饭空间")) and hasClickAction();"shopping"->hasContentDescription("青菜，买到了，立即入库");else->hasText("完成并继续")}
             try {
                 if(page=="shopping")ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(matcher)
                 val action=ui.onNode(matcher)
-                action.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                if(page=="home")action.assertIsDisplayed().assertIsEnabled()
+                else action.performScrollTo().assertIsDisplayed().assertIsEnabled()
                 val bounds=action.fetchSemanticsNode().boundsInRoot
                 Assert.assertTrue("$page $width $scale action outside width: $bounds",bounds.left>=-1&&bounds.right<=screenPixels+1)
                 capture("$prefix-action")

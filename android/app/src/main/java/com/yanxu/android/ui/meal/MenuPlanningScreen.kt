@@ -8,7 +8,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.FoodColors
 import com.yanxu.android.ui.components.*
@@ -21,7 +26,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Server-backed draft; only the final review applies the official menu. */
-@Composable fun MenuScreen(vm:FoodViewModel,navigate:(String)->Unit) {
+@Composable fun MenuScreen(vm:FoodViewModel,onEditPeople:((Int?)->Unit)?=null,navigate:(String)->Unit) {
     val meal=vm.state.meal ?: return
     val scope=rememberCoroutineScope()
     val dirty=LocalEditorDirty.current
@@ -56,13 +61,17 @@ import java.util.UUID
     var countEditor by rememberSaveable(meal.id){mutableStateOf(false)}
     var targetCount by rememberSaveable(meal.id){mutableStateOf(meal.targetDishCount?.toString().orEmpty())}
     var detailId by rememberSaveable(meal.id){mutableStateOf<Long?>(null)}
+    var showCare by rememberSaveable(meal.id){mutableStateOf(false)}
     val session=sessionJson?.let(::JSONObject)
     val stage=session?.str("stage").orEmpty()
+    val recipeScope=RecipeScope.fromSession(session?.str("recipeScope"))
     val running=session?.str("runStatus")=="RUNNING"
     val sessionStale=session!=null&&stage!="APPLIED"&&(meal.version!=session.optLong("mealVersion")||session.str("runStatus")=="STALE"||session.optLong("currentMealVersion",meal.version)!=session.optLong("mealVersion"))
     val busy=loading||submitting||running||sessionStale||!meal.canEditArrangement()
     // Unknown outcomes retain their original key; only that request can be retried until resolved.
     val awaitingConfirmation=pendingBody.isNotBlank()
+    val switchingRecipeScope=pendingBody.isNotBlank()&&JSONObject(pendingBody).str("action")=="SET_RECIPE_SCOPE"
+    val candidateItems=if(switchingRecipeScope)emptyList()else session?.list("candidates").orEmpty()
     val canMutateDraft=!busy&&!awaitingConfirmation
     val canControlRun=!loading&&!submitting&&!awaitingConfirmation&&meal.canEditArrangement()
     val root="/meals/${meal.id}/menu-sessions"
@@ -81,9 +90,12 @@ import java.util.UUID
         submitting=true;error=null
         scope.launch {
             try {
-                val updated=LocalApi.objectRequest("POST",path,body)
-                sessionJson=updated.toString();pendingPath="";pendingBody=""
-                if(body.str("action") in setOf("ANSWER","REMOVE","LOCK","SELECT_ANCHOR","REPLACE","ADJUST_PORTIONS","SET_DISH_COUNT") && updated.str("runStatus")!="RUNNING" && updated.textList("changes").isNotEmpty())changeExplanation=updated.textList("changes").joinToString("\n")
+                val receipt=LocalApi.objectRequest("POST",path,body)
+                val current=sessionJson?.let(::JSONObject)
+                val updated=if(!rememberOperation||(current?.optLong("id")==receipt.optLong("id")&&receipt.optLong("version")<current.optLong("version")))LocalApi.objectRequest("GET","$root/latest")else receipt
+                if(current==null||menuSessionResponseAccepted(current.optLong("id"),current.optLong("version"),updated.optLong("id"),updated.optLong("version")))sessionJson=updated.toString()
+                pendingPath="";pendingBody=""
+                if(!showCare&&body.str("action") in setOf("ANSWER","REMOVE","LOCK","SELECT_ANCHOR","REPLACE","ADJUST_PORTIONS","SET_DISH_COUNT") && updated.str("runStatus")!="RUNNING" && updated.textList("changes").isNotEmpty())changeExplanation=updated.textList("changes").joinToString("\n")
                 if(body.str("action")=="ANSWER"){
                     if(body.has("answer"))formEdited=false
                     if(body.str("text").isNotBlank()&&body.str("text")==request){request="";requestEdited=false}
@@ -132,7 +144,7 @@ import java.util.UUID
             else if(meal.canEditArrangement()){
                 if(pendingPath==root&&pendingBody.isNotBlank())sessionJson=LocalApi.objectRequest("POST",root,JSONObject(pendingBody)).toString()
                 else{
-                    val body=JSONObject().put("operationKey",UUID.randomUUID().toString()).put("expectedMealVersion",meal.version)
+                    val body=JSONObject(newMenuSessionFields(UUID.randomUUID().toString(),meal.version))
                     pendingPath=root;pendingBody=body.toString()
                     sessionJson=LocalApi.objectRequest("POST",root,body).toString()
                 }
@@ -168,6 +180,27 @@ import java.util.UUID
             catch(e:Exception){error=readableError(e)}
         }
     }
+    if(showCare&&session!=null&&stage in setOf("REFINE","REVIEW")){
+        Dialog(onDismissRequest={showCare=false},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+        val careView=LocalView.current
+        val careWindow=(careView.parent as? DialogWindowProvider)?.window
+        DisposableEffect(careWindow,careView){
+            val bars=careWindow?.let{WindowCompat.getInsetsController(it,careView)}
+            val previousStatus=bars?.isAppearanceLightStatusBars?:false
+            val previousNavigation=bars?.isAppearanceLightNavigationBars?:false
+            bars?.isAppearanceLightStatusBars=true
+            bars?.isAppearanceLightNavigationBars=true
+            onDispose{bars?.isAppearanceLightStatusBars=previousStatus;bars?.isAppearanceLightNavigationBars=previousNavigation}
+        }
+        MenuCareScreen(meal.title,meal.id,session.optLong("id"),session.optLong("version"),meal.version,
+            canMutateDraft,submitting,awaitingConfirmation,error,
+            onTurn={action,id,extra->turn(action,recipeId=id,extra=extra)},
+            onRetryPending={if(pendingBody.isNotBlank())commit(pendingPath,JSONObject(pendingBody),false)},
+            onRefresh={reload++;vm.refresh()},onBack={showCare=false},
+            onEditPeople={showCare=false;onEditPeople?.invoke(null)?:navigate("editPeople")},
+            onEditMenu={showCare=false})
+        }
+    }
     Column(Modifier.fillMaxSize()){
         PageColumn(modifier=Modifier.weight(1f),state=scroll){
         Text(meal.title,style=MaterialTheme.typography.headlineLarge)
@@ -182,7 +215,7 @@ import java.util.UUID
             if(stage=="APPLIED"){
                 Text("这份菜单已经采用",style=MaterialTheme.typography.titleLarge)
                 ActionButton("查看采购清单",{navigate("shopping")},icon=Glyph.Arrow)
-                if(meal.canEditArrangement())ActionButton("重新规划本餐菜单",{commit(root,JSONObject().put("operationKey",UUID.randomUUID().toString()).put("expectedMealVersion",meal.version))},primary=false,enabled=canMutateDraft)
+                if(meal.canEditArrangement())ActionButton("重新规划本餐菜单",{commit(root,JSONObject(newMenuSessionFields(UUID.randomUUID().toString(),meal.version)))},primary=false,enabled=canMutateDraft)
             }else{
                 SoftSurface(Modifier.fillMaxWidth()){
                     Text("${stageIndex+1} / 5 · ${stageLabels[stageIndex]}",style=MaterialTheme.typography.titleLarge)
@@ -195,9 +228,27 @@ import java.util.UUID
                     Notice("本餐资料、厨房或价格已变化，请保留当前选择并重新检查条件。")
                     ActionButton("同步本餐最新条件",{turn("REBASE")},primary=false,enabled=canControlRun)
                 }
+                Text("选菜范围：${recipeScope.label} · 切换会保留已选菜、锁定和份量",color=FoodColors.Secondary)
+                if(switchingRecipeScope&&submitting){Text("正在切换选菜范围…",color=FoodColors.Secondary);BusyState()}
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    RecipeScope.entries.forEach{value->TextButton(enabled=canMutateDraft&&value!=recipeScope,onClick={
+                        turn("SET_RECIPE_SCOPE",extra=JSONObject().put("recipeScope",value.name))
+                    }){Text(value.label)}}
+                }
+                if(recipeScope==RecipeScope.FEATURED){
+                    Text("候选按本餐人员与厨房条件筛选；不足时可切换全部，不会自动扩大范围。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+                }
+                if(stage !in setOf("REFINE","REVIEW"))session.optJSONObject("review")?.textList("warnings")?.forEach{
+                    Text(it,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+                }
+                if(stage in setOf("REFINE","REVIEW")){
+                    ActionButton("一桌照顾",{showCare=true},primary=false,enabled=!loading&&!running&&!awaitingConfirmation&&!submitting)
+                    Text("本餐 ${meal.participants.size} 位人员 · 使用同一份有序快照",color=FoodColors.Secondary)
+                    TextButton(enabled=canMutateDraft,onClick={onEditPeople?.invoke(occasionPeopleSuggestion(occasion))?:navigate("editPeople")}){Text("编辑用餐人员")}
+                }
                 when(stage){
                     "SCENE"->{
-                        MealGuestControls(vm=vm,occasion=occasion,style=style,enabled=canMutateDraft,onChanged={vm.refresh();hydrateRevision++;reload++})
+                        MealGuestControls(vm=vm,occasion=occasion,style=style,enabled=canMutateDraft,onEditPeople={count->onEditPeople?.invoke(count)?:navigate("editPeople")})
                         SoftSurface(Modifier.fillMaxWidth()){
                             val sceneChoices=(session.list("choices").map{it.str("value")}+"商务宴请").distinct()
                             sceneChoices.chunked(2).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -211,7 +262,7 @@ import java.util.UUID
                     }
                     "CONSTRAINTS"->{
                         Text("已带入 ${meal.participants.size} 位人员与本餐安排，确认需要修改的条件即可。",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick={navigate("people")},enabled=canMutateDraft){Text("查看或修改用餐人员")}
+                        TextButton(onClick={onEditPeople?.invoke(occasionPeopleSuggestion(occasion))?:navigate("editPeople")},enabled=canMutateDraft){Text("查看或修改用餐人员")}
                         SoftSurface(Modifier.fillMaxWidth()){
                             InputField("预算（元，可不填）",budget,{budget=it;markFormEdited()},numeric=true,enabled=canMutateDraft)
                             if(canMutateDraft)DateTimeField(serveAt){serveAt=it;markFormEdited()}else Text("开饭时间：${displayTime(serveAt)}",color=FoodColors.Secondary)
@@ -238,11 +289,11 @@ import java.util.UUID
                         Text("可选主菜",style=MaterialTheme.typography.titleLarge)
                         Text("添加的主菜会锁定保留；未选的菜不会加入菜单。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
                         InputField("搜索菜名",candidateSearch,{candidateSearch=it})
-                        val availableCandidates=session.list("candidates").filter{candidate->selected.none{it.optLong("recipeId")==candidate.optLong("recipeId")}&&candidate.str("name").contains(candidateSearch)}
+                        val availableCandidates=candidateItems.filter{candidate->selected.none{it.optLong("recipeId")==candidate.optLong("recipeId")}&&candidate.str("name").contains(candidateSearch)}
                         if(availableCandidates.isEmpty())Text("没有匹配的可选菜品",color=FoodColors.Secondary)
                         RecipeTileGrid(availableCandidates,{it.optLong("recipeId")}){item->RecipeTile(item.str("name"),listOf(
                             RecipeTileAction("加入",canMutateDraft){turn("SELECT_ANCHOR",recipeId=item.optLong("recipeId"))},
-                            RecipeTileAction("详情"){detailId=item.optLong("recipeId")}))}
+                            RecipeTileAction("详情"){detailId=item.optLong("recipeId")}),assetKey=item.str("assetKey"),warnings=item.list("warnings").map{it.restrictionIssueText()})}
                     }
                     "REFINE","REVIEW"->{
                         if(stage=="REVIEW")session.optJSONObject("review")?.let{MenuReview(it)}
@@ -257,11 +308,11 @@ import java.util.UUID
                             ActionButton(if(showCandidates)"收起可选菜品"else"再加一道菜",{showCandidates=!showCandidates},primary=false,enabled=canMutateDraft,icon=Glyph.Plus)
                             if(showCandidates){
                                 InputField("搜索菜名",candidateSearch,{candidateSearch=it})
-                                val availableCandidates=session.list("candidates").filter{candidate->selected.none{it.optLong("recipeId")==candidate.optLong("recipeId")}&&candidate.str("name").contains(candidateSearch)}
+                                val availableCandidates=candidateItems.filter{candidate->selected.none{it.optLong("recipeId")==candidate.optLong("recipeId")}&&candidate.str("name").contains(candidateSearch)}
                                 if(availableCandidates.isEmpty())Text("没有匹配的可选菜品",color=FoodColors.Secondary)
                                 RecipeTileGrid(availableCandidates,{it.optLong("recipeId")}){item->RecipeTile(item.str("name"),listOf(
                                     RecipeTileAction("加入",canMutateDraft){turn("SELECT_ANCHOR",recipeId=item.optLong("recipeId"))},
-                                    RecipeTileAction("详情"){detailId=item.optLong("recipeId")}))}
+                                    RecipeTileAction("详情"){detailId=item.optLong("recipeId")}),assetKey=item.str("assetKey"),warnings=item.list("warnings").map{it.restrictionIssueText()})}
                             }
                             SoftSurface(Modifier.fillMaxWidth()){
                                 TextButton(onClick={showAdjustments=!showAdjustments}){Text(if(showAdjustments)"收起助手调整"else"让助手帮我调整")}
@@ -338,7 +389,7 @@ val marketChannels=listOf("FARMERS_RETAIL" to "农贸市场零售","SUPERMARKET_
         RecipeTile(item.str("name"),listOf(
             RecipeTileAction("取消",enabled){onRemove(item)},
             RecipeTileAction(if(item.optBoolean("locked"))"解锁"else"锁定",enabled){onLock(item)},
-            RecipeTileAction("详情"){onDetail(item)}),locked=item.optBoolean("locked"))
+            RecipeTileAction("详情"){onDetail(item)}),locked=item.optBoolean("locked"),assetKey=item.str("assetKey"),warnings=item.list("warnings").map{it.restrictionIssueText()})
     }
 }
 

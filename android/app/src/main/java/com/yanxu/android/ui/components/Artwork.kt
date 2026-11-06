@@ -1,6 +1,7 @@
 package com.yanxu.android.ui.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -12,7 +13,18 @@ enum class Art {
     Cloche, Basket, Wok, Steam, Pan, Fry, Prep, Rice,
     CutTools, WashTools, PrepareTools, WokTools, PanTools, FryTools, BoilTools, SteamTools, OvenTools, WaitTools
 }
+fun actionAssetKey(art:Art):String?=when(art){
+    Art.CutTools->"action.cut"; Art.WashTools->"action.wash"; Art.PrepareTools->"action.prepare"
+    Art.WokTools->"action.stir_fry"; Art.PanTools->"action.pan_fry"; Art.FryTools->"action.deep_fry"
+    Art.BoilTools->"action.boil"; Art.SteamTools->"action.steam"; Art.OvenTools->"action.bake"; Art.WaitTools->"action.wait"
+    else->null
+}
 @Composable fun Artwork(art:Art,modifier:Modifier=Modifier){
+    val key=actionAssetKey(art)
+    if(key==null)LegacyArtwork(art,modifier)
+    else PixelAsset(key,com.yanxu.android.data.PixelAssetRegistry.labels[key].orEmpty(),modifier){LegacyArtwork(art,Modifier.fillMaxSize())}
+}
+@Composable private fun LegacyArtwork(art:Art,modifier:Modifier){
     Image(painterResource(when(art){
         Art.Cloche->R.drawable.art_cloche; Art.Basket->R.drawable.art_basket
         Art.Wok->R.drawable.art_wok; Art.Steam->R.drawable.art_steam

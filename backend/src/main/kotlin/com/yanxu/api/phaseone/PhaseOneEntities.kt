@@ -15,6 +15,8 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.OrderBy
 import jakarta.persistence.Table
 import jakarta.persistence.Version
+import jakarta.persistence.ManyToMany
+import jakarta.persistence.JoinTable
 import java.math.BigDecimal
 
 enum class RecipeStatus { DRAFT, USABLE, ARCHIVED }
@@ -33,6 +35,11 @@ class PersonProfile(
     var notes: String? = null,
     var archived: Boolean = false,
     @Version var version: Long? = null,
+    @Enumerated(EnumType.STRING) var gender: Gender = Gender.UNSPECIFIED,
+    @Enumerated(EnumType.STRING) @Column(name = "avatar_mode") var avatarMode: AvatarMode = AvatarMode.AUTO,
+    @Column(name = "avatar_key") var avatarKey: String? = null,
+    @ManyToMany @JoinTable(name = "person_profile_dislikes", joinColumns = [JoinColumn(name = "profile_id")], inverseJoinColumns = [JoinColumn(name = "ingredient_id")])
+    var dislikedIngredients: MutableSet<Ingredient> = linkedSetOf(),
 )
 
 @Entity
@@ -57,6 +64,7 @@ class Ingredient(
     var aliases: String = "",
     var category: String = "其他",
     @Column(name = "base_unit") var baseUnit: String = "克",
+    @Column(name = "asset_key") var assetKey: String? = null,
 )
 
 @Entity
@@ -71,6 +79,8 @@ class Recipe(
     var servings: BigDecimal = BigDecimal.ONE,
     @Column(name = "source_note") var sourceNote: String? = null,
     @Column(name = "catalog_origin") var catalogOrigin: String = "USER",
+    @Column(name = "catalog_key") var catalogKey: String? = null,
+    @Column(name = "asset_key") var assetKey: String? = null,
     @Enumerated(EnumType.STRING) var status: RecipeStatus = RecipeStatus.DRAFT,
     @Column(name = "version_number") var versionNumber: Int = 1,
     @Column(name = "parent_recipe_id") var parentRecipeId: Long? = null,
