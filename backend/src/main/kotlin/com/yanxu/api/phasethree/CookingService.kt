@@ -26,6 +26,117 @@ class CookingService(
     private val jdbc: JdbcTemplate, private val scheduler: CpSatScheduler, private val events: CookingEvents,
     private val meals: MealService, private val json: JsonMapper, private val clock: Clock,
 ) {
+    internal data class DualProposal(val schedule: ScheduleView, val owners: Map<Long, Long>)
+
+    /** Fixed member assignments are part of the proposed plan, not a doubled global cook capacity. */
+    @Transactional
+    internal fun proposeDual(mealId: Long, mode: String, members: List<Long>, requested: Map<Long, Long>?): DualProposal {
+        val meal = lockMeal(mealId)
+        require(meal.status in setOf("READY", "COOKING")) { "当前餐次不可生成分工计划" }
+        require(members.size in 1..2 && members.distinct().size == members.size) { "厨房成员不可用" }
+        if (meal.status == "READY") snapshotTasks(mealId)
+        val rows = loadTasks(mealId)
+        require(rows.isNotEmpty()) { "菜单中没有可排程步骤" }
+        val owners = if (requested == null) {
+            val work = members.associateWith { 0L }.toMutableMap()
+            val suggestion = mutableMapOf<Long, Long>()
+            rows.groupBy { it.menuItemId }.values.sortedByDescending { dish -> dish.sumOf { if (it.activeCook) it.durationSeconds.toLong() else 0L } }.forEach { dish ->
+                val member = members.minWith(compareBy<Long> { work.getValue(it) }.thenBy { it })
+                dish.forEach { suggestion[it.id] = member }
+                work[member] = work.getValue(member) + dish.sumOf { if (it.activeCook) it.durationSeconds.toLong() else 0L }
+            }
+            suggestion
+        } else {
+            require(requested.keys == rows.map { it.id }.toSet() && requested.values.all { it in members }) { "分工必须覆盖所有步骤并属于厨房成员" }
+            requested
+        }
+        val now = clock.instant()
+        if (rows.any { it.state == "RUNNING" && it.remaining(now) == 0 }) throw Conflict("有进行中的步骤已到检查时间，请先确认后再调整计划")
+        val kitchen = loadKitchen()
+        val result = scheduler.solve(rows.map { it.toScheduleTask(now) }, kitchen, mode.uppercase(), owners)
+        val nextVersion = jdbc.queryForObject("SELECT COALESCE(MAX(plan_version),0)+1 FROM schedule_plans WHERE meal_id=?", Int::class.java, mealId)!!
+        val planId = insert("INSERT INTO schedule_plans(meal_id,plan_version,based_on_meal_version,mode,solver_status,plan_state,estimated_finish_seconds,kitchen_snapshot,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            mealId, nextVersion, meal.version, mode.uppercase(), result.status, "PROPOSED", result.finishSeconds, kitchen.snapshot(), wall(now))
+        result.tasks.forEach { jdbc.update("INSERT INTO schedule_plan_tasks(plan_id,cooking_task_id,start_offset_seconds,end_offset_seconds) VALUES(?,?,?,?)", planId, it.taskId, it.startSeconds, it.endSeconds) }
+        events.publishAfterCommit(mealId, "PLAN_PROPOSED")
+        return DualProposal(view(mealId, planId), owners)
+    }
+
+    @Transactional(readOnly = true)
+    internal fun dualProjection(mealId: Long, planId: Long?, owners: Map<Long, Long>, memberId: Long): ScheduleView = view(mealId, planId, owners, memberId)
+
+    internal fun dualEquipment(mealId: Long): List<KitchenEquipmentView> {
+        val kitchen = loadKitchen()
+        val limits = linkedMapOf("BURNER" to kitchen.burners, "WOK" to kitchen.woks, "STEAMER" to kitchen.steamers, "RICE_COOKER" to kitchen.riceCookers, "OVEN" to kitchen.ovens)
+        val tasks = loadTasks(mealId)
+        val groups = tasks.filter { it.groupKey != null }.groupBy { it.groupKey!! }
+        val heldGroups = groups.values.filter { group -> group.any { it.state != "NOT_STARTED" } && group.any { it.state != "COMPLETED" } }
+        val heldSingles = tasks.filter { it.groupKey == null && it.state == "RUNNING" }
+        return limits.map { (resource, capacity) ->
+            val holders = heldGroups.filter { group -> group.any { resource in equipmentDemand(it.equipmentType) } }.map { it.first() } +
+                heldSingles.filter { resource in equipmentDemand(it.equipmentType) }
+            KitchenEquipmentView(resource, resourceLabel(resource), capacity, holders.size, holders.map { it.dishName }, holders.map { it.menuItemId })
+        }
+    }
+
+    @Transactional
+    internal fun dualStartMeal(mealId: Long, operationKey: String) {
+        val meal = lockMeal(mealId)
+        require(meal.status == "READY" && meal.activePlanId != null) { "请先采用双人计划" }
+        val plan = loadPlan(mealId, meal.activePlanId)
+        require(plan?.state == "ACTIVE" && plan.kitchenSnapshot == loadKitchen().snapshot()) { "厨房或计划已变化，请重新确认" }
+        meals.startCooking(mealId, StartCookingInput(operationKey))
+        jdbc.update("UPDATE meals SET schedule_anchor_at=? WHERE id=?", wall(clock.instant()), mealId)
+    }
+
+    @Transactional
+    internal fun dualStartTask(mealId: Long, taskId: Long, expectedVersion: Long, owners: Map<Long, Long>, memberId: Long) {
+        val meal = lockMeal(mealId)
+        val rows = loadTasks(mealId)
+        val task = task(rows, taskId, expectedVersion)
+        val runtime = CookingRuntimeRules(rows, loadKitchen(), meal.status, loadPlan(mealId, meal.activePlanId)?.state,
+            loadPlan(mealId, meal.activePlanId)?.kitchenSnapshot, loadOffsets(meal.activePlanId), owners, memberId)
+        val blocked = runtime.startBlockedReason(task)
+        require(blocked == null) { blocked!! }
+        markStarted(task.id, clock.instant())
+        jdbc.update("UPDATE meals SET version=version+1 WHERE id=?", mealId)
+    }
+
+    internal fun dualStartBlockedReason(mealId: Long, taskId: Long, expectedVersion: Long, owners: Map<Long, Long>, memberId: Long): String? {
+        val meal = getMeal(mealId)
+        val rows = loadTasks(mealId)
+        val selected = task(rows, taskId, expectedVersion)
+        val plan = loadPlan(mealId, meal.activePlanId)
+        return CookingRuntimeRules(rows, loadKitchen(), meal.status, plan?.state, plan?.kitchenSnapshot,
+            loadOffsets(meal.activePlanId), owners, memberId).startBlockedReason(selected)
+    }
+
+    @Transactional
+    internal fun dualCompleteTask(mealId: Long, taskId: Long, expectedVersion: Long, owners: Map<Long, Long>, memberId: Long) {
+        val meal = lockMeal(mealId)
+        require(meal.status == "COOKING") { "本餐尚未开始制作" }
+        val task = task(loadTasks(mealId), taskId, expectedVersion)
+        require(owners[taskId] == memberId && task.state == "RUNNING") { "只能完成本人正在执行的步骤" }
+        markCompleted(task.id, clock.instant())
+        updateMealAfterCompletion(mealId)
+    }
+
+    /** A takeover reconciles physical state explicitly; the caller records the previous execution fact. */
+    @Transactional
+    internal fun dualReconcileTask(mealId: Long, taskId: Long, decision: String) {
+        val meal = lockMeal(mealId)
+        require(meal.status == "COOKING") { "本餐尚未开始制作" }
+        val selected = loadTasks(mealId).firstOrNull { it.id == taskId } ?: throw NoSuchElementException("步骤不存在")
+        require(selected.state == "RUNNING") { "步骤状态已变化，请重新核对" }
+        when (decision) {
+            "COMPLETE" -> { markCompleted(taskId, clock.instant()); updateMealAfterCompletion(mealId) }
+            "RESET" -> {
+                jdbc.update("UPDATE cooking_tasks SET state='NOT_STARTED',actual_started_at=NULL,actual_started_epoch_millis=NULL,version=version+1 WHERE id=?", taskId)
+                jdbc.update("UPDATE meals SET version=version+1 WHERE id=?", mealId)
+            }
+            else -> throw IllegalArgumentException("进行中的任务须明确选择完成或停止后重做")
+        }
+    }
     @Transactional
     fun propose(mealId: Long, input: ProposeScheduleInput): ScheduleView {
         val meal = lockMeal(mealId)
@@ -204,13 +315,13 @@ class CookingService(
         require(inserted > 0) { "菜谱缺少结构化步骤，不能排程" }
     }
 
-    private fun view(mealId: Long, planId: Long?): ScheduleView {
+    private fun view(mealId: Long, planId: Long?, owners: Map<Long, Long>? = null, memberId: Long? = null): ScheduleView {
         val meal = getMeal(mealId)
         val plan = loadPlan(mealId, planId)
         val offsets = loadOffsets(planId)
         val now = clock.instant()
         val rows = loadTasks(mealId)
-        val runtime = rules(meal, plan, rows, offsets)
+        val runtime = if (owners == null) rules(meal, plan, rows, offsets) else CookingRuntimeRules(rows, loadKitchen(), meal.status, plan?.state, plan?.kitchenSnapshot, offsets, owners, memberId)
         val tasks = rows.map { task ->
             val offset = offsets[task.id]
             val blocked = runtime.startBlockedReason(task)
@@ -220,7 +331,7 @@ class CookingService(
                 task.shortTitle, task.heatLevel, task.technique, task.completionCriteria, task.troubleshooting, task.safetyNote,
                 task.minDurationSeconds, task.maxDurationSeconds, task.continuousGroup,
                 task.startInstant?.toEpochMilli(), task.completeInstant?.toEpochMilli(), task.startInstant?.plusSeconds(task.durationSeconds.toLong())?.toEpochMilli(),
-                if (task.startedEpochMillis != null) "EPOCH" else if (task.actualStartedAt != null) "LEGACY_LOCAL" else "NOT_STARTED")
+                if (task.startedEpochMillis != null) "EPOCH" else if (task.actualStartedAt != null) "LEGACY_LOCAL" else "NOT_STARTED", task.menuItemId)
         }.sortedWith(compareBy({ it.plannedStartSeconds ?: Int.MAX_VALUE }, { it.dishName }, { it.stepOrder }, { it.id }))
         val byId = tasks.associateBy { it.id }
         fun runningAction(task: CookingTaskView): CookingActionView {
@@ -232,7 +343,7 @@ class CookingService(
             }
         }
         val executableContext = meal.status == "COOKING" && plan?.state == "ACTIVE"
-        val running = tasks.filter { it.state == "RUNNING" }
+        val running = tasks.filter { it.state == "RUNNING" && (owners == null || owners[it.id] == memberId) }
         val candidate = if (executableContext) runtime.candidate() else null
         val current = if (!executableContext) null else running.firstOrNull { it.activeCook }?.let(::runningAction)
             ?: running.filter { !it.activeCook && it.remainingSeconds == 0 }.minByOrNull { it.dueAtEpochMillis ?: Long.MAX_VALUE }?.let(::runningAction)

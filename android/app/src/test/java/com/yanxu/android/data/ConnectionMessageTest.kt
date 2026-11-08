@@ -9,8 +9,8 @@ import org.junit.Test
 class ConnectionMessageTest{
     @Test fun stoppedServiceExplainsHowToRecover(){
         val message=readableError(ConnectException("Connection refused"))
-        assertTrue(message.contains("启动二阶段试用"))
-        assertTrue(message.contains("重试"))
+        assertTrue(message.contains("服务器是否运行"))
+        assertTrue(message.contains("连接与版本"))
     }
     @Test fun unknownWriteResultDoesNotInviteBlindRepeat(){
         val message=readableError(SocketTimeoutException())

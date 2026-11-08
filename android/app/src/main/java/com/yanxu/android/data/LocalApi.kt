@@ -23,10 +23,25 @@ object LocalApi {
         .connectTimeout(8,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
 
-    suspend fun objectRequest(method: String, path: String, body: JSONObject? = null): JSONObject =
-        request(method, path, body) as JSONObject
+    suspend fun objectRequest(method: String, path: String, body: JSONObject? = null, secret: String? = null): JSONObject =
+        request(method, path, body, secret) as JSONObject
 
     suspend fun arrayRequest(path: String): JSONArray = request("GET", path, null) as JSONArray
+
+    /** Probe a candidate without credentials and without switching the active transport. */
+    suspend fun checkConnection(candidate: String) = withContext(Dispatchers.IO) {
+        val url = ApiEndpoint.normalize(candidate)
+        val request = Request.Builder().url("$url/kitchens").header("Accept", "application/json").get().build()
+        recoverInterruptedRead("GET", { client.connectionPool.evictAll() }) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw ApiException(response.code, "服务返回 HTTP ${response.code}，请检查地址和服务")
+                val text = response.body.string()
+                try { JSONArray(text) } catch (_: Exception) { throw IllegalStateException("地址可以访问，但响应不是宴序服务，请检查端口") }
+            }
+        }
+        Unit
+    }
+
 
     suspend fun uploadPhoto(context: Context, mealId: Long, uri: Uri): JSONObject = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
@@ -43,7 +58,9 @@ object LocalApi {
         val mime = context.contentResolver.getType(uri)?.takeIf { it == "image/png" || it == "image/jpeg" } ?: "image/jpeg"
         val body=MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file","meal-photo",bytes.toRequestBody(mime.toMediaType())).build()
-        val request=Request.Builder().url("$baseUrl/meals/$mealId/photos").post(body).build()
+        val builder=Request.Builder().url("$baseUrl/meals/$mealId/photos").post(body)
+        KitchenSecrets.secretFor(mealId)?.let{builder.header("Authorization","Bearer $it")}
+        val request=builder.build()
         client.newCall(request).execute().use{response->
             val text=response.body.string()
             if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"照片上传失败 HTTP ${response.code}"})
@@ -53,7 +70,9 @@ object LocalApi {
 
     /** Private image bytes use the same transport and remain bounded like uploads. */
     suspend fun photoBytes(mealId:Long,photoId:Long):ByteArray = withContext(Dispatchers.IO){
-        val request=Request.Builder().url("$baseUrl/meals/$mealId/photos/$photoId").get().build()
+        val builder=Request.Builder().url("$baseUrl/meals/$mealId/photos/$photoId").get()
+        KitchenSecrets.secretFor(mealId)?.let{builder.header("Authorization","Bearer $it")}
+        val request=builder.build()
         recoverInterruptedRead("GET", { client.connectionPool.evictAll() }) {
             client.newCall(request).execute().use{response->
                 if(!response.isSuccessful)throw ApiException(response.code,"照片读取失败 HTTP ${response.code}")
@@ -68,12 +87,16 @@ object LocalApi {
         }
     }
 
-    private suspend fun request(method: String, path: String, body: JSONObject?): Any = withContext(Dispatchers.IO) {
+    private suspend fun request(method: String, path: String, body: JSONObject?, secret: String? = null): Any = withContext(Dispatchers.IO) {
         // Use the already-bundled client for JSON and uploads instead of the platform's
         // legacy chunked reader. Unknown mutation results still belong to the operation journal.
         val payload=if(body!=null||method in setOf("POST","PUT","PATCH"))
             (body?.toString().orEmpty()).toRequestBody("application/json; charset=utf-8".toMediaType())else null
-        val request=Request.Builder().url(baseUrl+path).header("Accept","application/json").method(method,payload).build()
+        val mealId = Regex("^/meals/([0-9]+)(?:/|$)").find(path)?.groupValues?.get(1)?.toLongOrNull()
+        val credential = secret ?: mealId?.let { KitchenSecrets.secretFor(it) }
+        val builder=Request.Builder().url(baseUrl+path).header("Accept","application/json").method(method,payload)
+        if(credential!=null)builder.header("Authorization","Bearer $credential")
+        val request=builder.build()
         recoverInterruptedRead(method, { client.connectionPool.evictAll() }) {
             client.newCall(request).execute().use{response->
                 val text=response.body.string()

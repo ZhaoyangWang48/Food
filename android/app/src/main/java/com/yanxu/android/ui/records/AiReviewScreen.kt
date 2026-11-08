@@ -17,7 +17,7 @@ import java.util.UUID
 
 @Composable fun AiReviewScreen(vm:FoodViewModel){
     val meal=vm.state.meal?:return
-    val prefs=LocalContext.current.getSharedPreferences("food-ai-drafts",0)
+    val prefs=LocalContext.current.getSharedPreferences(ApiEndpoint.scopedName("food-ai-drafts"),0)
     val scope=rememberCoroutineScope()
     val prefix="meal-${meal.id}-"
     var workflow by rememberSaveable{mutableIntStateOf(prefs.getInt(prefix+"workflow",0))}

@@ -14,7 +14,7 @@ data class CookingCommand(val mealId:Long,val mealVersion:Long,val action:String
 
 /** Persist intent before the request; retries always replay the exact same operation. */
 class CookingOperationController(private val mealId:Long,private val repository:FoodRepository,private val prefs:SharedPreferences,private val scope:CoroutineScope,private val onUpdated:()->Unit) {
-    private val storageKey="cooking-operation-${ApiEndpoint.restBaseUrl.hashCode()}-$mealId"
+    private val storageKey=if(ApiEndpoint.isDefault) "cooking-operation-${ApiEndpoint.restBaseUrl.hashCode()}-$mealId" else "cooking-operation-server-${ApiEndpoint.scope}-$mealId"
     private val saved=prefs.getString(storageKey,null)
     private val decoded=saved?.let{runCatching{CookingCommand.from(JSONObject(it))}}
     var storageBlocked by mutableStateOf(decoded?.isFailure==true);private set

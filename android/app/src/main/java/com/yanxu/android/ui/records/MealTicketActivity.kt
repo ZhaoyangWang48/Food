@@ -44,6 +44,8 @@ import java.time.LocalDate
 class MealTicketActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        ApiEndpoint.initialize(applicationContext)
+        KitchenSecrets.configure(applicationContext)
         val mealId=intent.getLongExtra("mealId",-1)
         setContent{Theme{TicketScreen(mealId){finish()}}}
     }
@@ -51,7 +53,7 @@ class MealTicketActivity:ComponentActivity() {
 
     @Composable private fun TicketScreen(mealId:Long,close:()->Unit) {
         val scope=rememberCoroutineScope()
-        val drafts=remember{getSharedPreferences("ticket-drafts",Context.MODE_PRIVATE)}
+        val drafts=remember{getSharedPreferences(com.yanxu.android.data.ApiEndpoint.scopedName("ticket-drafts"),Context.MODE_PRIVATE)}
         var raw by rememberSaveable {mutableStateOf("")}
         var saved by rememberSaveable {mutableStateOf("")}
         var revision by rememberSaveable {mutableLongStateOf(0)}

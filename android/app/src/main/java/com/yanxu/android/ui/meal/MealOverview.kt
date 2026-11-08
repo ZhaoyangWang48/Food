@@ -86,6 +86,7 @@ import com.yanxu.android.ui.main.*
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 TextButton(onClick={navigate(Detail("meals"))}){Text("全部聚餐")}
                 TextButton(onClick={navigate(Detail("create"))}){Text("新建聚餐")}
+                TextButton(onClick={navigate(Detail("dualJoin"))}){Text("加入厨房")}
                 if(s.meal!=null)TextButton(onClick={navigate(Detail("photos",s.meal.id))}){Text("本餐记录")}
             }
         }
@@ -107,6 +108,7 @@ import com.yanxu.android.ui.main.*
                 DropdownMenu(expanded=shortcuts,onDismissRequest={shortcuts=false}){
                     DropdownMenuItem(text={Text("全部聚餐")},onClick={shortcuts=false;navigate(Detail("meals"))})
                     DropdownMenuItem(text={Text("新建聚餐")},onClick={shortcuts=false;navigate(Detail("create"))})
+                    DropdownMenuItem(text={Text("加入双人厨房")},onClick={shortcuts=false;navigate(Detail("dualJoin"))})
                     DropdownMenuItem(text={Text("菜谱与食材")},onClick={shortcuts=false;navigate(Detail("foodLibrary"))})
                     DropdownMenuItem(text={Text("人员与厨房")},onClick={shortcuts=false;navigate(Detail("peopleLibrary"))})
                     meal?.let{

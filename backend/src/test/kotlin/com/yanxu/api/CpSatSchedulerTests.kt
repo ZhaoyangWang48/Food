@@ -12,6 +12,32 @@ class CpSatSchedulerTests {
     private val solver = CpSatScheduler()
     private val kitchen = KitchenCapacity(1, 1, 0, 0, 1)
 
+    @Test fun assignedCooksCanWorkConcurrentlyButEachPersonAndSharedWokRemainExclusive() {
+        val independent = listOf(
+            ScheduleTask(1, 1, 1, 60, true, null, null, emptyList(), "NOT_STARTED"),
+            ScheduleTask(2, 2, 1, 60, true, null, null, emptyList(), "NOT_STARTED"),
+            ScheduleTask(3, 3, 1, 60, true, null, null, emptyList(), "NOT_STARTED"),
+        )
+        val result = solver.solve(independent, kitchen, "SPEED", mapOf(1L to 10L, 2L to 20L, 3L to 10L))
+        assertTrue(result.status in setOf("OPTIMAL", "FEASIBLE"))
+        assertEquals(120, result.finishSeconds)
+        val a = result.tasks.single { it.taskId == 1L }; val b = result.tasks.single { it.taskId == 3L }
+        assertFalse(a.startSeconds < b.endSeconds && b.startSeconds < a.endSeconds)
+        val woks = independent.take(2).map { it.copy(equipmentType = "WOK") }
+        val shared = solver.solve(woks, kitchen, "SPEED", mapOf(1L to 10L, 2L to 20L))
+        assertEquals(120, shared.finishSeconds)
+    }
+
+    @Test fun assignedContinuousGroupCannotBeSplitBetweenPeople() {
+        val group = listOf(
+            ScheduleTask(1, 1, 1, 10, true, "WOK", "连炒", emptyList(), "NOT_STARTED"),
+            ScheduleTask(2, 1, 2, 10, true, "WOK", "连炒", listOf(1), "NOT_STARTED"),
+        )
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            solver.solve(group, kitchen, "SPEED", mapOf(1L to 10L, 2L to 20L))
+        }
+    }
+
     @Test
     fun respectsCookEquipmentDependenciesAndContinuousGroup() {
         val tasks = listOf(

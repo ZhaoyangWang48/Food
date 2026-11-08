@@ -99,8 +99,10 @@ val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
                                 "shopping"->ShoppingScreen(vm){go(Detail("schedule",route.mealId))}
                                 "schedule"->ScheduleScreen(vm,
                                     preview={go(Detail("rehearsalProposal",vm.state.meal?.id,it))},
-                                    openPlan={go(Detail("plan",route.mealId))}){go(Detail("cooking",route.mealId))}
-                                "cooking"->CookingSpace(vm,{leaveCooking()},{go(Detail(it,route.mealId))})
+                                    openPlan={go(Detail("plan",route.mealId))},dual={go(Detail("dual",route.mealId ?: vm.state.meal?.id))}){go(Detail("cooking",route.mealId))}
+                                "cooking"->if(vm.state.meal?.cookingMode=="DUAL")DualKitchenScreen(vm,route.mealId ?: vm.state.meal?.id){go(Detail("history"))}else CookingSpace(vm,{leaveCooking()},{go(Detail(it,route.mealId))})
+                                "dual"->DualKitchenScreen(vm,route.mealId){go(Detail("history"))}
+                                "dualJoin"->DualKitchenScreen(vm,null){go(Detail("history"))}
                                 "plan"->PlanScreen(vm){go(Detail("rehearsalActive",vm.state.meal?.id,it))}
                                 "rehearsalProposal","rehearsalActive"->{
                                     val mealId=route.mealId
@@ -126,7 +128,7 @@ val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
     }
 }
 
-private fun pageTitle(page:String)=when(page){"preferences"->"用餐默认值";"interactionSettings"->"交互偏好";"aiUsage"->"AI 助手用量";"connectionSettings"->"连接与版本";"help"->"使用帮助与隐私";"photoCredits"->"图片素材来源";"meals"->"全部聚餐";"create"->"新建聚餐";"editMeal"->"编辑本餐";"editPeople"->"编辑用餐人员";"people"->"本餐人员";"menu"->"制定菜单";"manualMenu"->"直接编辑菜单";"market"->"食材行情";"shopping"->"采购清单";"schedule"->"排程计划";"plan"->"完整计划";"rehearsalProposal","rehearsalActive"->"开饭彩排";"profiles"->"人员档案";"kitchen"->"默认厨房";"ingredients"->"标准食材";"inventory"->"食材库存";"recipes"->"菜谱";"ai"->"辅助填写";"photos"->"照片与营养";"history"->"餐后记录";"stockLibrary"->"食材与库存";"foodLibrary"->"菜谱与食材";"peopleLibrary"->"人员与厨房";else->"我的"}
+private fun pageTitle(page:String)=when(page){"preferences"->"用餐默认值";"interactionSettings"->"交互偏好";"aiUsage"->"AI 助手用量";"connectionSettings"->"连接与版本";"help"->"使用帮助与隐私";"photoCredits"->"图片素材来源";"meals"->"全部聚餐";"create"->"新建聚餐";"editMeal"->"编辑本餐";"editPeople"->"编辑用餐人员";"people"->"本餐人员";"menu"->"制定菜单";"manualMenu"->"直接编辑菜单";"market"->"食材行情";"shopping"->"采购清单";"schedule"->"排程计划";"dual","dualJoin"->"双人厨房";"plan"->"完整计划";"rehearsalProposal","rehearsalActive"->"开饭彩排";"profiles"->"人员档案";"kitchen"->"默认厨房";"ingredients"->"标准食材";"inventory"->"食材库存";"recipes"->"菜谱";"ai"->"辅助填写";"photos"->"照片与营养";"history"->"餐后记录";"stockLibrary"->"食材与库存";"foodLibrary"->"菜谱与食材";"peopleLibrary"->"人员与厨房";else->"我的"}
 @Composable fun PageHeader(title:String,onBack:()->Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
         IconAction(Glyph.Back,"返回",onBack)

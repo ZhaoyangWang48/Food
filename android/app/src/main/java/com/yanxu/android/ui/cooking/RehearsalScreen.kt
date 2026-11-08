@@ -98,7 +98,7 @@ private data class PreviewError(val message: String, val canRetry: Boolean)
 fun RehearsalScreen(repository: FoodRepository, mealId: Long, planId: Long, proposal: Boolean, onBack: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("rehearsal-playback", 0) }
+    val prefs = remember(context) { context.getSharedPreferences(com.yanxu.android.data.ApiEndpoint.scopedName("rehearsal-playback"), 0) }
     val key = "meal-$mealId-${if (proposal) "proposal" else "active"}"
     var playback by remember(mealId, planId) { mutableStateOf<RehearsalPlayback?>(null) }
     var pending by remember(mealId, planId) { mutableStateOf<RehearsalTimeline?>(null) }

@@ -12,7 +12,7 @@ import com.yanxu.android.ui.main.*
 import kotlinx.coroutines.CancellationException
 
 @Composable fun ScheduleScreen(
-    vm:FoodViewModel, preview:(Long)->Unit, openPlan:()->Unit, enter:()->Unit,
+    vm:FoodViewModel, preview:(Long)->Unit, openPlan:()->Unit, dual:()->Unit, enter:()->Unit,
 ){
     val s=vm.state;val meal=s.meal?:return
     var mode by rememberSaveable{mutableIntStateOf(0)}
@@ -36,6 +36,16 @@ import kotlinx.coroutines.CancellationException
     }
     PageColumn {
         Text(meal.title,style=MaterialTheme.typography.headlineLarge)
+        if(meal.cookingMode=="DUAL"){
+            Text("本餐使用双人厨房；分工、任务和交接都在协作页面处理。",color=FoodColors.Secondary)
+            ActionButton("进入双人厨房",dual)
+            Text("开饭彩排目前适用于单人完整计划。",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
+            return@PageColumn
+        }
+        if(meal.status=="READY"){
+            ActionButton("开启双人厨房",dual,primary=false)
+            Text("也可以继续下方的单人制作。",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
+        }
         Segments(listOf("省时优先","紧凑安排","品质优先"),mode,{mode=it})
         Text(listOf("优先尽快完成所有任务","优先总时长，再让可执行任务尽早开始","优先安排出菜时序")[mode],style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
         s.error?.let{Notice(it,vm::refresh)}

@@ -24,7 +24,7 @@ data class SolveResult(val status: String, val tasks: List<ScheduledTask>, val f
 class CpSatScheduler {
     init { Loader.loadNativeLibraries() }
 
-    fun solve(tasks: List<ScheduleTask>, kitchen: KitchenCapacity, mode: String): SolveResult {
+    fun solve(tasks: List<ScheduleTask>, kitchen: KitchenCapacity, mode: String, owners: Map<Long, Long>? = null): SolveResult {
         require(mode in setOf("SPEED", "SIMPLE", "QUALITY")) { "排程模式只支持 SPEED、SIMPLE、QUALITY" }
         val remaining = tasks.filter { it.state != "COMPLETED" }
         if (remaining.isEmpty()) return SolveResult("OPTIMAL", emptyList(), 0)
@@ -39,8 +39,19 @@ class CpSatScheduler {
             if (task.state == "RUNNING") model.addEquality(start, 0)
             task.id to Vars(start, end, interval)
         }
-        val cook = remaining.filter { it.activeCook }.map { vars.getValue(it.id).interval }
-        if (cook.isNotEmpty()) model.addNoOverlap(cook)
+        if (owners == null) {
+            val cook = remaining.filter { it.activeCook }.map { vars.getValue(it.id).interval }
+            if (cook.isNotEmpty()) model.addNoOverlap(cook)
+        } else {
+            require(remaining.all { owners[it.id] != null }) { "双人排程的每个剩余步骤都需要负责人" }
+            tasks.filter { !it.continuousGroup.isNullOrBlank() }.groupBy { it.menuItemId to it.continuousGroup }
+                .values.forEach { group ->
+                    require(group.mapNotNull { owners[it.id] }.distinct().size <= 1) { "连续操作组不能分给不同成员" }
+                }
+            remaining.filter { it.activeCook }.groupBy { owners.getValue(it.id) }.values.forEach { memberTasks ->
+                model.addNoOverlap(memberTasks.map { vars.getValue(it.id).interval })
+            }
+        }
         val resources = mapOf(
             "BURNER" to kitchen.burners, "WOK" to kitchen.woks,
             "STEAMER" to kitchen.steamers, "RICE_COOKER" to kitchen.riceCookers, "OVEN" to kitchen.ovens,

@@ -94,6 +94,14 @@ import java.time.LocalDateTime
             Text(meal.str("title"),style=MaterialTheme.typography.headlineLarge)
             ActionButton(if(record.optLong("ticketRevision",0)>0)"查看像素饭票" else "制作像素饭票",{MealTicketActivity.open(ticketContext,meal.getLong("id"))})
             Text("${displayTime(meal.str("serveAt"))} · ${record.list("participants").size} 人 · 已完成",color=FoodColors.Secondary)
+            record.optJSONObject("collaboration")?.let { collaboration ->
+                val members=collaboration.list("members")
+                if(members.isNotEmpty())SoftSurface(Modifier.fillMaxWidth()){
+                    Text("一起做饭",style=MaterialTheme.typography.titleLarge)
+                    Text(members.joinToString("、"){it.str("displayName")}+"参与了这顿饭的制作。")
+                    Text(members.joinToString(" · "){"${it.str("displayName")}完成 ${it.optInt("completedSteps")} 步"}+" · 已接受交接 ${collaboration.optInt("acceptedHandoffs")} 次",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
+                }
+            }
             SoftSurface(Modifier.fillMaxWidth()){
                 Text("这一餐的概况",style=MaterialTheme.typography.titleLarge)
                 Text("${menu.size} 道菜 · ${cooking.count{it.str("state")=="COMPLETED"}} / ${cooking.size} 个执行步骤已完成")

@@ -23,6 +23,7 @@ data class CookingTaskView(
     val minDurationSeconds: Int? = null, val maxDurationSeconds: Int? = null, val continuousGroup: String? = null,
     val actualStartedEpochMillis: Long? = null, val actualCompletedEpochMillis: Long? = null,
     val dueAtEpochMillis: Long? = null, val timerSource: String = "NOT_STARTED",
+    val menuItemId: Long? = null,
 )
 data class CookingActionView(val task: CookingTaskView, val action: String, val label: String, val canExecute: Boolean, val reason: String? = null)
 data class ScheduleView(

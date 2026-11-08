@@ -77,7 +77,7 @@ import org.json.JSONArray
             Text("到时请检查食物并完成步骤。系统中文语音未安装时会提示；锁屏或进程结束后的精确提醒尚未提供。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
         }
         "aiUsage"->AiUsageSettings()
-        "connectionSettings"->ConnectionSettings()
+        "connectionSettings"->ConnectionSettings(vm)
         "photoCredits"->PhotoCredits()
         else->PageColumn{
             SettingsGroup("使用流程"){
@@ -100,25 +100,48 @@ import org.json.JSONArray
         Switch(value,onChange,Modifier.semantics{contentDescription=title})
     }
 }
-@Composable private fun ConnectionSettings(){
-    val scope=rememberCoroutineScope();var connection by remember{mutableStateOf("尚未检测")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(Unit){
-        busy=true
-        try{LocalApi.arrayRequest("/kitchens");connection="连接正常";error=null}
-        catch(e:CancellationException){throw e}
-        catch(e:Exception){connection="暂时无法连接";error=readableError(e)}
-        finally{busy=false}
-    }
+@Composable private fun ConnectionSettings(vm:FoodViewModel){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var address by remember{mutableStateOf(ApiEndpoint.restBaseUrl)}
+    var connection by remember{mutableStateOf("尚未检测")}
+    var busy by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf<String?>(null)}
     PageColumn{
         SoftSurface(Modifier.fillMaxWidth()){
             Text("宴序 ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.titleLarge)
-            Text(connection,style=MaterialTheme.typography.titleMedium)
-            ActionButton("检测连接",{if(!busy){busy=true;scope.launch{try{LocalApi.arrayRequest("/kitchens");connection="连接正常";error=null}catch(e:CancellationException){throw e}catch(e:Exception){connection="暂时无法连接";error=readableError(e)}finally{busy=false}}}},primary=false,busy=busy,icon=Glyph.Refresh)
+            Text("当前连接",style=MaterialTheme.typography.titleMedium)
+            Text(ApiEndpoint.restBaseUrl,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+            OutlinedTextField(value=address,onValueChange={address=it;connection="尚未检测";error=null},
+                modifier=Modifier.fillMaxWidth(),label={Text("服务器地址")},singleLine=true,
+                placeholder={Text("http://192.168.1.10:8087")})
+            Text(connection,style=MaterialTheme.typography.bodyMedium)
+            ActionButton("检测填写的地址",{if(!busy){busy=true;scope.launch{
+                try{LocalApi.checkConnection(address);connection="连接正常";error=null}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){connection="连接失败";error=when(e){
+                    is java.net.UnknownHostException->"无法找到服务器，请检查地址和网络。"
+                    is java.net.ConnectException->"无法连接服务器，请检查地址、服务和防火墙。"
+                    is java.net.SocketTimeoutException->"连接超时，请检查两台设备的网络和防火墙。"
+                    is java.io.IOException->"连接中断，请检查服务、地址和网络后重试。"
+                    else->e.message?:"无法连接服务器，请检查地址和网络。"
+                }}finally{busy=false}
+            }}},primary=false,busy=busy,icon=Glyph.Refresh)
             error?.let{Notice(it)}
-        }
-        SoftSurface(Modifier.fillMaxWidth()){
-            Text("服务配置",style=MaterialTheme.typography.titleMedium);Text(ApiEndpoint.restBaseUrl,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-            Text("服务地址随安装包配置；此体验包用于本机模拟器。电脑需运行“启动二阶段试用”；只打开 Docker 不会自动启动聚餐服务。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+            ActionButton("保存并退出",{
+                try{
+                    val normalized=ApiEndpoint.normalize(address)
+                    if(normalized==ApiEndpoint.restBaseUrl){connection="地址未改变";error=null}
+                    else if(vm.state.submitting){error="操作仍在进行，请等操作结束后再切换。"}
+                    else if(!ApiEndpoint.saveForNextLaunch(context,normalized)){error="无法保存服务器地址，请重试。"}
+                    else {
+                        (context as? android.app.Activity)?.finishAffinity()
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }
+                }catch(e:Exception){error=e.message?:"服务器地址无效"}
+            },enabled=!busy)
+            Text("保存后应用会退出，请重新打开。不同地址分别保留餐次、身份和待确认操作；切回原地址可继续恢复。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+            Text("局域网演示请填写电脑 A 显示的地址。地址变化后可在此重新设置。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
         }
     }
 }

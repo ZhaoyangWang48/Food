@@ -12,6 +12,22 @@ class CookingRuntimeRulesTests {
         CookingTaskSnapshot(id, dish, order, "菜$dish", "步骤$order", 60, active, equipment, group, dependencies, null, state, null, null, 0)
     private fun rules(tasks: List<CookingTaskSnapshot>, offsets: Map<Long, Pair<Int, Int>> = tasks.associate { it.id to (0 to 60) }) = CookingRuntimeRules(tasks, kitchen, "COOKING", "ACTIVE", kitchen.snapshot(), offsets)
 
+    @Test fun memberAvailabilityIsIndependentWhileEquipmentStaysShared() {
+        val running = task(1, 1, equipment = "WOK", state = "RUNNING")
+        val otherOwn = task(2, 2)
+        val ownSecond = task(3, 3)
+        val otherWok = task(4, 4, equipment = "WOK")
+        val tasks = listOf(running, otherOwn, ownSecond, otherWok)
+        val owners = mapOf(1L to 10L, 2L to 20L, 3L to 10L, 4L to 20L)
+        val offsets = tasks.associate { it.id to (0 to 60) }
+        val partner = CookingRuntimeRules(tasks, kitchen, "COOKING", "ACTIVE", kitchen.snapshot(), offsets, owners, 20L)
+        val first = CookingRuntimeRules(tasks, kitchen, "COOKING", "ACTIVE", kitchen.snapshot(), offsets, owners, 10L)
+        assertNull(partner.startBlockedReason(otherOwn))
+        assertTrue(partner.startBlockedReason(otherWok)!!.contains("占用"))
+        assertTrue(partner.startBlockedReason(ownSecond)!!.contains("搭档"))
+        assertTrue(first.startBlockedReason(ownSecond)!!.contains("当前主动操作"))
+    }
+
     @Test fun unavailableFirstUnstartedTaskDoesNotHideAnIndependentExecutableDish() {
         val tasks = listOf(task(1, 1, active = false, equipment = "OVEN", state = "RUNNING"), task(2, 1, 2, dependencies = listOf(1)), task(3, 2))
         val runtime = rules(tasks, mapOf(1L to (0 to 60), 2L to (60 to 120), 3L to (120 to 180)))

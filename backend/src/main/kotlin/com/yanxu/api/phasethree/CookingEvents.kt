@@ -11,25 +11,52 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 import org.springframework.web.socket.handler.TextWebSocketHandler
+import org.springframework.http.HttpStatus
+import org.springframework.http.server.ServerHttpRequest
+import org.springframework.http.server.ServerHttpResponse
+import org.springframework.web.socket.WebSocketHandler
+import org.springframework.web.socket.server.HandshakeInterceptor
+import org.springframework.jdbc.core.JdbcTemplate
 import java.util.concurrent.ConcurrentHashMap
 
 @Component
-class CookingEvents : TextWebSocketHandler() {
+class CookingEvents(private val jdbc: JdbcTemplate) : TextWebSocketHandler() {
     private val listeners = ConcurrentHashMap<Long, MutableSet<WebSocketSession>>()
 
     override fun afterConnectionEstablished(session: WebSocketSession) {
         val mealId = session.uri?.path?.substringAfterLast('/')?.toLongOrNull() ?: run { session.close(CloseStatus.BAD_DATA); return }
         listeners.computeIfAbsent(mealId) { ConcurrentHashMap.newKeySet() }.add(session)
         synchronized(session) { session.sendMessage(TextMessage("{\"mealId\":$mealId,\"event\":\"REFRESH\"}")) }
+        if (session.attributes["kitchenMemberId"] != null) presenceChanged(mealId)
     }
 
     override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) {
-        listeners.values.forEach { it.remove(session) }
+        val mealId = session.uri?.path?.substringAfterLast('/')?.toLongOrNull()
+        if (mealId != null) {
+            listeners[mealId]?.remove(session)
+            if (session.attributes["kitchenMemberId"] != null) presenceChanged(mealId)
+        }
+    }
+
+    fun memberConnected(mealId: Long, memberId: Long): Boolean = listeners[mealId]?.any { it.isOpen && it.attributes["kitchenMemberId"] == memberId } == true
+    private fun presenceChanged(mealId: Long) {
+        jdbc.update("UPDATE kitchen_sessions SET revision=revision+1 WHERE meal_id=?", mealId)
+        publishAfterCommit(mealId, "KITCHEN_CHANGED")
+    }
+
+    /** Existing anonymous solo listeners must not remain subscribed after switching to dual mode. */
+    fun disconnectAfterCommit(mealId: Long) {
+        val disconnect = { listeners[mealId]?.toList()?.forEach { session ->
+            try { synchronized(session) { if (session.isOpen) session.close(CloseStatus.POLICY_VIOLATION) } } catch (_: Exception) { }
+        } }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() { disconnect() }
+        }) else disconnect()
     }
 
     /** Events are hints only. REST is the authority and recovers missed events. */
     fun publishAfterCommit(mealId: Long, event: String) {
-        require(event in setOf("PLAN_PROPOSED", "PLAN_ADOPTED", "TASK_STARTED", "TASK_COMPLETED", "TASK_ADVANCED"))
+        require(event in setOf("PLAN_PROPOSED", "PLAN_ADOPTED", "TASK_STARTED", "TASK_COMPLETED", "TASK_ADVANCED", "KITCHEN_CHANGED"))
         val emit = {
             listeners[mealId]?.toList()?.forEach { session ->
                 try {
@@ -53,9 +80,19 @@ class CookingEvents : TextWebSocketHandler() {
 
 @Configuration
 @EnableWebSocket
-class CookingWebSocketConfig(private val events: CookingEvents) : WebSocketConfigurer {
+class CookingWebSocketConfig(private val events: CookingEvents, private val kitchens: DualKitchenService, private val jdbc: JdbcTemplate) : WebSocketConfigurer {
     override fun registerWebSocketHandlers(registry: WebSocketHandlerRegistry) {
-        registry.addHandler(events, "/ws/meals/*")
+        registry.addHandler(events, "/ws/meals/*").addInterceptors(object : HandshakeInterceptor {
+            override fun beforeHandshake(request: ServerHttpRequest, response: ServerHttpResponse, wsHandler: WebSocketHandler, attributes: MutableMap<String, Any>): Boolean {
+                val mealId = request.uri.path.substringAfterLast('/').toLongOrNull() ?: return false
+                val dual = jdbc.query("SELECT cooking_mode FROM meals WHERE id=?", { rs, _ -> rs.getString(1) }, mealId).firstOrNull() == "DUAL"
+                if (!dual) return true
+                val authorization = request.headers.getFirst("Authorization")
+                val secret = authorization?.takeIf { it.startsWith("Bearer ") }?.substring(7)
+                return try { attributes["kitchenMemberId"] = kitchens.memberFor(mealId, secret); true } catch (_: Exception) { response.setStatusCode(HttpStatus.UNAUTHORIZED); false }
+            }
+            override fun afterHandshake(request: ServerHttpRequest, response: ServerHttpResponse, wsHandler: WebSocketHandler, exception: Exception?) = Unit
+        })
     }
 }
 

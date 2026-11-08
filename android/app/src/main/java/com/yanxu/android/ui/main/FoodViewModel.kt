@@ -10,19 +10,21 @@ import kotlinx.coroutines.*
 data class FoodState(val loading:Boolean=true,val meals:List<MealData> = emptyList(),val meal:MealData?=null,val shopping:ShoppingData?=null,val schedule:ScheduleData?=null,val fetchedAt:Long=0,val error:String?=null,val submitting:Boolean=false,val receipt:String?=null)
 class FoodViewModel @JvmOverloads constructor(app:Application,val repository:FoodRepository=FoodRepository()):AndroidViewModel(app) {
     private val prefs=app.getSharedPreferences("food-ui",0)
+    private val endpointInitialized=ApiEndpoint.initialize(app)
+    private val selectedKey=ApiEndpoint.scopedName("current-meal")
     var state by mutableStateOf(FoodState());private set
     var reduceMotion by mutableStateOf(prefs.getBoolean("reduce-motion",false));private set
     var haptics by mutableStateOf(prefs.getBoolean("haptics",true));private set
     var speech by mutableStateOf(prefs.getBoolean("cooking-speech",false));private set
-    private var selectedId:Long?=prefs.getLong("current-meal",-1).takeIf{it>0}
+    private var selectedId:Long?=prefs.getLong(selectedKey,-1).takeIf{it>0}
     private var selectionRevision=0L
     private val cookingControllers=mutableMapOf<Long,CookingOperationController>()
     fun cookingActions(mealId:Long)=cookingControllers.getOrPut(mealId){CookingOperationController(mealId,repository,prefs,viewModelScope,::refresh)}
 
     private val reads=RefreshQueue(viewModelScope){load()}
-    init{refresh()}
+    init{KitchenSecrets.configure(app);refresh()}
     fun preferences(reduce:Boolean=reduceMotion,touch:Boolean=haptics,readSteps:Boolean=speech){reduceMotion=reduce;haptics=touch;speech=readSteps;prefs.edit().putBoolean("reduce-motion",reduce).putBoolean("haptics",touch).putBoolean("cooking-speech",readSteps).apply()}
-    fun select(id:Long){selectionRevision++;selectedId=id;prefs.edit().putLong("current-meal",id).apply();state=state.copy(meal=null,shopping=null,schedule=null,loading=true,error=null,receipt=null);refresh()}
+    fun select(id:Long){selectionRevision++;selectedId=id;prefs.edit().putLong(selectedKey,id).apply();state=state.copy(meal=null,shopping=null,schedule=null,loading=true,error=null,receipt=null);refresh()}
     fun refresh() {reads.request()}
     private suspend fun load() {
         val requested=selectedId
@@ -38,7 +40,7 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
             val schedule=id?.let{repository.schedule(it)}
             if(selectionRevision==revision){
                 selectedId=id
-                prefs.edit().apply{if(id!=null)putLong("current-meal",id)else remove("current-meal")}.apply()
+                prefs.edit().apply{if(id!=null)putLong(selectedKey,id)else remove(selectedKey)}.apply()
                 state=state.copy(loading=false,meals=meals,meal=meal,shopping=shopping,schedule=schedule,fetchedAt=SystemClock.elapsedRealtime(),error=null)
             }
         } catch(e:CancellationException){throw e} catch(e:Exception){
@@ -58,7 +60,7 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
     fun clearReceipt(){state=state.copy(receipt=null)}
 }
 fun readableError(e:Throwable):String=when(e){
-    is java.net.ConnectException->"无法连接聚餐服务。请在电脑上运行‘启动二阶段试用’，保持 Docker 与服务运行，再点击重试。"
+    is java.net.ConnectException->"无法连接聚餐服务。请检查服务器是否运行，并在“我的 → 连接与版本”检查地址。"
     is java.net.UnknownHostException->"无法解析服务地址。请检查网络与‘我的 → 连接与版本’中的地址。"
     is SecurityException->"本地网络访问未获允许。请在系统应用设置中允许‘附近的设备’，返回软件后重试。"
     is java.net.ProtocolException,is java.io.EOFException->"服务响应未完整读取。请重新连接核实当前状态，避免重复提交上次操作。"

@@ -47,6 +47,7 @@ internal class CookingRuntimeRules(
     private val tasks: List<CookingTaskSnapshot>, private val kitchen: KitchenCapacity,
     private val mealStatus: String, private val planState: String?, private val planKitchen: String?,
     private val offsets: Map<Long, Pair<Int, Int>>,
+    private val owners: Map<Long, Long>? = null, private val memberId: Long? = null,
 ) {
     private val limits = mapOf("BURNER" to kitchen.burners, "WOK" to kitchen.woks, "STEAMER" to kitchen.steamers, "RICE_COOKER" to kitchen.riceCookers, "OVEN" to kitchen.ovens)
     private val groups = tasks.filter { it.groupKey != null }.groupBy { it.groupKey!! }
@@ -67,7 +68,7 @@ internal class CookingRuntimeRules(
     fun candidate(): CookingTaskSnapshot? = continuing ?: tasks.filter { startBlockedReason(it) == null }.minWithOrNull(priority)
 
     fun afterCompletion(taskId: Long): CookingTaskSnapshot? = CookingRuntimeRules(
-        tasks.map { if (it.id == taskId) it.copy(state = "COMPLETED") else it }, kitchen, mealStatus, planState, planKitchen, offsets,
+        tasks.map { if (it.id == taskId) it.copy(state = "COMPLETED") else it }, kitchen, mealStatus, planState, planKitchen, offsets, owners, memberId,
     ).candidate()
 
     fun blockedSummary(): String? {
@@ -81,6 +82,7 @@ internal class CookingRuntimeRules(
 
     private fun basicBlockedReason(task: CookingTaskSnapshot): String? {
         if (task.state != "NOT_STARTED") return if (task.state == "COMPLETED") "步骤已完成" else "步骤正在进行"
+        if (owners != null && (memberId == null || owners[task.id] != memberId)) return "此步骤由搭档负责"
         if (mealStatus != "COOKING" || planState != "ACTIVE") return "请先开始本餐并采用排程"
         if (task.id !in offsets) return "当前排程未包含此步骤，请重新排程"
         if (planKitchen != kitchen.snapshot()) return "厨房设备已变化，请重新排程"
@@ -88,7 +90,7 @@ internal class CookingRuntimeRules(
         if (missing.isNotEmpty()) return "先完成本菜步骤 ${missing.joinToString("、")}"
         val group = task.groupKey?.let(groups::get)
         if (group?.any { it.stepOrder < task.stepOrder && it.state != "COMPLETED" } == true) return "先完成本菜连续操作的前一步"
-        if (task.activeCook && running.any { it.activeCook }) return "请先完成当前主动操作"
+        if (task.activeCook && running.any { it.activeCook && (owners == null || owners[it.id] == memberId || owners[it.id] == null) }) return "请先完成当前主动操作"
         // A continuous group owns each required vessel until its final step is explicitly complete.
         val demand = group?.flatMap { equipmentDemand(it.equipmentType) }?.toSet() ?: equipmentDemand(task.equipmentType)
         demand.forEach { resource ->

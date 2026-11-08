@@ -28,6 +28,7 @@ private const val LOCAL_NETWORK_PERMISSION="android.permission.ACCESS_LOCAL_NETW
 class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        com.yanxu.android.data.ApiEndpoint.initialize(applicationContext)
         // The product keeps its light canvas even when Android is in dark mode.
         val bars=SystemBarStyle.light(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle=bars,navigationBarStyle=bars)
