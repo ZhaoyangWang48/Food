@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.graphics.Bitmap
 import java.io.File
 import com.yanxu.android.data.*
+import com.yanxu.android.ui.catalog.profileWriteBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -19,15 +20,12 @@ import org.junit.runner.RunWith
 class PersonProfilesComponentTest {
     @get:Rule val rule=createAndroidComposeRule<PeoplePreviewActivity>()
 
-    @Test fun cardsShowAllThreeSourcesAndEmptyRestrictionsRemainUnknown(){
+    @Test fun cardsUseOneSummaryAndDoNotRepeatAgeOrSourceRows(){
         rule.onNodeWithText("信息待补").assertExists()
-        rule.onAllNodesWithText("过敏：未填写，请核对").assertCountEquals(2)
-        rule.onAllNodesWithText("明确禁食：未填写，请核对").assertCountEquals(1)
-        rule.onAllNodesWithText("不喜欢：香菜").assertCountEquals(2)
-        rule.onNodeWithText("过敏：花生、鸡蛋 等4项").assertExists()
-        rule.onNodeWithText("明确禁食：羊肉、猪肉 等3项").assertExists()
-        rule.onNodeWithText("不喜欢：花生、香菜 等3项").assertExists()
-        rule.onNodeWithText("明确禁食：无").assertExists()
+        rule.onNodeWithText("禁食：花生、鸡蛋 等9项").assertExists()
+        rule.onNodeWithText("禁食：香菜").assertExists()
+        rule.onNodeWithText("过敏：未填写，请核对").assertDoesNotExist()
+        rule.onNodeWithText("成人 · 女").assertDoesNotExist()
         screenshot("cards.png")
     }
 
@@ -35,8 +33,11 @@ class PersonProfilesComponentTest {
         rule.runOnUiThread{rule.activity.previewMode="edit_auto"}
         rule.onNodeWithText("大学阶段（旧值）").assertExists()
         screenshot("editor-auto.png")
-        rule.onNodeWithText("手选").performScrollTo().performClick()
+        rule.onNodeWithText("换头像").performScrollTo().performClick()
+        rule.onNodeWithText("自己选").performScrollTo().performClick()
         rule.onNodeWithTag("avatar.child.feminine").performScrollTo().performClick()
+        screenshot("avatar-picker.png")
+        rule.onNodeWithText("使用这个头像").performClick()
         rule.runOnIdle{
             val p=JSONObject(rule.activity.previewPersonJson)
             assertEquals("UNSPECIFIED",p.str("gender"))
@@ -47,18 +48,58 @@ class PersonProfilesComponentTest {
             assertEquals(listOf("旧口味：清淡但偶尔吃辣"),p.textList("flavorPreferences"))
             assertEquals(listOf(2L),p.longList("dislikedIngredientIds"))
         }
-        rule.onNodeWithText("头像预览").performScrollTo()
         screenshot("editor-manual.png")
-        rule.onNodeWithText("选择不喜欢的标准食材").performScrollTo().performClick()
-        rule.onNodeWithText("番茄").performScrollTo().performClick()
+    }
+
+    @Test fun restrictionPickerWritesNewFoodsToDietaryAndEditsExistingSourcesByIdentity(){
+        rule.runOnUiThread {
+            rule.activity.previewMode = "edit_auto"
+            rule.activity.previewPersonJson = PeoplePreviewActivity.fixturePerson()
+                .put("dietaryRestrictions", JSONArray(listOf("羊肉", "无法匹配的旧食材")))
+                .put("dislikedIngredientIds", JSONArray(listOf(2L, 998L))).toString()
+        }
+        rule.onNodeWithText("禁食").performScrollTo().performClick()
+        rule.onNodeWithText("明确禁食").performClick()
+        rule.onNodeWithTag("restriction-catalog").performScrollToNode(hasTestTag("restriction-ingredient-4"))
+        rule.onNodeWithTag("restriction-ingredient-4").performClick().assertIsOn()
         rule.runOnIdle{
+            assertEquals(listOf("羊肉", "无法匹配的旧食材"), JSONObject(rule.activity.previewPersonJson).textList("dietaryRestrictions"))
+        }
+        screenshot("restriction-picker.png")
+        rule.onNodeWithText("完成").performClick()
+        rule.onNodeWithText("过敏").performClick()
+        rule.onNodeWithContentDescription("移除待核对：花生").performScrollTo().performClick()
+        rule.onNodeWithText("完成").performClick()
+        rule.onNodeWithText("不喜欢").performClick()
+        rule.onNodeWithText("标准食材 #998").performScrollTo().assertExists()
+        rule.onNodeWithText("完成").performClick()
+        rule.onNodeWithText("保存饮食要求").performClick()
+        rule.runOnIdle {
             val p=JSONObject(rule.activity.previewPersonJson)
-            assertEquals(listOf(2L,4L),p.longList("dislikedIngredientIds"))
-            assertEquals(listOf("花生"),p.textList("allergies"))
-            assertEquals(listOf("羊肉"),p.textList("dietaryRestrictions"))
+            assertEquals(listOf(2L, 998L),p.longList("dislikedIngredientIds"))
+            assertEquals(emptyList<String>(),p.textList("allergies"))
+            assertEquals(setOf("羊肉", "无法匹配的旧食材", "番茄"),p.textList("dietaryRestrictions").toSet())
+            assertEquals(listOf(4L), p.getJSONObject("dietarySelection").longList("conceptIds"))
+            assertEquals(setOf("羊肉", "无法匹配的旧食材"), p.getJSONObject("dietarySelection").textList("pendingText").toSet())
             assertEquals("原有备注保持不变",p.str("notes"))
         }
-        screenshot("dislikes-picker.png")
+    }
+
+    @Test fun unrelatedProfileEditRetainsDietAndDoesNotRewriteUnchangedDislikeIds(){
+        val original = PeoplePreviewActivity.fixturePerson()
+            .put("id", 12L).put("version", 3L).put("gender", "OTHER")
+            .put("allergies", "花生、未匹配过敏项")
+            .put("dislikedIngredientIds", JSONArray(listOf(2L, 998L)))
+        val draft = JSONObject(original.toString()).put("displayName", "改过的称呼")
+        val body = profileWriteBody(original, draft)
+        assertEquals(3L, body.getLong("expectedVersion"))
+        assertEquals("大学阶段（旧值）", body.str("ageGroup"))
+        assertEquals("OTHER", body.str("gender"))
+        assertEquals(listOf("花生", "未匹配过敏项"), body.textList("allergies"))
+        assertEquals(listOf("羊肉"), body.textList("dietaryRestrictions"))
+        assertFalse(body.has("dislikedIngredientIds"))
+        draft.put("dislikedIngredientIds", JSONArray(listOf(2L)))
+        assertEquals(listOf(2L), profileWriteBody(original, draft).longList("dislikedIngredientIds"))
     }
 
     @Test fun snapshotsKeepKeysAndAllFieldsThroughJsonEncodingAndSameNameReordering(){
@@ -94,9 +135,23 @@ class PersonProfilesComponentTest {
         assertEquals("UNKNOWN",JSONObject().toMenuConflict().source)
     }
 
+    @Test fun structuredSelectionsSurviveSnapshotsAndOnlyChangedFieldsAreSubmitted() {
+        val selection = JSONObject().put("state", "HAS_RECORDS").put("conceptIds", JSONArray(listOf(77L)))
+            .put("pendingText", JSONArray(listOf("待补充")))
+        val original = PeoplePreviewActivity.fixturePerson().put("id", 12L).put("version", 3L)
+            .put("allergySelection", selection)
+        val restored = original.toParticipant().snapshotJson()
+        assertEquals(77L, restored.getJSONObject("allergySelection").getJSONArray("conceptIds").getLong(0))
+        assertEquals("待补充", restored.getJSONObject("allergySelection").getJSONArray("pendingText").getString(0))
+        val unchanged = JSONObject(original.toString()).put("displayName", "只改称呼")
+        assertFalse(profileWriteBody(original, unchanged).has("allergySelection"))
+        unchanged.put("allergySelection", JSONObject().put("state", "EXPLICIT_NONE").put("conceptIds", JSONArray()).put("pendingText", JSONArray()))
+        assertEquals("EXPLICIT_NONE", profileWriteBody(original, unchanged).getJSONObject("allergySelection").getString("state"))
+    }
+
     private fun screenshot(name:String){
         rule.waitForIdle()
-        val directory=File(rule.activity.getExternalFilesDir(null),"stage4").apply{mkdirs()}
+        val directory=File(rule.activity.getExternalFilesDir(null),"farmhouse-profiles").apply{mkdirs()}
         val bitmap=InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         requireNotNull(bitmap){"Device screenshot unavailable"}
         File(directory,name).outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}

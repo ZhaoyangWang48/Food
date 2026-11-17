@@ -54,8 +54,8 @@ fun recipePhotoSource(recipeName:String):String? = recipePhotos[recipeName]?.sou
 fun recipePhotoSampleNote(recipeName:String):String? = recipePhotos[recipeName]?.sampleNote
 
 /** Offline dish photograph. Missing or unreadable files keep the preparation illustration. */
-@Composable fun RecipePhoto(recipeName:String,modifier:Modifier=Modifier,assetKey:String?=null) {
-    PixelAsset(assetKey,"$recipeName，像素菜品示意",modifier){LegacyRecipePhoto(recipeName,Modifier.fillMaxSize())}
+@Composable fun RecipePhoto(recipeName:String,modifier:Modifier=Modifier,assetKey:String?=null,trimTransparent:Boolean=false) {
+    PixelAsset(assetKey,"$recipeName，像素菜品示意",modifier,trimTransparent){LegacyRecipePhoto(recipeName,Modifier.fillMaxSize())}
 }
 
 @Composable private fun LegacyRecipePhoto(recipeName:String,modifier:Modifier) {

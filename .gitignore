@@ -19,18 +19,6 @@
 *.jks
 *.keystore
 
-# Historical binaries are local artifacts; keep the requested small audit.
-deliverables/*
-!deliverables/frontend-2026-10-05/
-deliverables/frontend-2026-10-05/*
-!deliverables/frontend-2026-10-05/gfxinfo-final.txt
-
-# Local design sources, abandoned variants and review images
+# Local design sources, generated deliverables and review images
+deliverables/
 design-assets/
-
-# Keep historical project documents locally; maintain four current guides.
-/project-docs/*
-!/project-docs/README.md
-!/project-docs/开发指南.md
-!/project-docs/架构与功能说明.md
-!/project-docs/测试指南.md

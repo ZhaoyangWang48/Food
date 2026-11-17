@@ -5,13 +5,14 @@ import kotlin.math.*
 
 data class CareInformation(val source:String,val status:String,val values:List<String>)
 data class CarePerson(val key:String,val name:String,val avatarKey:String,val information:List<CareInformation>)
-data class CareIssue(val recipeId:Long?,val personKey:String,val personName:String,val source:String,val category:String,val severity:String,val status:String,val restriction:String,val ingredient:String)
+data class CareEvidenceStep(val fromName:String,val toName:String,val type:String)
+data class CareIssue(val recipeId:Long?,val personKey:String,val personName:String,val source:String,val category:String,val severity:String,val status:String,val restriction:String,val ingredient:String,val ingredientId:Long?=null,val issueType:String="",val evidencePath:List<CareEvidenceStep> = emptyList())
 data class CareCard(val recipeId:Long,val name:String,val assetKey:String?,val servings:String,val locked:Boolean,val role:String)
 data class CareDish(val card:CareCard,val issues:List<CareIssue>)
 data class CarePreview(val sessionId:Long,val mealId:Long,val version:Long,val mealVersion:Long,val currentMealVersion:Long,val stale:Boolean,val recipeScope:String,val people:List<CarePerson>,val items:List<CareDish>,val issues:List<CareIssue>,val candidates:List<CareDish>,val canUndo:Boolean,val blockedReasons:List<String>,val candidateBlockedReasons:List<String>)
 
 fun parseCarePreview(json:JSONObject):CarePreview {
-    fun issue(j:JSONObject)=CareIssue(if(j.has("recipeId")&&!j.isNull("recipeId"))j.optLong("recipeId")else null,j.str("participantKey"),j.str("participantName"),j.str("source"),j.str("category"),j.str("severity"),j.str("status"),j.str("restriction"),j.str("matchedIngredient"))
+    fun issue(j:JSONObject)=CareIssue(if(j.has("recipeId")&&!j.isNull("recipeId"))j.optLong("recipeId")else null,j.str("participantKey"),j.str("participantName"),j.str("source"),j.str("category"),j.str("severity"),j.str("status"),j.str("restriction"),j.str("matchedIngredient"),if(j.has("ingredientId")&&!j.isNull("ingredientId"))j.optLong("ingredientId")else null,j.str("issueType"),j.list("evidencePath").map{CareEvidenceStep(it.str("fromName"),it.str("toName"),it.str("type"))})
     fun dish(j:JSONObject):CareDish {
         val c=j.getJSONObject("card")
         return CareDish(CareCard(c.getLong("recipeId"),c.str("name"),c.str("assetKey").ifBlank{null},c.str("servings"),c.optBoolean("locked"),c.str("role")),j.list("issues").map(::issue))

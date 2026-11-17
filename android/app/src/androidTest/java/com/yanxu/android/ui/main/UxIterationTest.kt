@@ -20,7 +20,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.*
 import com.yanxu.android.ui.components.*
-import com.yanxu.android.ui.meal.MealPeople
 import com.yanxu.android.ui.settings.SettingsScreen
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -60,7 +59,7 @@ ui.waitUntil(20000){ui.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsN
 
     @Test fun sceneStyleAndMenuGridDetailsKeepDraftAndLocks(){
         val id=meal();launch(id);click("选择菜单");waitText("场合与风格")
-        click("春节团圆");click("清爽家常");click("丰盛待客")
+        click("春节团圆");click("本餐风格与人员");click("清爽家常");click("丰盛待客")
         ui.onNodeWithContentDescription("春节团圆，2 个座位，丰盛待客").performScrollTo().assertExists();screenshot("scene-festive")
         click("商务宴请");ui.onNodeWithContentDescription("商务宴请，2 个座位，丰盛待客").performScrollTo().assertExists();screenshot("scene-business")
         click("继续：本餐条件");waitText("本餐条件")
@@ -71,16 +70,17 @@ ui.waitUntil(20000){ui.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsN
         restore.emulateSavedInstanceStateRestore();click("生成菜单初案");waitText("调整菜单")
         var session=runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest")}
         val dish=session.list("items").first{!it.optBoolean("locked")};val name=dish.str("name");val recipeId=dish.getLong("recipeId")
-        description("$name，详情");waitText("食材用量");screenshot("menu-large-detail")
-        click("关闭");description("$name，锁定")
+        description("$name，详情");waitText("本餐用量");screenshot("menu-large-detail")
+        click("更多操作");click("保留这道菜")
         ui.waitUntil(15000){runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest").list("items").any{it.getLong("recipeId")==recipeId&&it.optBoolean("locked")}}}
-        description("$name，取消");waitText("先解锁这道菜？");ui.onNode(hasText("取消") and hasAnyAncestor(isDialog())).performClick()
+        waitText("取消保留")
+        ui.onNodeWithText("移出菜单").assertDoesNotExist()
         session=runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest")}
         Assert.assertTrue(session.list("items").any{it.getLong("recipeId")==recipeId&&it.optBoolean("locked")})
         screenshot("menu-grid-locked")
-        description("$name，解锁")
+        click("取消保留")
         ui.waitUntil(15000){runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest").list("items").any{it.getLong("recipeId")==recipeId&&!it.optBoolean("locked")}}}
-        description("$name，取消")
+        click("移出菜单")
         ui.waitUntil(15000){runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest").list("items").none{it.getLong("recipeId")==recipeId}}}
         click("回顾整份菜单");waitText("最终回顾");screenshot("menu-grid-review")
     }

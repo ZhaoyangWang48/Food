@@ -14,6 +14,7 @@ import java.util.UUID
 
 /** Each mutation is journalled before sending; a replay first checks the server receipt. */
 class DualKitchenClient(context: Context, private val scope: CoroutineScope, initialMealId: Long?) {
+    init { KitchenSecrets.configure(context) }
     var mealId by mutableStateOf(initialMealId ?: KitchenSecrets.lastMeal()); private set
     var room by mutableStateOf<JSONObject?>(null); private set
     var busy by mutableStateOf(false); private set
@@ -24,7 +25,7 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
     var fetchedAt by mutableStateOf(0L); private set
     private var socket: WebSocket? = null
     private var socketGeneration = 0
-    init { KitchenSecrets.configure(context); pending = mealId?.let { KitchenSecrets.load("pending:$it") != null } == true }
+    init { pending = mealId?.let { KitchenSecrets.load("pending:$it") != null } == true }
     fun secret() = mealId?.let { KitchenSecrets.secretFor(it) }
     private fun apply(value: JSONObject) {
         val current = room
@@ -83,13 +84,28 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
     fun hasPendingJoin() = KitchenSecrets.load("pending-join") != null
     fun resumeLast() { val id = KitchenSecrets.lastMeal() ?: return; mealId = id; pending = KitchenSecrets.load("pending:$id") != null; refresh() }
     fun joinAnother() { close(); mealId = null; room = null; inviteCode = null; pending = false; clearFailure() }
-    fun submit(suffix: String, body: JSONObject) {
+    fun submit(suffix: String, body: JSONObject) = submit(suffix, body) {}
+
+    /** Adoption and opening remain separate journaled operations. Recovery only replays the last submitted operation. */
+    fun startCooking(revision: Long) {
+        fun body(expected: Long) = JSONObject().put("expectedStructureRevision", expected)
+        when (room?.str("state")) {
+            "CONFIRMED" -> submit("start", body(revision))
+            "PROPOSED" -> submit("adopt", body(revision)) { adopted ->
+                if (adopted.str("state") == "CONFIRMED") {
+                    submit("start", body(adopted.getLong("structureRevision")))
+                }
+            }
+        }
+    }
+
+    private fun submit(suffix: String, body: JSONObject, onSuccess: (JSONObject) -> Unit) {
         val id = mealId ?: return; val token = secret() ?: return
         if (busy || pending) return
         val op = UUID.randomUUID().toString(); body.put("operationKey", op)
         val journal = JSONObject().put("suffix", suffix).put("body", body).put("operationKey", op)
         KitchenSecrets.save("pending:$id", journal.toString()); pending = true; busy = true; clearFailure()
-        scope.launch { execute(id, token, journal, false) }
+        scope.launch { execute(id, token, journal, false)?.let(onSuccess) }
     }
     fun recover() {
         val id = mealId ?: return; val token = secret() ?: return
@@ -98,7 +114,7 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
         pending = true; busy = true; clearFailure()
         scope.launch { execute(id, token, journal, true) }
     }
-    private suspend fun execute(id: Long, token: String, journal: JSONObject, lookup: Boolean) {
+    private suspend fun execute(id: Long, token: String, journal: JSONObject, lookup: Boolean): JSONObject? =
         try {
             val value = if (lookup) try {
                 LocalApi.objectRequest("GET", "/meals/$id/kitchen/operations/${journal.getString("operationKey")}", secret = token)
@@ -106,12 +122,13 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
                 if (e.status == 404) LocalApi.objectRequest("POST", "/meals/$id/kitchen/${journal.getString("suffix")}", journal.getJSONObject("body"), token) else throw e
             } else LocalApi.objectRequest("POST", "/meals/$id/kitchen/${journal.getString("suffix")}", journal.getJSONObject("body"), token)
             KitchenSecrets.remove("pending:$id"); pending = false; apply(value); clearFailure(); refresh()
+            value
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             if (knownFailure(e)) { KitchenSecrets.remove("pending:$id"); pending = false; refresh() }
             showFailure(e, sticky = true)
+            null
         } finally { busy = false }
-    }
     fun connect() {
         val id = mealId ?: return; val token = secret() ?: return
         val generation = ++socketGeneration

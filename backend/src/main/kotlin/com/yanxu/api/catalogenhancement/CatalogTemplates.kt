@@ -3,6 +3,9 @@ package com.yanxu.api.catalogenhancement
 import com.yanxu.api.market.sha256
 import com.yanxu.api.phaseone.*
 import com.yanxu.api.phasetwo.Conflict
+import com.yanxu.api.foodcatalog.FoodCatalogService
+import com.yanxu.api.foodcatalog.FoodRequirementStorage
+import com.yanxu.api.foodcatalog.FoodRequirementOwner
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -44,10 +47,12 @@ object RepresentativeTemplates {
 }
 
 @Service
-class CatalogTemplateService(private val profiles: PersonProfileRepository,private val jdbc:JdbcTemplate) {
+class CatalogTemplateService(private val profiles: PersonProfileRepository,private val jdbc:JdbcTemplate,
+    private val catalog: FoodCatalogService, private val requirementStorage: FoodRequirementStorage) {
     fun templates()=CatalogTemplates(RepresentativeTemplates.profiles,RepresentativeTemplates.occasions)
     @Transactional
     fun copy(id:String,r:CopyProfileTemplateRequest):ProfileResponse {
+        catalog.lockRelease()
         val template=RepresentativeTemplates.profiles.firstOrNull { it.id==id } ?: throw NoSuchElementException("示例档案不存在")
         require(r.operationKey.length in 1..80) { "缺少有效的操作编号" }
         val name=r.displayName?.trim()?.ifBlank { null } ?: template.profile.displayName
@@ -61,11 +66,16 @@ class CatalogTemplateService(private val profiles: PersonProfileRepository,priva
         } else {
             val p=template.profile
             val created=profiles.saveAndFlush(PersonProfile(displayName=name,ageGroup=p.ageGroup,hometown=p.hometown,cuisinePreferences=p.cuisinePreferences.joinToString("|"),flavorPreferences=p.flavorPreferences.joinToString("|"),allergies=p.allergies.joinToString("|"),dietaryRestrictions=p.dietaryRestrictions.joinToString("|"),notes=p.notes))
+            val owner=FoodRequirementOwner.Profile(requireNotNull(created.id))
+            requirementStorage.replace(owner,"ALLERGY",catalog.prepareLegacy(p.allergies),"PROFILE_SAVE")
+            requirementStorage.replace(owner,"DIETARY_RESTRICTION",catalog.prepareLegacy(p.dietaryRestrictions),"PROFILE_SAVE")
             jdbc.update("INSERT INTO profile_template_copies(operation_key,template_id,request_hash,profile_id) VALUES(?,?,?,?)",r.operationKey,id,hash,created.id)
             created
         }
         fun split(value:String)=value.split("|").filter { it.isNotBlank() }
-        return ProfileResponse(person.id!!,person.displayName,person.ageGroup,person.hometown,split(person.cuisinePreferences),split(person.flavorPreferences),split(person.allergies),split(person.dietaryRestrictions),person.notes,person.archived,person.version ?: 0)
+        val selections=requirementStorage.readProfiles(listOf(person.id!!))[person.id].orEmpty()
+        return ProfileResponse(person.id!!,person.displayName,person.ageGroup,person.hometown,split(person.cuisinePreferences),split(person.flavorPreferences),split(person.allergies),split(person.dietaryRestrictions),person.notes,person.archived,person.version ?: 0,
+            allergySelection=selections["ALLERGY"],dietarySelection=selections["DIETARY_RESTRICTION"])
     }
 }
 

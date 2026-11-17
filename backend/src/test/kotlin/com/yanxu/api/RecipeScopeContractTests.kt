@@ -1,6 +1,8 @@
 package com.yanxu.api
 
 import com.yanxu.api.phaseone.*
+import com.yanxu.api.foodcatalog.FoodCatalogService
+import com.yanxu.api.foodcatalog.FoodRequirementStorage
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.*
@@ -28,7 +30,7 @@ class RecipeScopeContractTests {
         val fixture = Recipe(id = 14, name = "测试夹具", status = RecipeStatus.USABLE, catalogOrigin = "TEST_FIXTURE", catalogKey = "recipe.tomato_egg")
         `when`(repository.findAllByStatusNotOrderByNameAsc(RecipeStatus.ARCHIVED)).thenReturn(listOf(old, newer, custom, draft, fixture))
         val controller = PhaseOneController(mock(PersonProfileRepository::class.java), mock(KitchenConfigRepository::class.java),
-            mock(IngredientRepository::class.java), repository)
+            mock(IngredientRepository::class.java), repository, mock(FoodCatalogService::class.java), mock(FoodRequirementStorage::class.java))
         assertEquals(setOf(11L, 12L, 13L), controller.listRecipes().map { it.id }.toSet())
         assertEquals(setOf(11L, 12L, 13L), controller.listRecipes(RecipeScope.ALL).map { it.id }.toSet())
         assertEquals(setOf(11L, 13L), controller.listRecipes(RecipeScope.FEATURED).map { it.id }.toSet())

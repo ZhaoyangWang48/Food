@@ -1,21 +1,28 @@
 package com.yanxu.android.ui.meal
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Server UUID and temporary UI UUID are distinct: a new profile must omit the server key. */
+/** New profile selection has a UI identity while the server resolves its participant key. */
 fun personDraftFromJson(person: JSONObject): PeopleDraftPerson {
     val copy = JSONObject(person.toString())
     val profileId = if (!copy.isNull("profileId")) copy.optLong("profileId") else if (!copy.isNull("id")) copy.optLong("id") else null
@@ -30,124 +37,287 @@ fun peopleFlowFromJson(value: String): OrderedPeopleDraft {
     val json = JSONObject(value)
     return OrderedPeopleDraft(json.list("people").map(::personDraftFromJson), json.list("removed").map(::personDraftFromJson))
 }
-fun OrderedPeopleDraft.savedJson(): String = JSONObject().put("people", JSONArray(people.map { JSONObject(it.snapshot) }))
+
+fun OrderedPeopleDraft.savedJson(): String = JSONObject()
+    .put("people", JSONArray(people.map { JSONObject(it.snapshot) }))
     .put("removed", JSONArray(removed.map { JSONObject(it.snapshot) })).toString()
 
 fun OrderedPeopleDraft.requestParticipants(): JSONArray = JSONArray(people.map { item ->
     normalizedPersonSnapshot(JSONObject(item.snapshot)).apply {
-        remove("uiDraftKey"); remove("id"); remove("retained")
-        require(str("displayName").isNotBlank() && str("ageGroup").isNotBlank()) { "请填写人员称呼和年龄描述" }
+        remove("uiDraftKey")
+        remove("id")
+        remove("retained")
+        // A catalog profile can return null notes, while a meal snapshot requires a string.
+        put("notes", str("notes"))
+        personDraftIssue(this)?.let { throw IllegalArgumentException(it) }
     }
 })
 
-@Composable fun PeopleEditor(
-    flow: OrderedPeopleDraft, onChange: (OrderedPeopleDraft) -> Unit,
-    profiles: List<JSONObject>, profilesLoading: Boolean = false, profileError: String? = null,
-    onReloadProfiles: () -> Unit = {}, ingredients: List<JSONObject>? = null,
-    occasion: String = "家庭聚餐", suggestedPeople: Int? = occasionPeopleSuggestion(occasion),
+private fun personDraftIssue(person: JSONObject): String? {
+    val name = person.str("displayName")
+    val age = person.str("ageGroup")
+    return when {
+        name.isBlank() -> "请填写本餐人员的称呼。"
+        name.length > 80 -> "人员称呼最多 80 字，请编辑「$name」的称呼。"
+        age.isBlank() -> "请为「$name」选择年龄段，可选未指定。"
+        age.length > 32 -> "年龄描述最多 32 字，请编辑「$name」的年龄段。"
+        person.str("notes").length > 2000 -> "备注最多 2000 字，请缩短「$name」的备注。"
+        else -> null
+    }
+}
+
+@Composable
+fun PeopleEditor(
+    flow: OrderedPeopleDraft,
+    onChange: (OrderedPeopleDraft) -> Unit,
+    profiles: List<JSONObject>,
+    profilesLoading: Boolean = false,
+    profileError: String? = null,
+    onReloadProfiles: () -> Unit = {},
+    ingredients: List<JSONObject>? = null,
+    occasion: String = "家庭聚餐",
+    suggestedPeople: Int? = occasionPeopleSuggestion(occasion),
+    initiallyOpen: Boolean = false,
+    editable: Boolean = true,
+    sceneHeight: androidx.compose.ui.unit.Dp = 340.dp,
 ) {
-    var addPicker by rememberSaveable { mutableStateOf(false) }
-    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickerJson by rememberSaveable { mutableStateOf(if (initiallyOpen) flow.savedJson() else null) }
+    var pickerTarget by rememberSaveable { mutableStateOf<Int?>(null) }
+    var adding by rememberSaveable { mutableStateOf(flow.people.isEmpty()) }
+    var keptSuggestion by rememberSaveable(occasion, flow.people.size) { mutableStateOf(false) }
+    var readKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorJson by rememberSaveable { mutableStateOf<String?>(null) }
     var editorKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var countText by rememberSaveable { mutableStateOf(flow.people.size.takeIf { it > 0 }?.toString().orEmpty()) }
-    var targetToRemove by rememberSaveable { mutableStateOf<Int?>(null) }
-    var removeKeys by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
     var undo by rememberSaveable { mutableStateOf<String?>(null) }
-    val rows = flow.people.map { JSONObject(it.snapshot) }
-    fun change(next: OrderedPeopleDraft) { undo = flow.savedJson(); onChange(next); error = null }
-    fun requestCount(target: Int) {
-        try {
-            val plan = PeopleCountPlan(flow.people.size, target)
-            countText = target.toString()
-            when {
-                plan.addCount > 0 -> addPicker = true
-                plan.removeCount > 0 -> { targetToRemove = target; removeKeys = "" }
-            }
-            error = null
-        } catch (e: IllegalArgumentException) { error = e.message }
+    val rows = remember(flow.people) { flow.people.map { JSONObject(it.snapshot) } }
+
+    fun change(next: OrderedPeopleDraft) {
+        if (next != flow) {
+            undo = flow.savedJson()
+            onChange(next)
+        }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("实际用餐人员 · ${flow.people.size} 人", style = MaterialTheme.typography.titleLarge)
-        ParticipantDiningTables(rows, onPerson = { detailKey = it }, onAdd = { addPicker = true }, onRemovePerson = { key ->
-            targetToRemove = (flow.people.size - 1).takeIf { it > 0 }
-            if (flow.people.size == 1) { undo = flow.savedJson(); onChange(flow.remove(setOf(key))) }
-            else removeKeys = key
-        }, occasion = occasion)
-        if (flow.people.isEmpty()) Text("还没有人员。请选择档案或明确添加临时人员；不会用空座位代替人。", color = FoodColors.Secondary)
-        suggestedPeople?.takeIf { it != flow.people.size }?.let { count ->
-            SoftSurface(Modifier.fillMaxWidth()) {
-                Text("双人晚餐建议 $count 人，当前 ${flow.people.size} 人。建议不会自动改变本餐人员。")
-                TextButton(onClick = { requestCount(count) }) { Text("主动按 $count 人调整") }
+    fun openPicker(target: Int? = null) {
+        pickerJson = flow.savedJson()
+        pickerTarget = target
+        adding = flow.people.isEmpty() || (target != null && flow.people.size < target)
+    }
+    fun closePicker() {
+        pickerJson = null
+        pickerTarget = null
+    }
+    fun openPerson(key: String) {
+        val person = flow.people.firstOrNull { it.key == key } ?: return
+        if (editable) {
+            editorKey = key
+            editorJson = person.snapshot
+        } else {
+            readKey = key
+        }
+    }
+    fun closePerson() {
+        editorJson = null
+        editorKey = null
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ArrangementDiningTable(rows, sceneHeight, ::openPerson, if (editable) ({ openPicker() }) else null)
+        if (editable) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { openPicker() }, modifier = Modifier.weight(1f).testTag("meal-people-picker")) {
+                    AppIcon(Glyph.People, Modifier.size(22.dp), FarmColors.Quiet)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (rows.isEmpty()) "选择用餐人员" else "${rows.size} 位 · 添加或调整",
+                        modifier = Modifier.weight(1f, fill = false), style = compactActionTextStyle())
+                }
+                undo?.let { saved ->
+                    TextButton(onClick = { onChange(peopleFlowFromJson(saved)); undo = null }) { Text("撤回") }
+                }
             }
         }
-        InputField("目标用餐人数", countText, { countText = it }, numeric = true)
-        TextButton(onClick = { countText.toIntOrNull()?.let(::requestCount) ?: run { error = "请输入正整数人数" } }) { Text("选择人员并调整人数") }
-        if (countText.toIntOrNull()?.let { it > flow.people.size } == true) Text("还需明确选择或添加 ${countText.toInt() - flow.people.size} 位；当前仍按实际 ${flow.people.size} 人保存。", color = FoodColors.Secondary)
-        error?.let { Notice(it) }
-        ActionButton("选择或添加用餐人员", { addPicker = true }, primary = false, icon = Glyph.Plus)
-        Text("点击人物查看详情；下面可按明确对象编辑、调整顺序或移除。同名人员仍以各自稳定标识区分。", color = FoodColors.Secondary, style = MaterialTheme.typography.bodySmall)
-        flow.people.forEachIndexed { index, item ->
-            key(item.key) {
-            val person = JSONObject(item.snapshot)
-            SoftSurface(Modifier.fillMaxWidth(), padding = 12.dp) {
-                Text("${index + 1}. ${person.str("displayName")} · ${person.str("ageGroup")}", style = MaterialTheme.typography.titleMedium)
+        if (editable && !keptSuggestion && suggestedPeople != null && suggestedPeople != rows.size) {
+            FarmPanel(Modifier.fillMaxWidth()) {
+                Text("双人晚餐建议 $suggestedPeople 位，当前 ${rows.size} 位。", style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(modifier = Modifier.weight(1f), onClick = { editorKey = item.key }) { Text("编辑") }
-                    TextButton(onClick = { targetToRemove = (flow.people.size - 1).takeIf { it > 0 }; removeKeys = item.key
-                        if (flow.people.size == 1) change(flow.remove(setOf(item.key))) }, modifier = Modifier.weight(1f)) { Text("移除") }
+                    if (rows.isNotEmpty()) TextButton(onClick = { keptSuggestion = true }, modifier = Modifier.weight(1f)) {
+                        Text("保留 ${rows.size} 位")
+                    }
+                    TextButton(onClick = { openPicker(suggestedPeople) }, modifier = Modifier.weight(1f)) { Text("调整人员") }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(modifier = Modifier.weight(1f), onClick = { change(flow.move(item.key, -1)) }, enabled = index > 0) { Text("上移") }
-                    TextButton(modifier = Modifier.weight(1f), onClick = { change(flow.move(item.key, 1)) }, enabled = index < flow.people.lastIndex) { Text("下移") }
-                }
-            }
             }
         }
-        undo?.let { saved -> TextButton(onClick = { onChange(peopleFlowFromJson(saved)); undo = null }) { Text("撤回上次人员修改") } }
-        Text("过敏、明确禁食及不喜欢分别保留；未填写仍是待核对，不代表没有限制。", color = FoodColors.Secondary, style = MaterialTheme.typography.bodyMedium)
     }
-    if (addPicker) AlertDialog(onDismissRequest = { addPicker = false }, title = { Text("明确选择或添加人员") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (profilesLoading) BusyState()
-            profileError?.let { Notice("档案暂不可用，已选快照保留。$it", onReloadProfiles) }
-            val cachedProfiles = flow.removed.filter { it.profileId != null }.map { JSONObject(it.snapshot).put("id", it.profileId) }
-            val available = (profiles + cachedProfiles).distinctBy { it.optLong("id") }.filter { profile -> flow.people.none { it.profileId == profile.optLong("id") } }
-            available.forEach { profile -> TextButton(onClick = { change(flow.add(personDraftFromJson(profile))); countText = maxOf(flow.people.size + 1, countText.toIntOrNull() ?: 0).toString() }) { Text("添加档案 · ${profile.str("displayName")}") } }
-            if (!profilesLoading && available.isEmpty()) Text("没有更多可选档案，可以添加临时人员。")
-            ActionButton("添加临时人员并填写详情", {
-                val added = personDraftFromJson(newGuestPerson("临时人员 ${flow.people.size + 1}"))
-                change(flow.add(added)); countText = maxOf(flow.people.size + 1, countText.toIntOrNull() ?: 0).toString(); addPicker = false; editorKey = added.key
-            }, primary = false, icon = Glyph.Plus)
-            Text("每次点击都明确加入一人；不会按目标人数批量创建未知人物。", color = FoodColors.Secondary)
+
+    val staged = remember(pickerJson) { pickerJson?.let(::peopleFlowFromJson) }
+    if (editable && staged != null && editorJson == null) {
+        MealPeoplePicker(
+            original = flow, draft = staged, target = pickerTarget, adding = adding,
+            profiles = profiles, profilesLoading = profilesLoading, profileError = profileError,
+            onReloadProfiles = onReloadProfiles,
+            onChange = { pickerJson = it.savedJson() },
+            onAdd = { adding = true },
+            onNewGuest = { editorJson = newGuestPerson("").toString() },
+            onConfirm = {
+                val selected = staged.people.associateBy { it.key }
+                val retained = flow.people.mapNotNull { selected[it.key] }
+                val originalKeys = flow.people.mapTo(mutableSetOf()) { it.key }
+                change(staged.copy(people = retained + staged.people.filter { it.key !in originalKeys }))
+                closePicker()
+            },
+            onDismiss = ::closePicker,
+        )
+    }
+
+    if (editable) editorJson?.let { serialized ->
+        val person = remember(serialized) { JSONObject(serialized) }
+        val key = editorKey
+        val index = flow.people.indexOfFirst { it.key == key }
+        val draftIssue = personDraftIssue(person)
+        var attempted by rememberSaveable(key) { mutableStateOf(false) }
+        val editScroll = rememberScrollState()
+        LaunchedEffect(attempted) {
+            if (attempted) editScroll.scrollTo(0)
         }
-    }, confirmButton = { TextButton(onClick = { addPicker = false }) { Text("完成选择") } }, containerColor = FoodColors.Surface)
-    targetToRemove?.let { target ->
-        val selected = removeKeys.split(',').filter(String::isNotBlank).toSet()
-        val count = flow.people.size - target
-        AlertDialog(onDismissRequest = { targetToRemove = null; removeKeys = "" }, title = { Text("请选择要移除的 $count 位") }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("不会默认移除末尾人员，请核对具体对象。")
-                flow.people.forEachIndexed { index, item ->
-                    val p = JSONObject(item.snapshot)
-                    CheckRow("${index + 1}. ${p.str("displayName")} · ${p.str("ageGroup")}${p.str("notes").takeIf { it.isNotBlank() }?.take(40)?.let { " · $it" }.orEmpty()}", item.key in selected, { checked ->
-                        removeKeys = (if (checked) selected + item.key else selected - item.key).joinToString(",")
-                    })
+        PersonPanel(if (key == null) "添加本餐人员" else "编辑本餐人员", ::closePerson) {
+            FarmPage(state = editScroll, footer = {
+                FarmButton(
+                    if (key == null) "加入本餐" else "保存人员",
+                    onClick = {
+                        if (draftIssue != null) {
+                            attempted = true
+                        } else if (key == null && staged != null) {
+                            pickerJson = staged.add(personDraftFromJson(person)).savedJson()
+                            closePerson()
+                        } else if (key != null && index >= 0) {
+                            change(flow.update(key, serialized))
+                            closePerson()
+                        }
+                    },
+                    modifier = Modifier.testTag(if (key == null) "guest-save" else "person-save"),
+                    icon = if (key == null) Glyph.Plus else Glyph.Check,
+                )
+            }) {
+                if (attempted && draftIssue != null) {
+                    Text(draftIssue, color = FarmColors.Error, style = MaterialTheme.typography.bodyMedium)
+                }
+                PersonEditorFields(person, { editorJson = it.toString() }, ingredients)
+                if (key != null && index >= 0) {
+                    HorizontalDivider(color = FarmColors.Border)
+                    Text("本餐座位", style = MaterialTheme.typography.titleMedium)
+                    if (flow.people.size > 1) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FarmButton("上移", {
+                                change(flow.update(key, serialized).move(key, -1))
+                                closePerson()
+                            }, Modifier.weight(1f), primary = false, enabled = index > 0 && draftIssue == null)
+                            FarmButton("下移", {
+                                change(flow.update(key, serialized).move(key, 1))
+                                closePerson()
+                            }, Modifier.weight(1f), primary = false, enabled = index < flow.people.lastIndex && draftIssue == null)
+                        }
+                    }
+                    TextButton(onClick = { change(flow.remove(setOf(key))); closePerson() }) {
+                        Text("移除此人", color = FarmColors.Error)
+                    }
                 }
             }
-        }, confirmButton = { TextButton(enabled = selected.size == count && count > 0, onClick = {
-            change(flow.applyReduction(target, selected)); countText = target.toString(); targetToRemove = null; removeKeys = ""
-        }) { Text("移除已选 $count 位") } }, dismissButton = { TextButton(onClick = { targetToRemove = null; removeKeys = "" }) { Text("取消") } })
+        }
     }
-    detailKey?.let { key -> flow.people.firstOrNull { it.key == key }?.let { item ->
-        PersonReadDetails(JSONObject(item.snapshot), onEdit = { detailKey = null; editorKey = key }) { detailKey = null }
-    } }
-    editorKey?.let { key -> flow.people.firstOrNull { it.key == key }?.let { item ->
-        AlertDialog(onDismissRequest = { editorKey = null }, title = { Text("本餐人员详情") }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("仅编辑本餐快照，不会改动长期档案。", color = FoodColors.Secondary)
-                PersonEditorFields(JSONObject(item.snapshot), { updated -> change(flow.update(key, updated.toString())) }, ingredients)
+
+    readKey?.let { id ->
+        flow.people.firstOrNull { it.key == id }?.let { item ->
+            PersonReadDetails(JSONObject(item.snapshot), onClose = { readKey = null })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealPeoplePicker(
+    original: OrderedPeopleDraft,
+    draft: OrderedPeopleDraft,
+    target: Int?,
+    adding: Boolean,
+    profiles: List<JSONObject>,
+    profilesLoading: Boolean,
+    profileError: String?,
+    onReloadProfiles: () -> Unit,
+    onChange: (OrderedPeopleDraft) -> Unit,
+    onAdd: () -> Unit,
+    onNewGuest: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val candidates = remember(profiles) { profiles.map(::personDraftFromJson) }
+    val selected = draft.people.mapTo(mutableSetOf()) { it.key }
+    val initialRows = original.people + original.removed
+    val localProfiles = initialRows.mapNotNullTo(mutableSetOf()) { it.profileId }
+    val draftedProfiles = (draft.people + draft.removed).associateBy { it.profileId }
+    val available = if (adding) candidates.filter { it.profileId !in localProfiles }.map {
+        draftedProfiles[it.profileId] ?: it
+    } else emptyList()
+    val rows = (initialRows + available + draft.people + draft.removed).distinctBy { it.key }
+    val people = remember(rows) { rows.associate { it.key to JSONObject(it.snapshot) } }
+    val duplicateNames = people.values.groupingBy { it.str("displayName") }.eachCount()
+    val fontScale = LocalDensity.current.fontScale
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = FarmColors.Paper) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            val columnCount = if (maxWidth < 310.dp || fontScale > 1.3f) 2 else 3
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = (maxHeight * .9f).coerceAtMost(640.dp)),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("选择用餐人员", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = onDismiss, modifier = Modifier.semantics { contentDescription = "取消选择" }) {
+                        AppIcon(Glyph.Close, color = FarmColors.Ink)
+                    }
+                }
+                if (target != null) {
+                    Text("请保留 $target 位，已选 ${draft.people.size} 位。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                }
+                if (adding && profilesLoading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (adding && profileError != null) Notice("人员档案暂不可用。$profileError", onReloadProfiles)
+                if (rows.isEmpty() && !profilesLoading && profileError == null) {
+                    Text("还没有可选档案，可以新增本餐人员。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columnCount),
+                    modifier = Modifier.weight(1f, fill = false).testTag("meal-people-grid"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(rows, key = { it.key }) { item ->
+                        val person = people.getValue(item.key)
+                        val inMeal = item.key in selected
+                        val duplicate = duplicateNames[person.str("displayName")]?.let { it > 1 } == true
+                        val index = draft.people.indexOfFirst { it.key == item.key }
+                        FarmPersonCard(
+                            person = person,
+                            onClick = { onChange(if (inMeal) draft.remove(setOf(item.key)) else draft.add(item)) },
+                            modifier = Modifier.fillMaxWidth().testTag(item.profileId?.let { "people-profile-$it" } ?: "people-guest-${item.key}"),
+                            selected = inMeal,
+                            summary = if (duplicate) {
+                                val identity = if (index >= 0) "本餐第 ${index + 1} 位" else if (item.profileId != null) "档案" else "本餐人员"
+                                "$identity · ${person.str("ageGroup").ifBlank { "年龄未指定" }}"
+                            } else null,
+                        )
+                    }
+                }
+                if (!adding) {
+                    FarmButton("添加一位", onAdd, primary = false, icon = Glyph.Plus, modifier = Modifier.testTag("people-add-more"))
+                } else {
+                    FarmButton("新建本餐人员", onNewGuest, primary = false, icon = Glyph.Plus, modifier = Modifier.testTag("people-add-guest"))
+                }
+                FarmButton(
+                    "确认人员", onConfirm, icon = Glyph.Check,
+                    enabled = target == null || draft.people.size == target,
+                    modifier = Modifier.testTag("people-confirm"),
+                )
             }
-        }, confirmButton = { TextButton(onClick = { editorKey = null }) { Text("完成") } }, containerColor = FoodColors.Surface)
-    } }
+        }
+    }
 }

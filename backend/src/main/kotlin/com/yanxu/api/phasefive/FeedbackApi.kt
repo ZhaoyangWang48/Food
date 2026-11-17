@@ -2,6 +2,7 @@ package com.yanxu.api.phasefive
 
 import com.yanxu.api.phasetwo.MealService
 import com.yanxu.api.phasetwo.MealView
+import com.yanxu.api.phasetwo.MealSummaryView
 import com.yanxu.api.phaseone.Gender
 import com.yanxu.api.phaseone.AvatarMode
 import com.yanxu.api.phaseone.PersonAppearance
@@ -29,11 +30,13 @@ data class FoodSnapshot(val photoId: Long, val recipeId: Long, val consumedServi
 data class CollaborationMemberSummary(val memberId: Long, val displayName: String, val completedSteps: Int)
 data class CollaborationSummary(val members: List<CollaborationMemberSummary>, val acceptedHandoffs: Int)
 data class HistoryView(val meal: MealView, val participants: List<ParticipantSnapshot>, val menu: List<MenuSnapshot>, val dishFeedback: List<DishFeedbackView>, val personFeedback: List<PersonFeedbackView>, val purchases: List<PurchaseSnapshot>, val cooking: List<CookingSnapshot>, val inventory: List<InventorySnapshot>, val schedules: List<ScheduleSnapshot>, val foodEntries: List<FoodSnapshot>, val copiedFromMealId: Long?, val ticketRevision: Long? = null, val collaboration: CollaborationSummary? = null)
+data class HistorySummaryView(val meal: MealSummaryView, val completedAt: java.time.LocalDateTime?, val menuCount: Int)
 
 @RestController
 @RequestMapping("/api/v1")
 class FeedbackController(private val feedback: FeedbackService) {
     @GetMapping("/history") fun history() = feedback.history()
+    @GetMapping("/history/summaries") fun summaries() = feedback.summaries()
     @GetMapping("/history/{mealId}") fun meal(@PathVariable mealId: Long) = feedback.detail(mealId)
     @PutMapping("/meals/{mealId}/menu-items/{itemId}/feedback")
     fun dish(@PathVariable mealId: Long, @PathVariable itemId: Long, @RequestBody input: DishFeedbackInput) = feedback.saveDish(mealId, itemId, input)
@@ -45,6 +48,17 @@ class FeedbackController(private val feedback: FeedbackService) {
 class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealService) {
     @Transactional(readOnly = true)
     fun history(): List<HistoryView> = jdbc.query("SELECT id FROM meals WHERE status='COMPLETED' ORDER BY id DESC", { rs, _ -> rs.getLong(1) }).map(::detail)
+
+    @Transactional(readOnly = true)
+    fun summaries(): List<HistorySummaryView> {
+        val completedAt = jdbc.query("""SELECT t.meal_id,MAX(t.actual_completed_at) FROM cooking_tasks t
+            JOIN meals m ON m.id=t.meal_id WHERE m.status='COMPLETED' GROUP BY t.meal_id""", { rs, _ ->
+            rs.getLong(1) to rs.getTimestamp(2)?.toLocalDateTime()
+        }).toMap()
+        return meals.listMealSummaries().filter { it.status == "COMPLETED" }.map { meal ->
+            HistorySummaryView(meal, completedAt[meal.id], meal.items.size)
+        }
+    }
 
     @Transactional(readOnly = true)
     fun detail(mealId: Long): HistoryView {

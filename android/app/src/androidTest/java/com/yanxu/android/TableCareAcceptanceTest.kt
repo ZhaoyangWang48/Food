@@ -113,7 +113,7 @@ class TableCareAcceptanceTest {
         }}}
         try{cases.forEach{c->
             ui.runOnIdle{current=c}
-            ready(hasText("共享菜单 · ${c.people} 人 / ${c.dishes} 道菜 · 草稿 v1")).assertExists()
+            ready(hasText("${c.people} 人 · ${c.dishes} 道菜 · 菜单草稿")).assertExists()
             val label="${c.people}p-${c.dishes}d-font${c.scale}-reduced${c.reduced}"
             if(c.people==0){click("返回编辑用餐人员");ui.onAllNodes(prefix("care-person-")).assertCountEquals(0)}
             if(c.dishes==0){click("返回调整菜单");ui.onAllNodes(prefix("care-dish-")).assertCountEquals(0)}
@@ -146,7 +146,7 @@ class TableCareAcceptanceTest {
         val c=Case(9,7,1.3f,true,901)
         ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线多桌验收样例",3,c.sessionId,1,2,true,false,false,null,onTurn={_,_,_->fail("Read-only inspection wrote a command")},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={fixture(c)})}}}
         ready(hasTestTag("care-person-fixture-0")).performClick()
-        ready(hasText("其他菜品页还有 1 道菜涉及当前人物的提醒，请切页查看。")).assertExists()
+        ready(hasText("其他菜品页还有 1 道菜涉及这位用餐者。")).assertExists()
         ui.onNodeWithTag("care-dish-1007").assertDoesNotExist()
         ready(hasTestTag("care-dish-1001")).performClick()
         ready(hasText("客人9：禁食“花生” · 配方含花生")).assertExists()
@@ -164,12 +164,12 @@ class TableCareAcceptanceTest {
         var failRead=true;var reads=0;var returned=false
         ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线故障验收样例",3,c.sessionId,1,2,true,false,false,null,
             onTurn={_,_,_->fail("Unknown restriction must not generate a write")},onRetryPending={},onRefresh={},onBack={returned=true},onEditPeople={},onEditMenu={},loadPreview={reads++;if(failRead)throw IOException("fixture network disconnected");fixture(c,unknown=true)})}}}
-        ready(hasText("重新读取草稿") and hasClickAction()).assertExists()
+        ready(hasText("重新连接") and hasClickAction()).assertExists()
         ui.runOnIdle{failRead=false}
-        click("重新读取草稿")
+        click("重新连接")
         ready(hasTestTag("care-dish-1001")).performClick()
         ready(hasText("客人1：过敏“待说明限制”无法识别，需核对")).assertExists()
-        click("看看替换选择")
+        click("查看替换菜品")
         ready(hasText("客人1的过敏限制无法识别，核对后再推荐")).assertExists()
         ready(hasText("确认替换") and hasClickAction()).assertIsNotEnabled()
         ui.onAllNodes(prefix("care-candidate-")).assertCountEquals(0)
@@ -206,7 +206,7 @@ class TableCareAcceptanceTest {
         restoration.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线恢复验收",3,c.sessionId,1,2,true,false,pending,null,
             onTurn={action,_,_->assertEquals("REPLACE",action);writes++;pending=true},onRetryPending={retries++},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={fixture(c,candidates=it.contains("recipeId="))})}}}
         ready(hasTestTag("care-dish-1001")).performClick()
-        click("看看替换选择")
+        click("查看替换菜品")
         ready(hasTestTag("care-candidate-1006")).performClick()
         click("确认替换")
         restoration.emulateSavedInstanceStateRestore()

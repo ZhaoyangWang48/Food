@@ -28,7 +28,7 @@ private fun pixelDisk(center:Offset,radius:Float,unit:Float):Path = Path().apply
     close()
 }
 
-internal fun DrawScope.drawPixelDiningChair(center:Offset,width:Float){
+internal fun DrawScope.drawLegacyDiningChair(center:Offset,width:Float){
     val u=width/72f
     fun rect(x:Float,y:Float,w:Float,h:Float,color:Long)=drawRect(Color(color),Offset(center.x+x*u,center.y+y*u),Size(w*u,h*u))
     // Same low-backed silhouette, now on a 72-cell grid: fitted crest rail,
@@ -86,7 +86,7 @@ internal fun DrawScope.drawPixelDiningNameplate(selected:Boolean,wooden:Boolean=
     }
 }
 
-internal fun DrawScope.drawPixelDiningTable(center:Offset,radius:Float,people:Int){
+internal fun DrawScope.drawLegacyDiningTable(center:Offset,radius:Float,people:Int){
     // 256 logical cells across the tabletop, close to the reused portrait density.
     // All furniture keeps its previous physical footprint; details gain structure.
     val u=radius/128f
@@ -152,12 +152,4 @@ internal fun DrawScope.drawPixelDiningTable(center:Offset,radius:Float,people:In
             }
         }
     }
-    // The centre plaque keeps its previous dimensions, with fitted corners and a fine rim.
-    rect(-40f,-19f,80f,38f,0xFF79502D)
-    rect(-42f,-16f,84f,32f,0xFF79502D)
-    rect(-39f,-18f,78f,36f,0xFFCF9852)
-    rect(-41f,-15f,82f,30f,0xFFCF9852)
-    rect(-38f,-16f,76f,32f,0xFFE9BA76)
-    rect(-39f,-14f,78f,28f,0xFFE9BA76)
-    rect(-36f,-15f,72f,1f,0xFFF3D093)
 }

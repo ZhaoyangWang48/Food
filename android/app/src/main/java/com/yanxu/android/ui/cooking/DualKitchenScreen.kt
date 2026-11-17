@@ -1,255 +1,587 @@
 package com.yanxu.android.ui.cooking
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
-import com.yanxu.android.theme.LocalReduceMotion
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.FoodViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-private val kitchenGreen = Color(0xFF375A45)
-private val kitchenCream = Color(0xFFFFF8EA)
-private val kitchenMint = Color(0xFFD9E7D0)
-private val avatars = listOf("avatar.adult.masculine" to "成人头像一", "avatar.adult.feminine" to "成人头像二", "avatar.adult.neutral" to "成人头像三", "avatar.child.masculine" to "儿童头像一", "avatar.child.feminine" to "儿童头像二", "avatar.child.neutral" to "儿童头像三", "avatar.elder.masculine" to "长者头像一", "avatar.elder.feminine" to "长者头像二", "avatar.elder.neutral" to "长者头像三", "avatar.unknown.neutral" to "通用头像")
+private val avatars = listOf(
+    "avatar.adult.masculine" to "成人头像一", "avatar.adult.feminine" to "成人头像二",
+    "avatar.adult.neutral" to "成人头像三", "avatar.child.masculine" to "儿童头像一",
+    "avatar.child.feminine" to "儿童头像二", "avatar.child.neutral" to "儿童头像三",
+    "avatar.elder.masculine" to "长者头像一", "avatar.elder.feminine" to "长者头像二",
+    "avatar.elder.neutral" to "长者头像三", "avatar.unknown.neutral" to "通用头像",
+)
 
-@Composable fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, openHistory: () -> Unit) {
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, openHistory: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val client = remember(initialMealId) { DualKitchenClient(context, scope, initialMealId) }
+    val id = client.mealId
+    val token = runCatching { client.secret() }.getOrNull()
+    val room = client.room
+    var joining by rememberSaveable(initialMealId) { mutableStateOf(initialMealId == null) }
+    val selectedMeal = vm.state.meal?.takeIf { it.id == (room?.optLong("mealId") ?: initialMealId) }
+
+    LaunchedEffect(id, token, lifecycle) {
+        if (id != null && token != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                client.recover()
+                client.refresh()
+                client.connect()
+                while (isActive) {
+                    delay(6000)
+                    if (!client.connected) client.connect()
+                    client.refresh()
+                }
+            } finally {
+                client.close()
+            }
+        }
+    }
+    DisposableEffect(client) { onDispose { client.close() } }
+    LaunchedEffect(room?.optLong("mealId")) {
+        room?.optLong("mealId")?.takeIf { it > 0 }?.let { if (vm.state.meal?.id != it) vm.select(it) else vm.refresh() }
+    }
+    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+        if (room == null) {
+            KitchenEnrollment(client, vm, selectedMeal, joining, token != null) {
+                joining = true
+                client.joinAnother()
+            }
+        } else {
+            KitchenRoom(room, client, selectedMeal, joining) { openHistory(room.getLong("mealId")) }
+        }
+    }
+}
+
+@Composable
+private fun KitchenEnrollment(
+    client: DualKitchenClient, vm: FoodViewModel, meal: MealData?, joining: Boolean,
+    hasIdentity: Boolean, enterCode: () -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf("") }
     var avatar by rememberSaveable { mutableStateOf("avatar.adult.neutral") }
     var code by rememberSaveable { mutableStateOf("") }
     var chosenProfile by rememberSaveable { mutableStateOf("") }
+    var settings by rememberSaveable { mutableStateOf(false) }
     var profiles by remember { mutableStateOf(emptyList<JSONObject>()) }
-    var showLeave by remember { mutableStateOf(false) }
-    var showAllTasks by remember { mutableStateOf(false) }
-    val id = client.mealId
-    val token = runCatching { client.secret() }.getOrNull()
-    LaunchedEffect(Unit) { try { profiles = vm.repository.profiles() } catch (e: CancellationException) { throw e } catch (_: Exception) { profiles = emptyList() } }
-    LaunchedEffect(id, token, lifecycleOwner) {
-        if (id != null && token != null) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try { client.recover(); client.refresh(); client.connect(); while (isActive) { delay(6000); if (!client.connected) client.connect(); client.refresh() } }
-            finally { client.close() }
+    var profileError by remember { mutableStateOf(false) }
+    LaunchedEffect(settings) {
+        if (settings && profiles.isEmpty()) {
+            try {
+                profiles = vm.repository.profiles()
+                profileError = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                profileError = true
+            }
         }
     }
-    DisposableEffect(client) { onDispose { client.close() } }
-    val room = client.room
-    LaunchedEffect(room?.optLong("mealId")) { room?.optLong("mealId")?.takeIf { it > 0 }?.let { if (vm.state.meal?.id != it) vm.select(it) else vm.refresh() } }
-    PageColumn(spacing = 14.dp) {
+    val hostCanCreate = meal?.status == "READY" && meal.cookingMode != "DUAL"
+    val recoverOnly = hasIdentity && !hostCanCreate
+    val blocked = client.busy || client.pending
+    val pendingJoin = joining && client.hasPendingJoin()
+    FarmPage(footer = {
+        when {
+            recoverOnly -> FarmButton("重新连接", client::refresh, primary = false, icon = Glyph.Refresh)
+            joining -> FarmButton(
+                if (pendingJoin) "恢复上次加入" else "加入厨房", { client.join(code, name.trim(), avatar) },
+                Modifier.testTag("dual-join"), enabled = !blocked && (pendingJoin || (name.isNotBlank() && code.length == 6)),
+                busy = client.busy, icon = Glyph.People,
+            )
+            hostCanCreate && meal != null -> FarmButton(
+                "开启并生成加入码", { client.create(meal.id, meal.version, name.trim(), avatar) },
+                Modifier.testTag("dual-create"), enabled = !blocked && name.isNotBlank(), busy = client.busy, icon = Glyph.Kitchen,
+            )
+            else -> Unit
+        }
+    }) {
+        DualEnrollmentArt(avatar, joining)
         client.error?.let { Notice(it) }
-        if (client.pending) {
-            Notice("上次操作的结果待确认，已保留原请求。")
-            ActionButton("核对并恢复操作", client::recover, primary = false, busy = client.busy)
-        }
-        if (room == null) {
-            val selectedMeal = vm.state.meal?.takeIf { it.id == initialMealId }
-            Text(if (initialMealId == null) "加入双人厨房" else "开启双人厨房", style = MaterialTheme.typography.headlineSmall)
-            if (token != null && id != null) {
-                Text("正在恢复本机成员身份。", color = FoodColors.Secondary)
-                ActionButton("重新连接", client::refresh, primary = false)
+        when {
+            recoverOnly -> {
+                Text("正在恢复本机成员身份。", color = FarmColors.Quiet)
+                if (!client.pending) FarmRow("输入其他厨房的加入码", Glyph.People, enterCode)
             }
-            if (initialMealId != null && selectedMeal?.cookingMode == "DUAL" && token == null) {
-                Notice("此设备尚无本餐成员身份，请使用搭档提供的加入码。")
-            } else {
-                if (profiles.isNotEmpty()) ChoiceField("使用已有人员的称呼与头像", chosenProfile, listOf("" to "临时填写") + profiles.map { it.optLong("id").toString() to it.str("displayName") }) { selected ->
-                    chosenProfile = selected
-                    profiles.firstOrNull { it.optLong("id").toString() == selected }?.let { person ->
-                        name = person.str("displayName")
-                        avatar = personAvatarKey(person.str("ageGroup"), person.str("gender"), person.str("avatarMode"), person.str("avatarKey").ifBlank { null })
-                    }
+            !joining && !hostCanCreate -> {
+                Text(
+                    if (meal?.cookingMode == "DUAL") "请使用搭档提供的六位加入码。"
+                    else "菜单和采购完成后即可开启双人厨房。",
+                    color = FarmColors.Quiet,
+                )
+                FarmRow("输入加入码", Glyph.People, enterCode)
+            }
+            else -> {
+                if (!joining && meal != null) FarmPanel(Modifier.fillMaxWidth()) {
+                    Text(meal.title, style = MaterialTheme.typography.titleLarge)
+                    Text("${meal.participants.size} 人用餐 · ${meal.items.size} 道菜", color = FarmColors.Quiet)
                 }
-                OutlinedTextField(name, { name = it.take(80) }, label = { Text("我的称呼") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                ChoiceField("选择头像", avatar, avatars) { avatar = it }
-                PixelAsset(avatar, "所选头像", Modifier.size(70.dp))
-                if (initialMealId == null) {
-                    OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("六位加入码") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    ActionButton(if (client.hasPendingJoin()) "恢复上次加入" else "加入厨房", { client.join(code, name.trim(), avatar) }, enabled = client.hasPendingJoin() || (name.isNotBlank() && code.length == 6), busy = client.busy)
-                } else if (selectedMeal != null && selectedMeal.cookingMode != "DUAL") {
-                    Text("厨房成员与用餐人员分别管理。", color = FoodColors.Secondary)
-                    ActionButton("开启并生成加入码", { client.create(initialMealId, selectedMeal.version, name.trim(), avatar) }, enabled = name.isNotBlank() && selectedMeal.status == "READY", busy = client.busy)
-                }
-            }
-        } else {
-            val members = room.list("members")
-            val me = room.optLong("myMemberId")
-            val mine = members.firstOrNull { it.optLong("id") == me }
-            val other = members.firstOrNull { it.optLong("id") != me && it.str("state") == "ACTIVE" }
-            val host = mine?.str("role") == "HOST"
-            val state = room.str("state")
-            val revision = room.optLong("structureRevision")
-            val schedule = room.optJSONObject("schedule")
-            val tasks = schedule?.list("tasks").orEmpty()
-            val assignments = room.list("assignments").associate { it.optLong("taskId") to it.optLong("memberId") }
-            val confirmationIds = room.optJSONArray("confirmations")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty()
-            val handoffs = room.list("handoffs")
-            val blocked = client.busy || client.pending
-            val names = members.associate { it.optLong("id") to it.str("displayName") }
-            fun revisionBody() = JSONObject().put("expectedStructureRevision", revision)
-            fun action(suffix: String, body: JSONObject = revisionBody()) = client.submit(suffix, body)
-            Text("双人厨房", style = MaterialTheme.typography.headlineSmall)
-            Text(if (client.connected) "本机已连接" else "连接中断或正在重连 · 已保留任务", color = if (client.connected) kitchenGreen else FoodColors.Secondary)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                members.forEach { person ->
-                    Column(Modifier.weight(1f).background(kitchenMint, RoundedCornerShape(10.dp)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PixelAsset(person.str("avatarKey"), person.str("displayName"), Modifier.size(52.dp))
-                        Text(person.str("displayName") + if (person.optLong("id") == me) " · 我" else " · 搭档", fontWeight = FontWeight.Bold)
-                        val personStatus = if (person.str("state") == "LEFT") "已离开" else if (person.optLong("id") == me) { if (client.connected) "已连接" else "重连中" } else if (person.optBoolean("connected")) "已连接" else "未连接"
-                        Text(personStatus, style = MaterialTheme.typography.labelMedium, color = FoodColors.Secondary)
-                    }
-                }
-            }
-            if (members.size == 1) Text("等待搭档加入。", color = FoodColors.Secondary)
-            if (state == "LOBBY") {
-                if (host && members.size == 1) {
-                    client.inviteCode?.let { Text("加入码  ${it.chunked(3).joinToString(" ")}", style = MaterialTheme.typography.headlineSmall) }
-                    Text("加入码有效 15 分钟。", color = FoodColors.Secondary)
-                    ActionButton("生成加入码", {
-                        val m = vm.state.meal
-                        client.create(id!!, m?.version ?: 0, mine?.str("displayName").orEmpty(), mine?.str("avatarKey").orEmpty())
-                    }, enabled = !blocked, primary = false)
-                }
-                if (members.count { it.str("state") == "ACTIVE" } == 2) ActionButton("生成分工建议", { action("proposals", revisionBody().put("mode", "SPEED")) }, enabled = !blocked)
-            }
-            if (state == "PROPOSED") {
-                Text("分工建议", style = MaterialTheme.typography.titleLarge)
-                Text("按菜品和连续步骤建议分工；调整后需双方重新确认。双人计划暂不支持开饭彩排。", color = FoodColors.Secondary)
-                Text("计划状态：${statusLabel(schedule?.str("solverStatus").orEmpty())}")
-                tasks.forEach { task ->
-                    val taskId = task.optLong("id"); val assigned = assignments[taskId]
-                    SoftSurface(Modifier.fillMaxWidth(), padding = 12.dp, spacing = 5.dp) {
-                        Text("${task.str("dishName")} · ${task.str("shortTitle").ifBlank { task.str("instruction") }}", fontWeight = FontWeight.SemiBold)
-                        Text("负责人：${names[assigned] ?: "待安排"}", color = FoodColors.Secondary)
-                        if (other != null && assigned != null) TextButton(onClick = {
-                            val next = JSONObject()
-                            tasks.forEach { row ->
-                                val sameGroup = sameKitchenStepGroup(task, row)
-                                val owner = if (row.optLong("id") == taskId || sameGroup) { if (assigned == me) other.optLong("id") else me } else assignments[row.optLong("id")]
-                                if (owner != null) next.put(row.optLong("id").toString(), owner)
-                            }
-                            action("proposals", revisionBody().put("mode", "SPEED").put("assignments", next))
-                        }, enabled = !blocked && (task.str("continuousGroup").isBlank() || task.optLong("menuItemId", 0L) > 0)) { Text("调整这组负责人") }
-                        if (task.str("continuousGroup").isNotBlank() && task.optLong("menuItemId", 0L) <= 0) Text("菜品标识未同步，请更新后端后调整连续步骤。", color = FoodColors.Secondary)
-                    }
-                }
-                if (me !in confirmationIds) ActionButton("确认我的分工", { action("confirm") }, enabled = !blocked)
-                else Text("我的分工已确认，等待双方确认。", color = kitchenGreen)
-                if (host) ActionButton("采用双人计划", { action("adopt") }, enabled = !blocked && confirmationIds.size == 2)
-            }
-            if (state == "CONFIRMED") {
-                Text("双方分工已确认。", style = MaterialTheme.typography.titleLarge)
-                Text("由发起人统一开始；开工时按本餐用量扣减库存。", color = FoodColors.Secondary)
-                if (host) ActionButton("开始本餐", { action("start") }, enabled = !blocked)
-            }
-            if (state in listOf("COOKING", "PAUSED", "COMPLETED")) {
-                Text("本餐进度 ${schedule?.optInt("completedTaskCount") ?: 0} / ${schedule?.optInt("totalTaskCount") ?: 0}", style = MaterialTheme.typography.titleMedium)
-                if (state == "COMPLETED") {
-                    SoftSurface(Modifier.fillMaxWidth()) { Text("一起完成了这顿饭", style = MaterialTheme.typography.titleLarge); Text(members.joinToString("、") { it.str("displayName") } + "参与了制作。") }
-                    ActionButton("查看餐后记录", openHistory, primary = false)
-                    KitchenScene(room, members, assignments, tasks)
-                } else {
-                    handoffs.filter { it.str("state") == "PENDING" && it.optLong("fromMemberId") == me }.forEach { h ->
-                        val task = tasks.firstOrNull { it.optLong("id") == h.optLong("taskId") }
-                        var arrived by rememberSaveable(h.optLong("id")) { mutableStateOf(false) }
-                        val reduced = LocalReduceMotion.current
-                        LaunchedEffect(h.optLong("id"), reduced) { if (!arrived && !reduced) delay(80); arrived = true }
-                        val travel by animateDpAsState(if (arrived) 70.dp else 0.dp, tween(if (reduced) 0 else 700), label = "handoff-tray")
-                        SoftSurface(Modifier.fillMaxWidth(), padding = 14.dp) {
-                            Text("已交给${names[h.optLong("toMemberId")] ?: "搭档"} · 等待接收", color = kitchenGreen, fontWeight = FontWeight.Bold)
-                            Box(Modifier.fillMaxWidth().height(54.dp)) { PixelAsset(dishAsset(task?.str("dishName").orEmpty()), "交接菜品", Modifier.offset(x = travel).size(52.dp)) }
-                            if (h.str("kind") == "REQUEST") ActionButton("撤回交接", { action("handoffs/${h.optLong("id")}/cancel", revisionBody().put("expectedHandoffVersion", h.optLong("version"))) }, primary = false, enabled = !blocked)
-                        }
-                    }
-                    handoffs.filter { it.str("state") == "PENDING" && it.optLong("toMemberId") == me }.forEach { h ->
-                        val task = tasks.firstOrNull { it.optLong("id") == h.optLong("taskId") }
-                        SoftSurface(Modifier.fillMaxWidth(), padding = 14.dp) {
-                            Text("${names[h.optLong("fromMemberId")] ?: "搭档"}交给你", color = kitchenGreen, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PixelAsset(dishAsset(task?.str("dishName").orEmpty()), "交接菜品", Modifier.size(58.dp))
-                                Text("${task?.str("dishName").orEmpty()} · ${task?.str("shortTitle").orEmpty()}")
-                            }
-                            ActionButton("接下并开始", { action("handoffs/${h.optLong("id")}/accept", revisionBody().put("expectedHandoffVersion", h.optLong("version")).put("expectedTaskVersion", task?.optLong("version") ?: 0).put("startNow", true)) }, enabled = !blocked && state == "COOKING")
-                            if (h.str("kind") == "REQUEST") ActionButton("暂不接手", { action("handoffs/${h.optLong("id")}/reject", revisionBody().put("expectedHandoffVersion", h.optLong("version"))) }, primary = false, enabled = !blocked)
-                        }
-                    }
-                    latestAcceptedByPartner(handoffs, tasks, assignments, me)?.let { accepted ->
-                        val task = tasks.first { it.optLong("id") == accepted.optLong("taskId") }
-                        val recipient = members.firstOrNull { it.optLong("id") == accepted.optLong("toMemberId") }
-                        SoftSurface(Modifier.fillMaxWidth(), padding = 10.dp, spacing = 0.dp) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PixelAsset(recipient?.str("avatarKey"), "接手成员头像", Modifier.size(36.dp))
-                                Text("${recipient?.str("displayName")?.ifBlank { null } ?: "搭档"}已接下 · ${task.str("dishName")} · ${task.str("shortTitle")}", color = kitchenGreen, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                InputField("我的称呼", name, { name = it.take(80) }, enabled = !blocked && !pendingJoin)
+                if (joining) InputField(
+                    "六位加入码", code, { code = it.filter { char -> char in '0'..'9' }.take(6) },
+                    numeric = true, enabled = !blocked && !pendingJoin,
+                )
+                if (pendingJoin && joining) Text("上次加入的结果待核对。", color = FarmColors.Quiet)
+                FarmExpandable("称呼和头像设置", Glyph.Person, settings, { settings = !settings }) {
+                    if (profileError) Text("人员档案暂不可用，可以手动填写。", color = FarmColors.Quiet)
+                    if (profiles.isNotEmpty() && !blocked && !pendingJoin) {
+                        ChoiceField("使用已有人员", chosenProfile, listOf("" to "临时填写") + profiles.map {
+                            it.optLong("id").toString() to it.str("displayName")
+                        }) { selected ->
+                            chosenProfile = selected
+                            profiles.firstOrNull { it.optLong("id").toString() == selected }?.let { person ->
+                                name = person.str("displayName")
+                                avatar = personAvatarKey(person.str("ageGroup"), person.str("gender"), person.str("avatarMode"), person.str("avatarKey").takeIf { it.isNotBlank() })
                             }
                         }
                     }
-                    handoffs.filter { it.str("state") == "ACCEPTED" && it.optLong("toMemberId") == me && assignments[it.optLong("taskId")] == me }.forEach { h ->
-                        val task = tasks.firstOrNull { it.optLong("id") == h.optLong("taskId") && it.str("state") == "NOT_STARTED" }
-                        if (task != null) Notice("已接下${task.str("dishName")}：${task.str("blockedReason").ifBlank { "可在下方开始，或先处理其他任务。" }}")
-                    }
-                    val current = schedule?.optJSONObject("currentAction")?.optJSONObject("task")
-                    if (current != null) TaskCard(current, client, revision, mine?.str("state") == "ACTIVE" && (state == "COOKING" || (state == "PAUSED" && current.str("state") == "RUNNING")), handoffs.any { it.str("state") == "PENDING" && it.optLong("taskId") == current.optLong("id") && it.optLong("toMemberId") == me })
-                    else if (state == "COOKING") Notice(schedule?.str("blockedReason")?.ifBlank { "暂时没有可开始的本人任务。" } ?: "等待新的任务。")
-                    schedule?.optJSONObject("nextAction")?.optJSONObject("task")?.let { next -> Text("接下来：${next.str("dishName")} · ${next.str("shortTitle").ifBlank { next.str("instruction") }}", color = FoodColors.Secondary) }
-                    KitchenScene(room, members, assignments, tasks)
-                    val partner = tasks.firstOrNull { it.str("state") == "RUNNING" && assignments[it.optLong("id")] != me }
-                    if (partner != null) SoftSurface(Modifier.fillMaxWidth(), padding = 12.dp) { Text("搭档正在做", style = MaterialTheme.typography.titleMedium); Text("${partner.str("dishName")} · ${partner.str("shortTitle").ifBlank { partner.str("instruction") }}") }
-                    val waiting = tasks.filter { it.str("state") == "RUNNING" && !it.optBoolean("activeCook") }
-                    if (waiting.isNotEmpty()) SoftSurface(Modifier.fillMaxWidth(), padding = 12.dp) { Text("共同等待", style = MaterialTheme.typography.titleMedium); waiting.forEach { Text("${it.str("dishName")} · ${it.str("shortTitle")} · ${names[assignments[it.optLong("id")]] ?: "负责人待核对"}检查") } }
-                    if (state == "PAUSED") TakeoverPanel(room, tasks, assignments, me, client)
-                    TextButton(onClick = { showAllTasks = !showAllTasks }) { Text(if (showAllTasks) "收起所有步骤" else "查看所有步骤") }
-                    if (showAllTasks) tasks.forEach { task ->
-                        val taskId = task.optLong("id"); val owner = assignments[taskId]
-                        SoftSurface(Modifier.fillMaxWidth(), padding = 12.dp, spacing = 4.dp) {
-                            Text("${task.str("dishName")} · ${task.str("shortTitle").ifBlank { task.str("instruction") }}")
-                            Text("${names[owner] ?: "待安排"} · ${statusLabel(task.str("state"))}", color = FoodColors.Secondary)
-                            if (task.str("state") == "NOT_STARTED" && task.str("blockedReason").isNotBlank()) Text(task.str("blockedReason"), color = FoodColors.Secondary)
-                            if (state == "COOKING" && owner == me && task.str("state") == "NOT_STARTED" && other != null)
-                                TextButton(onClick = { action("handoffs", revisionBody().put("taskId", taskId).put("toMemberId", other.optLong("id"))) }, enabled = !blocked) { Text("请搭档接手") }
-                        }
-                    }
-                    if (mine?.str("state") == "ACTIVE" && other != null) TextButton(onClick = { showLeave = true }, enabled = !blocked) { Text("离开厨房") }
-                    if (mine?.str("state") == "LEFT") ActionButton("重新加入本厨房", { action("rejoin") }, enabled = !blocked)
+                    PixelAsset(avatar, "所选头像", Modifier.size(64.dp))
+                    if (!blocked && !pendingJoin) ChoiceField("选择头像", avatar, avatars) { avatar = it }
                 }
             }
-            if (initialMealId == null) TextButton(onClick = client::joinAnother) { Text("加入其他厨房") }
         }
     }
-    if (showLeave) AlertDialog(onDismissRequest = { showLeave = false }, title = { Text("离开厨房？") }, text = { Text("本餐会暂停，搭档需核对你正在执行的步骤后再接管。") },
-        confirmButton = { TextButton(onClick = { showLeave = false; room?.let { client.submit("leave", JSONObject().put("expectedStructureRevision", it.optLong("structureRevision"))) } }) { Text("确认离开") } },
-        dismissButton = { TextButton(onClick = { showLeave = false }) { Text("继续做饭") } })
+}
+@Composable
+private fun KitchenRoom(
+    room: JSONObject, client: DualKitchenClient, meal: MealData?, allowJoinAnother: Boolean, openHistory: () -> Unit,
+) {
+    val members = room.list("members")
+    val me = room.optLong("myMemberId")
+    val mine = members.firstOrNull { it.optLong("id") == me }
+    val other = members.firstOrNull { it.optLong("id") != me && it.str("state") == "ACTIVE" }
+    val host = mine?.str("role") == "HOST"
+    val activeMember = mine?.str("state") == "ACTIVE"
+    val state = room.str("state")
+    val revision = room.optLong("structureRevision")
+    val schedule = room.optJSONObject("schedule")
+    val tasks = schedule?.list("tasks").orEmpty()
+    val assignments = room.list("assignments").associate { it.optLong("taskId") to it.optLong("memberId") }
+    val confirmations = room.optJSONArray("confirmations")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty()
+    val handoffs = room.list("handoffs")
+    val pendingHandoffs = handoffs.filter { it.str("state") == "PENDING" }
+    val incoming = pendingHandoffs.filter { it.optLong("toMemberId") == me }
+    val outgoing = pendingHandoffs.filter { it.optLong("fromMemberId") == me }
+    val blocked = client.busy || client.pending
+    val names = members.associate { it.optLong("id") to it.str("displayName") }
+    val assets = meal?.items.orEmpty().mapNotNull { item ->
+        val id = item.menuItemId ?: return@mapNotNull null
+        val key = item.assetKey ?: return@mapNotNull null
+        id to key
+    }.toMap()
+    val feasible = schedule?.str("solverStatus") in setOf("FEASIBLE", "OPTIMAL")
+    val auto = state == "LOBBY" && activeMember && host && other != null &&
+        room.optLong("proposedPlanId", 0L) <= 0 && assignments.isEmpty()
+    var attemptedRevision by rememberSaveable(room.optLong("sessionId")) { mutableLongStateOf(-1L) }
+    var adjusting by rememberSaveable(room.optLong("sessionId")) { mutableStateOf(false) }
+    var allTasks by rememberSaveable(room.optLong("sessionId")) { mutableStateOf(false) }
+    var more by rememberSaveable(room.optLong("sessionId")) { mutableStateOf(false) }
+    var nextOpen by rememberSaveable(room.optLong("sessionId")) { mutableStateOf(false) }
+    var sharedOpen by rememberSaveable(room.optLong("sessionId")) { mutableStateOf(false) }
+    // Only a tap in this live screen may request automatic continuation. Never restore this intent.
+    var startRequested by remember(room.optLong("sessionId")) { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var showLeave by remember { mutableStateOf(false) }
+    BackHandler(sharedOpen && state != "COMPLETED") { sharedOpen = false }
+
+    DisposableEffect(lifecycleOwner, room.optLong("sessionId")) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) startRequested = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { startRequested = false; lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun revisionBody() = JSONObject().put("expectedStructureRevision", revision)
+    fun action(suffix: String, body: JSONObject = revisionBody()) = client.submit(suffix, body)
+    fun automaticProposal() {
+        attemptedRevision = revision
+        action("proposals", revisionBody().put("mode", "SPEED"))
+    }
+    LaunchedEffect(auto, blocked, revision) {
+        if (auto && !blocked && attemptedRevision != revision && client.error == null) automaticProposal()
+    }
+    LaunchedEffect(state, confirmations, blocked, startRequested, client.error, revision) {
+        if (client.error != null || state !in setOf("PROPOSED", "CONFIRMED") || !activeMember) startRequested = false
+        if (startRequested && host && !blocked && client.error == null &&
+            (state == "CONFIRMED" || (state == "PROPOSED" && confirmations.size == 2))) {
+            startRequested = false
+            client.startCooking(revision)
+        }
+    }
+    val currentAction = schedule?.optJSONObject("currentAction")
+    val current = currentAction?.optJSONObject("task") ?: if (state == "PAUSED") tasks.firstOrNull {
+        it.str("state") == "RUNNING" && assignments[it.optLong("id")] == me
+    } else null
+    val next = schedule?.optJSONObject("nextAction")?.optJSONObject("task")
+    val currentEnding = current?.str("state") == "RUNNING"
+    val currentHandoff = current?.let { task -> incoming.any { it.optLong("taskId") == task.optLong("id") } } == true
+    val primaryHandoff = incoming.firstOrNull { handoff -> tasks.any { it.optLong("id") == handoff.optLong("taskId") } }
+        ?.takeIf { state == "COOKING" && activeMember && (current == null || !currentEnding) }
+    fun taskAction(task: JSONObject) {
+        val verb = if (task.str("state") == "RUNNING") "complete" else "start"
+        action("tasks/${task.optLong("id")}/$verb", revisionBody().put("expectedTaskVersion", task.optLong("version")))
+    }
+    fun accept(handoff: JSONObject, task: JSONObject) {
+        action("handoffs/${handoff.optLong("id")}/accept", revisionBody()
+            .put("expectedHandoffVersion", handoff.optLong("version"))
+            .put("expectedTaskVersion", task.optLong("version")).put("startNow", true))
+    }
+    fun resolve(handoff: JSONObject, decision: String) {
+        action("handoffs/${handoff.optLong("id")}/$decision", revisionBody().put("expectedHandoffVersion", handoff.optLong("version")))
+    }
+    fun handoffAllowed(task: JSONObject): Boolean {
+        val id = task.optLong("id")
+        val group = task.str("continuousGroup")
+        return state == "COOKING" && other != null && assignments[id] == me && task.str("state") == "NOT_STARTED" &&
+            pendingHandoffs.none { it.optLong("taskId") == id } &&
+            (group.isBlank() || (task.optLong("menuItemId") > 0 && tasks.none {
+                sameKitchenStepGroup(task, it) && it.str("state") != "NOT_STARTED"
+            }))
+    }
+    fun requestHandoff(task: JSONObject) {
+        other?.let {
+            action("handoffs", revisionBody().put("taskId", task.optLong("id")).put("toMemberId", it.optLong("id")))
+        }
+    }
+
+    FarmPage(modifier = Modifier.testTag("dual-room").semantics {
+        stateDescription = "$state|${room.optLong("revision")}|${if (blocked) "pending" else "idle"}"
+    }, footer = {
+        when {
+            state == "COMPLETED" -> FarmButton("查看餐后记录", openHistory, Modifier.testTag("dual-history"), icon = Glyph.Book)
+            client.pending && !client.busy -> FarmButton("核对并恢复操作", client::recover, icon = Glyph.Refresh)
+            sharedOpen -> FarmButton("返回我的任务", { sharedOpen = false }, Modifier.testTag("dual-return-tasks"), icon = Glyph.Back)
+            state == "LOBBY" && auto -> FarmButton(
+                if (attemptedRevision == revision) "重试自动分工" else "生成自动分工",
+                ::automaticProposal, enabled = !blocked, busy = client.busy, icon = Glyph.Refresh,
+            )
+            state == "PROPOSED" && activeMember && me !in confirmations ->
+                FarmButton(if (host) "开始做饭" else "确认我的分工", {
+                    startRequested = host
+                    action("confirm")
+                }, Modifier.testTag("dual-confirm"),
+                    enabled = !blocked && feasible, busy = client.busy, icon = Glyph.Check)
+            host && activeMember && (state == "CONFIRMED" || (state == "PROPOSED" && confirmations.size == 2)) ->
+                FarmButton("开始做饭", { client.startCooking(revision) }, Modifier.testTag("dual-start"),
+                    enabled = !blocked, busy = client.busy, icon = Glyph.Arrow)
+            state == "PROPOSED" && me in confirmations -> FarmButton(
+                if (startRequested) "等待搭档确认" else "已确认，等待搭档", {}, enabled = false, icon = Glyph.People)
+            primaryHandoff != null -> tasks.firstOrNull { it.optLong("id") == primaryHandoff.optLong("taskId") }?.let { task ->
+                FarmButton("接下并开始", { accept(primaryHandoff, task) }, Modifier.testTag("dual-accept-${primaryHandoff.optLong("id")}"),
+                    enabled = !blocked, busy = client.busy, icon = Glyph.Arrow)
+            }
+            current != null && state in setOf("COOKING", "PAUSED") ->
+                FarmButton(if (currentEnding) "这步完成" else "开始这一步", { taskAction(current) },
+                    Modifier.testTag("dual-task-${current.optLong("id")}"),
+                    enabled = !blocked && activeMember && !currentHandoff && (currentAction?.optBoolean("canExecute") ?: currentEnding),
+                    busy = client.busy, icon = if (currentEnding) Glyph.Check else Glyph.Arrow)
+            else -> Unit
+        }
+    }) {
+        Text(when (state) {
+            "LOBBY" -> "等待搭档"
+            "PROPOSED", "CONFIRMED" -> "自动分工"
+            "COMPLETED" -> "一起做好了"
+            else -> if (sharedOpen) "共同厨房" else "我的任务"
+        }, style = MaterialTheme.typography.headlineSmall)
+        meal?.let { Text(it.title, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet,
+            maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        client.error?.let { Notice(it, client::refresh) }
+        if (client.pending) Notice("上次操作的结果待确认，已保留原请求。")
+        if (!client.connected && state != "COMPLETED") DualConnectionNotice(
+            mine = true, waiting = null, pending = client.pending,
+            retry = { client.recover(); client.refresh(); client.connect() }, enabled = !client.busy)
+        if (!sharedOpen && state != "COMPLETED") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            members.forEach { member ->
+                val memberId = member.optLong("id")
+                key(memberId) {
+                    FarmPanel(Modifier.weight(1f), selected = memberId == me, padding = 8.dp) {
+                        val working = tasks.firstOrNull { it.str("state") == "RUNNING" && assignments[it.optLong("id")] == memberId }
+                        KitchenMember(member, me, working?.let(::stepTitle), compact = true)
+                    }
+                }
+            }
+        }
+
+        when (state) {
+            "LOBBY" -> {
+                if (auto) {
+                    Text(if (client.busy) "正在按菜品、连续步骤和厨具安排分工" else "搭档已加入", color = FarmColors.Quiet)
+                } else if (other != null) {
+                    Text("正在等待发起人安排分工。", color = FarmColors.Quiet)
+                } else if (host) {
+                    FarmPanel(Modifier.fillMaxWidth(), selected = true) {
+                        client.inviteCode?.let {
+                            Text("加入码 $it", Modifier.testTag("dual-invite-code"), style = MaterialTheme.typography.headlineMedium)
+                        }
+                        Text("搭档可在另一台设备输入六位加入码，有效期 15 分钟。")
+                        FarmButton("生成加入码", {
+                            if (meal != null && mine != null) client.create(room.optLong("mealId"), meal.version, mine.str("displayName"), mine.str("avatarKey"))
+                        }, enabled = !blocked && meal != null, busy = client.busy, primary = false, icon = Glyph.Refresh)
+                    }
+                }
+            }
+            "PROPOSED", "CONFIRMED" -> {
+                val automaticallyAssigned = room.list("assignments").all {
+                    it.optLong("memberId") == it.optLong("suggestedMemberId")
+                }
+                Text(
+                    when {
+                        state == "CONFIRMED" -> "已采用双人计划"
+                        automaticallyAssigned -> "已自动安排"
+                        else -> "分工已调整"
+                    },
+                    Modifier.testTag("dual-assigned"), style = MaterialTheme.typography.titleLarge,
+                )
+                Text(when {
+                    state == "CONFIRMED" -> "双方已确认，由发起人开始做饭。"
+                    !feasible -> "当前分工暂不可采用。可以检查厨具或调整负责人。"
+                    confirmations.size == 2 -> "两位成员已确认。发起人开始做饭时采用计划并扣减库存。"
+                    me in confirmations -> "我的分工已确认，等待搭档。"
+                    else -> "确认当前分工后，由发起人开始做饭。"
+                }, color = FarmColors.Quiet)
+                DualAssignments(members, assignments, tasks, assets, confirmations)
+                if (state == "PROPOSED") FarmExpandable("调整分工", Glyph.Edit, adjusting, { adjusting = !adjusting }) {
+                    Text("调整一组连续步骤后，两位成员需要重新确认。", color = FarmColors.Quiet)
+                    tasks.forEach { task ->
+                        val taskId = task.optLong("id")
+                        val owner = assignments[taskId]
+                        key(taskId) {
+                            FarmPanel(Modifier.fillMaxWidth()) {
+                                Text("${task.str("dishName")} · ${stepTitle(task)}")
+                                Text(names[owner] ?: "待安排", color = FarmColors.Quiet)
+                                if (other != null && owner != null && (task.str("continuousGroup").isBlank() || task.optLong("menuItemId") > 0)) {
+                                    TextButton(enabled = !blocked, onClick = {
+                                        startRequested = false
+                                        val updated = JSONObject()
+                                        val newOwner = if (owner == me) other.optLong("id") else me
+                                        tasks.forEach { step ->
+                                            val id = step.optLong("id")
+                                            val assigned = if (id == taskId || sameKitchenStepGroup(task, step)) newOwner else assignments[id]
+                                            if (assigned != null) updated.put(id.toString(), assigned)
+                                        }
+                                        action("proposals", revisionBody().put("mode", "SPEED").put("assignments", updated))
+                                    }) { Text("调整这组负责人") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "COOKING", "PAUSED", "COMPLETED" -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("本餐进度 ${schedule?.optInt("completedTaskCount") ?: 0} / ${schedule?.optInt("totalTaskCount") ?: 0}",
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (state != "COMPLETED" && !sharedOpen) TextButton(onClick = { sharedOpen = true },
+                        modifier = Modifier.testTag("dual-shared-kitchen")) {
+                        AppIcon(Glyph.Kitchen, Modifier.size(24.dp), FarmColors.Ink)
+                        Spacer(Modifier.width(6.dp))
+                        Text("共同厨房", style = actionButtonTextStyle(primary = false))
+                    }
+                }
+                if (state == "COMPLETED" || sharedOpen) {
+                    KitchenScene(room, members, assignments, tasks, assets, client.fetchedAt,
+                        startExpanded = true, showToggle = false)
+                } else {
+                    if (state == "COOKING" && other?.optBoolean("connected") == false) {
+                        DualConnectionNotice(mine = false,
+                            waiting = tasks.firstOrNull { it.str("state") == "RUNNING" && assignments[it.optLong("id")] == other.optLong("id") },
+                            pending = false, retry = null, enabled = true)
+                    }
+                    incoming.forEach { h ->
+                        val task = tasks.firstOrNull { it.optLong("id") == h.optLong("taskId") }
+                        if (task != null) key(h.optLong("id")) {
+                            FarmPanel(Modifier.fillMaxWidth(), selected = true) {
+                                Text("任务交接 · ${names[h.optLong("fromMemberId")] ?: "搭档"}", style = MaterialTheme.typography.titleMedium)
+                                DualHandoffArt(task, members.firstOrNull { it.optLong("id") == h.optLong("fromMemberId") }, mine)
+                                if (h != primaryHandoff) FarmButton("接下并开始", { accept(h, task) },
+                                    Modifier.testTag("dual-accept-${h.optLong("id")}"), primary = false, enabled = !blocked && state == "COOKING")
+                                if (h.str("kind") == "REQUEST") TextButton(onClick = { resolve(h, "reject") }, enabled = !blocked && state == "COOKING") {
+                                    Text("暂不接手")
+                                }
+                            }
+                        }
+                    }
+                    if (current != null) {
+                        // The pending handoff above already shows this action; reveal its task after acceptance.
+                        if (!currentHandoff) {
+                            CurrentKitchenTask(current, client.fetchedAt)
+                            if (handoffAllowed(current)) FarmButton("交给搭档", { requestHandoff(current) },
+                                Modifier.testTag("dual-current-handoff"), primary = false, enabled = !blocked, icon = Glyph.People)
+                        }
+                    } else if (state == "COOKING") {
+                        Text(schedule?.str("blockedReason")?.ifBlank { "暂时没有可开始的本人任务。" } ?: "等待新的任务。", color = FarmColors.Quiet)
+                    }
+                    if (state == "PAUSED") TakeoverPanel(room, tasks, assignments, me, client)
+                    if (mine?.str("state") == "LEFT") FarmButton("重新加入本厨房", { action("rejoin") }, enabled = !blocked)
+                    if (next != null) FarmExpandable("接下来", Glyph.Next, nextOpen, { nextOpen = !nextOpen }, stepTitle(next)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Artwork(taskArt(next.toCookingTask()), Modifier.size(88.dp))
+                            Text(next.str("dishName"), style = MaterialTheme.typography.titleMedium)
+                        }
+                        if (handoffAllowed(next)) FarmButton("请搭档接下一步", { requestHandoff(next) },
+                            primary = false, enabled = !blocked, icon = Glyph.People)
+                    }
+                    schedule?.list("parallelWaiting").orEmpty().forEach { waiting ->
+                        waiting.optJSONObject("task")?.let { task ->
+                            key(task.optLong("id")) {
+                                FarmPanel(Modifier.fillMaxWidth()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Artwork(taskArt(task.toCookingTask()), Modifier.size(72.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(task.str("dishName"), style = MaterialTheme.typography.titleMedium)
+                                            Text(stepTitle(task), color = FarmColors.Quiet)
+                                        }
+                                    }
+                                    TaskTimer(task.toCookingTask(), client.fetchedAt, solo = true)
+                                    FarmButton("检查完成", { taskAction(task) },
+                                        Modifier.testTag("dual-wait-${task.optLong("id")}"), primary = false,
+                                        enabled = !blocked && activeMember && waiting.optBoolean("canExecute"))
+                                }
+                            }
+                        }
+                    }
+                }
+                outgoing.forEach { h ->
+                    val task = tasks.firstOrNull { it.optLong("id") == h.optLong("taskId") }
+                    key(h.optLong("id")) {
+                        FarmPanel(Modifier.fillMaxWidth()) {
+                            Text("已交给${names[h.optLong("toMemberId")] ?: "搭档"} · 等待接收", color = FarmColors.OliveDark)
+                            if (task != null) Text("${task.str("dishName")} · ${stepTitle(task)}")
+                            if (h.str("kind") == "REQUEST") TextButton(onClick = { resolve(h, "cancel") }, enabled = !blocked && state == "COOKING") {
+                                Text("撤回交接")
+                            }
+                        }
+                    }
+                }
+                latestAcceptedByPartner(handoffs, tasks, assignments, me)?.let { accepted ->
+                    val task = tasks.first { it.optLong("id") == accepted.optLong("taskId") }
+                    Text("${names[accepted.optLong("toMemberId")] ?: "搭档"}已接下 · ${task.str("dishName")} · ${stepTitle(task)}", color = FarmColors.OliveDark)
+                }
+                if (state != "COMPLETED" && !sharedOpen) FarmExpandable("更多厨房操作", Glyph.Settings, more, { more = !more }) {
+                    FarmExpandable("查看所有步骤", Glyph.List, allTasks, { allTasks = !allTasks }) {
+                        tasks.forEach { task ->
+                            val id = task.optLong("id")
+                            key(id) {
+                                FarmPanel(Modifier.fillMaxWidth()) {
+                                    Text("${task.str("dishName")} · ${stepTitle(task)}")
+                                    Text("${names[assignments[id]] ?: "待安排"} · ${statusLabel(task.str("state"))}", color = FarmColors.Quiet)
+                                    if (task.str("state") == "NOT_STARTED" && task.str("blockedReason").isNotBlank()) {
+                                        Text(task.str("blockedReason"), color = FarmColors.Quiet)
+                                    }
+                                    if (handoffAllowed(task)) TextButton(
+                                        onClick = { requestHandoff(task) }, enabled = !blocked,
+                                        modifier = Modifier.testTag("dual-handoff-$id"),
+                                    ) { Text("请搭档接手") }
+                                }
+                            }
+                        }
+                    }
+                    if (activeMember && other != null) FarmRow("离开厨房", Glyph.Back, { startRequested = false; showLeave = true }, enabled = !blocked)
+                }
+            }
+        }
+        if (allowJoinAnother) FarmRow("加入其他厨房", Glyph.People, client::joinAnother, enabled = !blocked)
+    }
+    if (showLeave) ConfirmDialog(
+        "离开厨房？", "本餐会暂停，搭档需核对你正在执行的步骤后再接管。", "确认离开",
+        onDismiss = { showLeave = false }, onConfirm = { showLeave = false; action("leave") },
+    )
 }
 
-private fun dishAsset(name: String): String? = when {
-    "宫保鸡丁" in name -> "dish.kung_pao_chicken"
-    "黄瓜拌木耳" in name -> "dish.cucumber_wood_ear"
-    "白米饭" in name -> "dish.white_rice"
-    "番茄炒蛋" in name -> "dish.tomato_egg"
-    "麻婆豆腐" in name -> "dish.mapo_tofu"
-    "清蒸鲈鱼" in name -> "dish.steamed_bass"
-    "冬瓜排骨汤" in name -> "dish.wintermelon_rib_soup"
-    "烤南瓜" in name -> "dish.roasted_pumpkin"
-    else -> null
+private fun stepTitle(task: JSONObject) = task.str("shortTitle").ifBlank { task.str("instruction") }
+
+private fun kitchenStation(task: JSONObject) = when (task.str("equipmentType")) {
+    "炒锅", "WOK" -> "WOK"
+    "灶台", "炉灶", "灶眼", "BURNER" -> "BURNER"
+    "蒸锅", "STEAMER" -> "STEAMER"
+    "电饭煲", "RICE_COOKER" -> "RICE_COOKER"
+    "烤箱", "OVEN" -> "OVEN"
+    else -> ""
+}
+
+@Composable
+private fun KitchenMember(member: JSONObject, me: Long, detail: String?, compact: Boolean = false) {
+    val name = member.str("displayName")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PixelAsset(member.str("avatarKey"), "${name}的头像", Modifier.size(if (compact) 58.dp else 76.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name + if (member.optLong("id") == me) " · 我" else "", style = MaterialTheme.typography.titleMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(when {
+                member.str("state") == "LEFT" -> "已离开"
+                detail != null -> detail
+                member.optBoolean("connected") -> "已连接"
+                else -> "暂未连接"
+            }, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun CurrentKitchenTask(task: JSONObject, fetchedAt: Long) {
+    val step = task.toCookingTask()
+    var details by rememberSaveable(step.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag("dual-current-step"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = FarmColors.Border)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Artwork(taskArt(step), Modifier.size(140.dp))
+            Column(Modifier.weight(1f)) {
+                Text(step.title, style = MaterialTheme.typography.headlineSmall)
+                Text(step.dish, color = FarmColors.Quiet)
+                val heat = listOf(step.heatLevel, step.equipment).filter { it.isNotBlank() }.joinToString(" · ")
+                if (heat.isNotBlank()) Text(heat, style = MaterialTheme.typography.bodyMedium, color = FarmColors.OliveDark)
+                if (step.state != "RUNNING") Text("约 ${clockText(step.duration.toLong())}", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (step.state == "RUNNING") TaskTimer(step, fetchedAt, solo = true)
+        if (step.title != step.instruction) Text(step.instruction, style = MaterialTheme.typography.bodyLarge)
+        if (step.completionCriteria.isNotBlank()) Text("完成判断 · ${step.completionCriteria}", style = MaterialTheme.typography.bodyLarge,
+            color = FarmColors.OliveDark)
+        if (step.safetyNote.isNotBlank()) Text(step.safetyNote, color = FarmColors.Error)
+        if (step.technique.isNotBlank() || step.troubleshooting.isNotBlank() || step.reminder.isNotBlank())
+            TextButton(onClick = { details = true }) { Text("做法与提醒") }
+        HorizontalDivider(color = FarmColors.Border)
+    }
+    if (details) PersonPanel(step.title, { details = false }) {
+        FarmPage {
+            Artwork(taskArt(step), Modifier.align(Alignment.CenterHorizontally).size(140.dp))
+            Text(step.instruction, style = MaterialTheme.typography.bodyLarge)
+            if (step.completionCriteria.isNotBlank()) Text("完成判断 · ${step.completionCriteria}")
+            if (step.technique.isNotBlank()) Text("做法要点 · ${step.technique}")
+            if (step.troubleshooting.isNotBlank()) Text("遇到问题 · ${step.troubleshooting}")
+            if (step.reminder.isNotBlank()) Text(step.reminder)
+        }
+    }
 }
 
 internal fun sameKitchenStepGroup(task: JSONObject, row: JSONObject): Boolean {
@@ -264,8 +596,7 @@ internal fun completedKitchenDishes(tasks: List<JSONObject>): List<JSONObject> =
     .values.filter { steps -> steps.all { it.str("state") == "COMPLETED" } }
     .map { it.first() }
 
-/** A static receipt reflects only the latest accepted, still-owned unfinished task.
- * It derives from server state, so routine refreshes do not restart the transfer animation. */
+/** Refreshes display the latest accepted handoff only while its assignee still owns the unfinished task. */
 internal fun latestAcceptedByPartner(handoffs: List<JSONObject>, tasks: List<JSONObject>, assignments: Map<Long, Long>, me: Long): JSONObject? {
     val pendingTasks = handoffs.filter { it.str("state") == "PENDING" }.map { it.optLong("taskId") }.toSet()
     return handoffs.filter { h ->
@@ -278,129 +609,27 @@ internal fun latestAcceptedByPartner(handoffs: List<JSONObject>, tasks: List<JSO
     }.maxByOrNull { it.optLong("id") }
 }
 
-@Composable internal fun KitchenScene(room: JSONObject, members: List<JSONObject>, assignments: Map<Long, Long>, tasks: List<JSONObject>) {
-    val myId = room.optLong("myMemberId")
-    val running = tasks.filter { it.str("state") == "RUNNING" }
-    val equipment = room.list("equipment").filter { it.optInt("capacity") > 0 }
-    // The server supplies the authoritative reservations; task equipment is used only to place a working person.
-    fun station(task: JSONObject): String = when (task.str("equipmentType")) {
-        "炒锅", "WOK" -> "WOK"
-        "灶台", "炉灶", "灶眼", "BURNER" -> "BURNER"
-        "蒸锅", "STEAMER" -> "STEAMER"
-        "电饭煲", "RICE_COOKER" -> "RICE_COOKER"
-        "烤箱", "OVEN" -> "OVEN"
-        else -> "PREP"
-    }
-    fun activeFor(member: JSONObject) = running.firstOrNull {
-        it.optBoolean("activeCook") && assignments[it.optLong("id")] == member.optLong("id")
-    }
-    fun waitingFor(member: JSONObject) = running.firstOrNull {
-        !it.optBoolean("activeCook") && assignments[it.optLong("id")] == member.optLong("id")
-    }
-    val completedDishes = completedKitchenDishes(tasks)
-    val itemIdsAvailable = tasks.isEmpty() || tasks.all { it.optLong("menuItemId", 0L) > 0 }
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(kitchenGreen, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("共同厨房", color = kitchenCream, fontWeight = FontWeight.Bold)
-                Text("厨具占用 ${equipment.sumOf { it.optInt("inUse") }} · " + if (itemIdsAvailable) "已完成菜品 ${completedDishes.size}" else "菜品状态待同步", color = kitchenCream, style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = { expanded = !expanded }, colors = ButtonDefaults.textButtonColors(contentColor = kitchenCream)) { Text(if (expanded) "收起" else "展开", color = kitchenCream) }
-        }
-        if (expanded) {
-        Text("备菜台", color = kitchenCream, style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().background(Color(0xFFF0DEBC), RoundedCornerShape(6.dp)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val atPrep = members.filter { member -> activeFor(member)?.let { station(it) == "PREP" } != false }
-            if (atPrep.isEmpty()) Text("两人都在使用厨具", color = Color(0xFF293F31), style = MaterialTheme.typography.bodySmall)
-            atPrep.forEach { member -> KitchenPerson(member, activeFor(member), waitingFor(member), myId, Modifier.weight(1f)) }
-        }
-        Text("厨具与等待", color = kitchenCream, style = MaterialTheme.typography.labelLarge)
-        equipment.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { e ->
-                    val resource = e.str("resource")
-                    val holders = e.optJSONArray("holders")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-                    val holderIds = e.optJSONArray("holderMenuItemIds")?.let { a -> (0 until a.length()).map { a.optLong(it) }.filter { it > 0 } }?.toSet().orEmpty()
-                    val waiting = running.filter { !it.optBoolean("activeCook") && it.optLong("menuItemId", 0L) in holderIds }
-                    val workers = members.filter { member -> activeFor(member)?.let { station(it) == resource } == true }
-                    Column(Modifier.weight(1f).background(Color(0xFFF0DEBC), RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (resource == "BURNER" && holders.isEmpty()) Canvas(Modifier.size(42.dp)) {
-                                drawRect(Color(0xFF454A3E), androidx.compose.ui.geometry.Offset(size.width * .13f, size.height * .30f), androidx.compose.ui.geometry.Size(size.width * .74f, size.height * .40f))
-                                drawRect(Color(0xFF868A76), androidx.compose.ui.geometry.Offset(size.width * .27f, size.height * .38f), androidx.compose.ui.geometry.Size(size.width * .46f, size.height * .24f))
-                            } else KitchenAsset(resource, Modifier.size(42.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(e.str("label"), color = Color(0xFF293F31), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                                Text("${e.optInt("inUse")}/${e.optInt("capacity")} · ${if (holders.isEmpty()) "空闲" else "占用"}", color = Color(0xFF405545), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        if (holders.isNotEmpty()) Text(holders.joinToString("、"), color = Color(0xFF293F31), style = MaterialTheme.typography.labelMedium)
-                        waiting.forEach { task ->
-                            val responsible = members.firstOrNull { it.optLong("id") == assignments[task.optLong("id")] }?.str("displayName")
-                            Text("等待检查 · ${task.str("dishName")}" + (responsible?.let { " · $it" } ?: ""), color = Color(0xFF6D3D27), style = MaterialTheme.typography.labelMedium)
-                        }
-                        workers.forEach { member -> KitchenPerson(member, activeFor(member), waitingFor(member), myId, Modifier.fillMaxWidth(), compact = true) }
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-        Text("上菜区", color = kitchenCream, style = MaterialTheme.typography.labelLarge)
-        if (!itemIdsAvailable) Text("菜品标识未同步，请更新后端。", color = kitchenCream, style = MaterialTheme.typography.bodySmall)
-        else if (completedDishes.isEmpty()) Text("还没有完成的菜品", color = kitchenCream, style = MaterialTheme.typography.bodySmall)
-        else completedDishes.forEach { dish -> Row(verticalAlignment = Alignment.CenterVertically) {
-            val name = dish.str("dishName")
-            PixelAsset(dishAsset(name), name, Modifier.size(42.dp))
-            Text("$name · 已完成", color = kitchenCream, style = MaterialTheme.typography.labelLarge)
-        } }
-        }
-    }
-}
-
-@Composable private fun KitchenPerson(member: JSONObject, active: JSONObject?, waiting: JSONObject?, myId: Long, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val left = member.str("state") == "LEFT"
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        PixelAsset(member.str("avatarKey"), "${member.str("displayName")}的头像", Modifier.size(if (compact) 40.dp else 54.dp))
-        Column(Modifier.weight(1f)) {
-            Text(member.str("displayName") + if (member.optLong("id") == myId) " · 我" else "", color = Color(0xFF293F31), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Text(if (left) "已离开" else active?.str("shortTitle")?.ifBlank { "操作中" } ?: waiting?.let { "等待检查 · ${it.str("dishName")}" } ?: "待命", color = Color(0xFF405545), style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-@Composable private fun TaskCard(task: JSONObject, client: DualKitchenClient, revision: Long, enabled: Boolean, waitingHandoff: Boolean) {
-    SoftSurface(Modifier.fillMaxWidth(), padding = 16.dp) {
-        Text("我的任务", color = kitchenGreen, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(task.str("dishName"), style = MaterialTheme.typography.titleLarge); Text(task.str("shortTitle").ifBlank { task.str("instruction") }, style = MaterialTheme.typography.headlineSmall) }
-            PixelAsset(dishAsset(task.str("dishName")), task.str("dishName"), Modifier.size(76.dp))
-        }
-        Text(task.str("instruction"))
-        if (task.str("completionCriteria").isNotBlank()) Text("完成判断：${task.str("completionCriteria")}")
-        if (task.str("safetyNote").isNotBlank()) Text("注意：${task.str("safetyNote")}", color = FoodColors.Secondary)
-        if (task.str("state") == "RUNNING") TaskTimer(task.toCookingTask(), client.fetchedAt, large = false)
-        val ending = task.str("state") == "RUNNING"
-        ActionButton(if (ending) "完成这一步" else "开始这一步", {
-            client.submit("tasks/${task.optLong("id")}/${if (ending) "complete" else "start"}", JSONObject().put("expectedStructureRevision", revision).put("expectedTaskVersion", task.optLong("version")))
-        }, enabled = enabled && !client.busy && !client.pending && !waitingHandoff)
-        if (waitingHandoff) Text("请先接收交接卡。", color = FoodColors.Secondary)
-    }
-}
-
-@Composable private fun TakeoverPanel(room: JSONObject, tasks: List<JSONObject>, assignments: Map<Long, Long>, me: Long, client: DualKitchenClient) {
+@Composable
+private fun TakeoverPanel(room: JSONObject, tasks: List<JSONObject>, assignments: Map<Long, Long>, me: Long, client: DualKitchenClient) {
     val members = room.list("members")
     if (members.firstOrNull { it.optLong("id") == me }?.str("state") != "ACTIVE") return
     val departed = members.firstOrNull { it.str("state") == "LEFT" } ?: return
     val running = tasks.filter { it.str("state") == "RUNNING" && assignments[it.optLong("id")] == departed.optLong("id") }
     val decisions = remember(room.optLong("structureRevision")) { mutableStateMapOf<Long, String>() }
-    SoftSurface(Modifier.fillMaxWidth()) {
+    FarmPanel(Modifier.fillMaxWidth()) {
         Text("搭档已离开", style = MaterialTheme.typography.titleLarge)
-        Text("请先核对搭档正在执行的步骤；接管后重新安排剩余任务。")
-        running.forEach { task -> ChoiceField("${task.str("dishName")} · ${task.str("shortTitle")}", decisions[task.optLong("id")].orEmpty(), listOf("COMPLETE" to "实际已完成", "RESET" to "已停止，之后重做")) { decisions[task.optLong("id")] = it } }
-        ActionButton("确认接管剩余任务", {
-            val choices = JSONObject(); decisions.forEach { (taskId, decision) -> choices.put(taskId.toString(), decision) }
+        Text("核对搭档正在执行的步骤，接管后会重新安排剩余任务。")
+        running.forEach { task ->
+            val id = task.optLong("id")
+            key(id) {
+                ChoiceField("${task.str("dishName")} · ${stepTitle(task)}", decisions[id].orEmpty(),
+                    listOf("COMPLETE" to "实际已完成", "RESET" to "已停止，之后重做")) { decisions[id] = it }
+            }
+        }
+        FarmButton("确认接管剩余任务", {
+            val choices = JSONObject()
+            decisions.forEach { (taskId, decision) -> choices.put(taskId.toString(), decision) }
             client.submit("takeover", JSONObject().put("expectedStructureRevision", room.optLong("structureRevision")).put("runningDecisions", choices))
-        }, enabled = !client.busy && !client.pending && running.all { decisions[it.optLong("id")]?.isNotBlank() == true })
+        }, enabled = !client.busy && !client.pending && running.all { decisions[it.optLong("id")]?.isNotBlank() == true }, icon = Glyph.Check)
     }
 }

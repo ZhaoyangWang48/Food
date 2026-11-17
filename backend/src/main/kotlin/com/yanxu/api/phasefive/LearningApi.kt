@@ -44,6 +44,7 @@ class LearningController(private val learning: LearningService) {
 class LearningService(private val jdbc: JdbcTemplate, private val meals: MealService) {
     @Transactional
     fun copyMenu(targetMealId: Long, sourceMealId: Long, input: CopyHistoryInput): CopiedMealView {
+        meals.lockFoodCatalog()
         val source = meals.getMeal(sourceMealId)
         require(source.status == "COMPLETED") { "只能复制已完成聚餐的菜单" }
         val target = meals.getMeal(targetMealId)

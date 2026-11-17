@@ -1,6 +1,8 @@
 package com.yanxu.api
 
 import com.yanxu.api.phaseone.*
+import com.yanxu.api.foodcatalog.FoodCatalogService
+import com.yanxu.api.foodcatalog.FoodRequirementStorage
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
@@ -17,7 +19,7 @@ class PixelAssetContractTests {
         `when`(repository.saveAndFlush(any(Recipe::class.java))).thenAnswer{call->
             call.getArgument<Recipe>(0).apply{id=900L;saved=this}
         }
-        val controller=PhaseOneController(mock(PersonProfileRepository::class.java),mock(KitchenConfigRepository::class.java),mock(IngredientRepository::class.java),repository)
+        val controller=PhaseOneController(mock(PersonProfileRepository::class.java),mock(KitchenConfigRepository::class.java),mock(IngredientRepository::class.java),repository,mock(FoodCatalogService::class.java),mock(FoodRequirementStorage::class.java))
         return controller.newVersion(42L) to requireNotNull(saved)
     }
     @Test fun renamedPublishedFamilyRetainsLogicalKeysInNewVersionWithoutSharingChildren(){

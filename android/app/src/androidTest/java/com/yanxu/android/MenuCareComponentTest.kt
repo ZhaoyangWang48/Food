@@ -3,7 +3,7 @@ package com.yanxu.android
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.yanxu.android.theme.LocalReduceMotion
 import com.yanxu.android.theme.Theme
 import com.yanxu.android.ui.meal.MenuCareScreen
@@ -50,16 +50,23 @@ class MenuCareComponentTest {
                 onTurn={action,_,_->writes+=action;pending=true},onRetryPending={retries++},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={response()})
         }}}
         ready(hasTestTag("care-person-b")).performClick()
+        ui.onNodeWithTag("care-person-b").assertIsSelected()
+        ui.onNodeWithTag("care-person-a").assertIsNotSelected()
+        ready(hasTestTag("care-related-11")).assertExists()
         ready(hasTestTag("care-dish-11")).performClick()
-        // Both same-name people remain visible in the dish explanation, regardless of selection.
-        ready(hasText("! 过敏")).assertExists()
-        ready(hasText("△ 不喜欢")).assertExists()
-        click("看看替换选择")
+        // The same-name participants keep distinct keys. Both causes are visible before expanding sources.
+        ready(hasText("涉及禁食") and hasAnyAncestor(hasTestTag("care-issue-a-11"))).assertExists()
+        ready(hasText("过敏“花生” · 配方含花生") and hasAnyAncestor(hasTestTag("care-issue-a-11"))).assertExists()
+        ready(hasText("饮食偏好 · 可保留") and hasAnyAncestor(hasTestTag("care-issue-b-11"))).assertExists()
+        ready(hasText("不喜欢 · 配方含黄瓜，可选择保留") and hasAnyAncestor(hasTestTag("care-issue-b-11"))).assertExists()
+        click("查看禁食来源")
+        ready(hasText("过敏 · 已明确填写无")).assertExists()
+        click("查看替换菜品")
         ready(hasTestTag("care-candidate-12")).performClick()
         ui.runOnIdle{assertTrue(writes.isEmpty())}
-        click("取消")
+        click("返回圆桌")
         ui.runOnIdle{assertTrue(writes.isEmpty())}
-        click("看看替换选择")
+        click("查看替换菜品")
         ready(hasTestTag("care-candidate-12")).performClick()
         click("确认替换")
         ready(hasText("确认替换") and hasClickAction()).assertIsNotEnabled()
@@ -79,7 +86,7 @@ class MenuCareComponentTest {
                 loadPreview={path->queries+=serverVersion to path;response(serverVersion)})
         }}}
         ready(hasTestTag("care-dish-11")).performClick()
-        click("看看替换选择")
+        click("查看替换菜品")
         ready(hasTestTag("care-candidate-12")).performClick()
         click("确认替换")
         ready(hasTestTag("care-dish-12")).assertExists()
@@ -99,7 +106,7 @@ class MenuCareComponentTest {
                 onTurn={action,_,_->writes+=action;serverVersion=2;parentVersion=2},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},
                 loadPreview={reads++;response(serverVersion)})
         }}}
-        ready(hasTestTag("care-dish-11")).performClick();click("看看替换选择")
+        ready(hasTestTag("care-dish-11")).performClick();click("查看替换菜品")
         ready(hasTestTag("care-candidate-12")).performClick();click("确认替换")
         ready(hasTestTag("care-dish-12")).assertExists()
         ui.onNodeWithTag("care-success").assertExists()
@@ -123,11 +130,11 @@ class MenuCareComponentTest {
                 onTurn={action,_,_->writes+=action},onRetryPending={},onRefresh={refreshed=true;parentVersion=2},onBack={},onEditPeople={},onEditMenu={},loadPreview={response(2,true)})
         }}}
         ready(hasTestTag("care-dish-12")).performClick()
-        ready(hasText("解锁后再替换") and hasClickAction()).assertIsNotEnabled()
+        ready(hasText("取消保留后再替换") and hasClickAction()).assertIsNotEnabled()
         click("读取最新草稿")
-        click("解锁后再替换")
+        click("取消保留后再替换")
         ui.runOnIdle{assertTrue(refreshed);assertTrue(writes.isEmpty())}
-        click("确认解锁")
+        click("确认取消保留")
         ui.runOnIdle{assertEquals(listOf("LOCK"),writes)}
     }
 }

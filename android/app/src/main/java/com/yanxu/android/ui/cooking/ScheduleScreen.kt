@@ -1,135 +1,252 @@
 package com.yanxu.android.ui.cooking
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
-import com.yanxu.android.ui.main.*
+import com.yanxu.android.ui.main.FoodViewModel
 import kotlinx.coroutines.CancellationException
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
-@Composable fun ScheduleScreen(
-    vm:FoodViewModel, preview:(Long)->Unit, openPlan:()->Unit, dual:()->Unit, enter:()->Unit,
-){
-    val s=vm.state;val meal=s.meal?:return
-    var mode by rememberSaveable{mutableIntStateOf(0)}
-    var proposalId by rememberSaveable(meal.id){mutableStateOf<Long?>(null)}
-    var proposal by remember(meal.id){mutableStateOf<ScheduleData?>(null)}
-    var proposalError by remember(meal.id){mutableStateOf<String?>(null)}
-    var retry by remember(meal.id){mutableIntStateOf(0)}
-    var confirm by remember{mutableStateOf(false)}
-    var showSteps by rememberSaveable{mutableStateOf(false)}
-    LaunchedEffect(meal.id,proposalId,retry){
-        val id=proposalId ?: return@LaunchedEffect
-        if(proposal?.planId==id)return@LaunchedEffect
-        proposalError=null
-        try{proposal=vm.repository.proposal(meal.id,id)}
-        catch(e:CancellationException){throw e}
-        catch(e:ApiException){
-            proposalError=if(e.status==404)"原提案已不可用，请重新生成。" else "提案读取失败，请重试。"
-            if(e.status==404)proposalId=null
-        }
-        catch(_:Exception){proposalError="提案读取失败，请重试。"}
-    }
-    PageColumn {
-        Text(meal.title,style=MaterialTheme.typography.headlineLarge)
-        if(meal.cookingMode=="DUAL"){
-            Text("本餐使用双人厨房；分工、任务和交接都在协作页面处理。",color=FoodColors.Secondary)
-            ActionButton("进入双人厨房",dual)
-            Text("开饭彩排目前适用于单人完整计划。",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
-            return@PageColumn
-        }
-        if(meal.status=="READY"){
-            ActionButton("开启双人厨房",dual,primary=false)
-            Text("也可以继续下方的单人制作。",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
-        }
-        Segments(listOf("省时优先","紧凑安排","品质优先"),mode,{mode=it})
-        Text(listOf("优先尽快完成所有任务","优先总时长，再让可执行任务尽早开始","优先安排出菜时序")[mode],style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-        s.error?.let{Notice(it,vm::refresh)}
-        if(meal.status !in listOf("READY","COOKING"))Notice("请先确认菜单并备齐食材，再制定排程。")
-        else ActionButton(if(meal.status=="COOKING")"生成重排提案"else"生成排程提案",{vm.action("排程提案已生成"){
-            val generated=vm.repository.propose(meal,listOf("SPEED","SIMPLE","QUALITY")[mode])
-            proposal=generated;proposalId=generated.planId;proposalError=null;showSteps=false
-        }},busy=s.submitting,icon=Glyph.List)
-        proposalError?.let{error->if(proposalId!=null)Notice(error){retry++}else Notice(error)}
-        proposal?.let{p->
-            SoftSurface(Modifier.fillMaxWidth()){
-                Text(statusLabel(p.solver),style=MaterialTheme.typography.titleLarge)
-                PlanSummary(meal,p)
-                if(p.solver in listOf("OPTIMAL","FEASIBLE")){
-                    Text(if(meal.status=="COOKING")"仅调整未开始任务，已开始与已完成事实保留。"else"采用后才会成为正式计划。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                    if(p.mealVersion!=meal.version)Notice("提案已过期，请重新生成并审阅。")
-                    RehearsalEntry(meal,p,preview,busy=s.submitting)
-                    ActionButton("确认采用",{confirm=true},enabled=p.mealVersion==meal.version,busy=s.submitting)
-                }else Text(if(p.solver=="INFEASIBLE")"请检查菜谱依赖与厨房资源。"else"求解尚未找到可确认的方案，可以重新生成。")
-            }
-            TextButton(onClick={showSteps=!showSteps}){Text(if(showSteps)"收起完整步骤"else"查看完整步骤 · ${p.tasks.size} 步")}
-            if(showSteps)TaskList(p)
-        }
-        if(s.schedule?.state=="ACTIVE"){
-            ActionButton("本餐完整计划",openPlan,primary=false,icon=Glyph.List)
-            ActionButton("进入做饭空间",enter,primary=proposal==null,icon=Glyph.Arrow)
-        }
-    }
-    if(confirm&&proposal!=null)ConfirmDialog("采用这份排程？","将设为本餐正式计划。正在进行与已完成的步骤保持不变。","确认采用",s.submitting,{confirm=false},{vm.action("排程已采用",onSuccess={confirm=false;proposal=null;proposalId=null}){vm.repository.adopt(proposal!!)}},error=s.error)
+private enum class SingleStrategy(val label: String, val summary: String) {
+    SIMPLE("紧凑安排", "兼顾总时长，让可执行的步骤尽早开始。"),
+    SPEED("省时优先", "优先尽快完成所有任务。"),
+    QUALITY("品质优先", "优先安排出菜时序。"),
 }
-@Composable fun PlanScreen(vm:FoodViewModel,preview:(Long)->Unit){
-    var showSteps by rememberSaveable(vm.state.schedule?.planId){mutableStateOf(false)}
-    PageColumn{
-        val p=vm.state.schedule
-        if(p==null)Notice("尚无正式计划")else{
-            Text("本餐完整计划",style=MaterialTheme.typography.headlineLarge)
-            SoftSurface(Modifier.fillMaxWidth()){
-                vm.state.meal?.let{
-                    PlanSummary(it,p)
-                    RehearsalEntry(it,p,preview,busy=vm.state.submitting)
+
+private fun ScheduleData.isFeasible() = solver in setOf("OPTIMAL", "FEASIBLE")
+
+@Composable
+fun ScheduleScreen(
+    vm: FoodViewModel, preview: (Long) -> Unit, openPlan: () -> Unit, dual: () -> Unit, enter: () -> Unit,
+) {
+    val state = vm.state
+    val meal = state.meal ?: return
+    val active = state.schedule?.takeIf { it.state == "ACTIVE" }
+    var mode by rememberSaveable(meal.id) { mutableStateOf(active?.mode ?: SingleStrategy.SIMPLE.name) }
+    var proposalId by rememberSaveable(meal.id) { mutableStateOf<Long?>(null) }
+    var proposal by remember(meal.id) { mutableStateOf<ScheduleData?>(null) }
+    var proposalError by remember(meal.id) { mutableStateOf<String?>(null) }
+    var retry by remember(meal.id) { mutableIntStateOf(0) }
+    var confirm by rememberSaveable(meal.id) { mutableStateOf(false) }
+    var showSteps by rememberSaveable(meal.id, proposalId) { mutableStateOf(false) }
+    var showStrategy by rememberSaveable(meal.id) { mutableStateOf(false) }
+    var showOptions by rememberSaveable(meal.id) { mutableStateOf(false) }
+    var generatingFrom by remember(meal.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(state.submitting) {
+        if (!state.submitting) generatingFrom = null
+    }
+
+    LaunchedEffect(meal.id, proposalId, retry) {
+        val id = proposalId ?: return@LaunchedEffect
+        if (proposal?.planId == id) return@LaunchedEffect
+        proposalError = null
+        try {
+            proposal = vm.repository.proposal(meal.id, id)
+            if (proposal?.state == "ACTIVE") {
+                proposal = null
+                proposalId = null
+                confirm = false
+                vm.refresh()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            proposalError = if (e.status == 404) "原提案已不可用，请重新生成。" else "提案读取失败，请重试。"
+            if (e.status == 404) proposalId = null
+        } catch (_: Exception) {
+            proposalError = "提案读取失败，请重试。"
+        }
+    }
+
+    val strategy = SingleStrategy.entries.find { it.name == mode } ?: SingleStrategy.SIMPLE
+    fun generate(source: String) {
+        if (state.submitting) return
+        generatingFrom = source
+        vm.action("做饭安排已准备好") {
+            val generated = vm.repository.propose(meal, strategy.name)
+            proposal = generated
+            proposalId = generated.planId
+            proposalError = null
+            showSteps = false
+        }
+    }
+
+    val candidate = proposal
+    val canPropose = meal.status in setOf("READY", "COOKING")
+    val restoring = proposalId != null && candidate == null && proposalError == null
+    val adoptable = candidate?.isFeasible() == true && candidate.mealVersion == meal.version && candidate.mode == strategy.name
+    val footer: (@Composable () -> Unit)? = when {
+        meal.cookingMode == "DUAL" -> { { FarmButton("进入双人厨房", dual, icon = Glyph.People) } }
+        !canPropose -> null
+        state.submitting && generatingFrom == "footer" -> { { FarmButton("安排这一餐", {}, Modifier.testTag("schedule-generate"), busy = true, icon = Glyph.Clock) } }
+        adoptable -> { { FarmButton("确认采用", { confirm = true }, Modifier.testTag("schedule-adopt"), enabled = !state.submitting, icon = Glyph.Check) } }
+        (candidate ?: active)?.mode?.let { it != strategy.name } == true -> { { FarmButton("请先按新策略重新生成", {}, enabled = false, icon = Glyph.Refresh) } }
+        candidate == null && active != null && active.mode == strategy.name -> { { FarmButton("进入做饭空间", enter, enabled = !state.submitting, icon = Glyph.Arrow) } }
+        else -> { {
+            FarmButton(
+                if (candidate != null || active != null) "按此策略重新生成" else if (meal.status == "COOKING") "重新安排后续" else "安排这一餐",
+                { generate("footer") }, Modifier.testTag("schedule-generate"),
+                enabled = !restoring && !state.submitting, icon = Glyph.Clock,
+            )
+        } }
+    }
+    FarmPage(footer = footer) {
+        Text(meal.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        state.error?.let { Notice(it, vm::refresh) }
+        if (meal.cookingMode == "DUAL") {
+            Text("双人任务和交接在共同厨房处理。", color = FarmColors.Quiet)
+            return@FarmPage
+        }
+        if (!canPropose) Notice("请先确认菜单并备齐食材，再制定排程。")
+        val shown = candidate ?: active
+        if (shown != null) {
+            FarmPanel(Modifier.fillMaxWidth(), selected = shown.isFeasible(), padding = 16.dp) {
+                PlanSummary(meal, shown)
+            }
+            if (shown.isFeasible()) {
+                Text("先这样做", style = MaterialTheme.typography.titleLarge)
+                shown.tasks.filter { it.state != "COMPLETED" }.sortedWith(compareBy({ it.start ?: Int.MAX_VALUE }, { it.id }))
+                    .take(2).forEach { task ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Artwork(taskArt(task), Modifier.size(68.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(task.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${task.dish} · ${if (task.active) "动手" else "等待"}", style = MaterialTheme.typography.bodyMedium,
+                                    color = FarmColors.Quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+            }
+            if (candidate != null) {
+                when {
+                    candidate.mealVersion != meal.version -> Notice("提案已过期，请重新生成并核对。")
+                    candidate.mode != strategy.name -> Text("当前显示的是上一种策略的安排，请按新策略重新生成。", color = FarmColors.Quiet)
+                    !candidate.isFeasible() -> Text(
+                        if (candidate.solver == "INFEASIBLE") "请检查菜谱依赖与厨具数量。" else "尚未找到可采用的计划，可以重新生成。",
+                        color = FarmColors.Quiet,
+                    )
+                    meal.status == "COOKING" -> Text("本次只调整未开始的步骤。", color = FarmColors.Quiet)
                 }
-                Text("${p.tasks.size} 个步骤 · ${p.tasks.count{it.state=="COMPLETED"}} 已完成",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+                FarmExpandable("完整时间线", Glyph.List, showSteps, { showSteps = !showSteps }, "${shown.tasks.size} 步") {
+                    ScheduleTimeline(shown)
+                }
             }
-            TextButton(onClick={showSteps=!showSteps}){Text(if(showSteps)"收起完整步骤"else"查看完整步骤 · ${p.tasks.size} 步")}
-            if(showSteps)TaskList(p)
+            if (active != null) FarmRow("本餐完整计划", Glyph.List, openPlan, enabled = !state.submitting)
+            if (meal.status == "READY") RehearsalEntry(meal, shown, preview, state.submitting)
+        } else if (!restoring) {
+            FarmPanel(Modifier.fillMaxWidth()) {
+                Artwork(Art.PrepareTools, Modifier.size(144.dp).align(Alignment.CenterHorizontally))
+                Text(if (meal.serveAt.isBlank()) "食材已备齐，来安排做饭" else "开饭目标 ${displayTime(meal.serveAt)}",
+                    style = MaterialTheme.typography.titleLarge)
+                Text("${meal.items.size} 道菜 · ${strategy.label}", color = FarmColors.Quiet, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        if (restoring) BusyState()
+        proposalError?.let { message ->
+            if (proposalId != null) Notice(message) { retry++ } else Notice(message)
+        }
+        if (canPropose) {
+            FarmExpandable("选择安排", Glyph.Clock, showStrategy, { showStrategy = !showStrategy }, strategy.label) {
+                SingleStrategy.entries.forEach { choice ->
+                    FarmChoice(choice.label, choice == strategy, {
+                        if (!state.submitting && choice != strategy) {
+                            mode = choice.name
+                            proposalError = null
+                        }
+                    }, Modifier.fillMaxWidth())
+                    if (choice == strategy) Text(choice.summary, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+                }
+                if (candidate == null && active != null && active.mode != strategy.name) {
+                    Text("当前显示的是已采用的安排，请按新策略重新生成。", color = FarmColors.Quiet)
+                }
+                if (active != null || candidate != null) {
+                    FarmButton("按此策略重新生成", { generate("strategy") }, primary = false,
+                        enabled = !state.submitting, busy = state.submitting && generatingFrom == "strategy", icon = Glyph.Refresh)
+                }
+            }
+        }
+        if (meal.status == "READY" || shown != null) {
+            FarmExpandable("更多安排", Glyph.List, showOptions, { showOptions = !showOptions }) {
+                if (meal.status == "READY") FarmRow("开启双人厨房", Glyph.People, dual, enabled = !state.submitting)
+                if (active != null && candidate != null) FarmRow("进入做饭空间", Glyph.Kitchen, enter, enabled = !state.submitting)
+            }
+        }
+    }
+    if (confirm && candidate != null) {
+        ConfirmDialog(
+            "就按这个安排做？", "确认后按「${strategy.label}」开始准备，已完成的步骤会保留。", "确认采用",
+            state.submitting, { confirm = false },
+            { vm.action("做饭安排已确认", onSuccess = { confirm = false; proposal = null; proposalId = null }) { vm.repository.adopt(candidate) } },
+            error = state.error,
+        )
+    }
+}
+
+@Composable
+fun PlanScreen(vm: FoodViewModel, preview: (Long) -> Unit) {
+    val plan = vm.state.schedule?.takeIf { it.state == "ACTIVE" }
+    val meal = vm.state.meal
+    val canPreview = plan != null && meal != null && meal.status == "READY" && plan.isFeasible() && plan.tasks.all { it.state == "NOT_STARTED" }
+    FarmPage(footer = if (canPreview) ({ RehearsalEntry(requireNotNull(meal), requireNotNull(plan), preview, vm.state.submitting) }) else null) {
+        if (plan == null) {
+            Notice("尚无正式计划")
+        } else {
+            meal?.let { FarmPanel(Modifier.fillMaxWidth()) { PlanSummary(it, plan) } }
+            Text("${plan.tasks.count { it.state == "COMPLETED" }} / ${plan.tasks.size} 步已完成",
+                style = MaterialTheme.typography.titleMedium)
+            ScheduleTimeline(plan)
         }
     }
 }
 
-@Composable private fun RehearsalEntry(meal:MealData,plan:ScheduleData,preview:(Long)->Unit,busy:Boolean){
-    val id=plan.planId ?: return
-    val reason=when {
-        meal.status!="READY" || plan.tasks.any{it.state!="NOT_STARTED"} -> "完整计划彩排在开工前可用。"
-        plan.state=="PROPOSED" && plan.mealVersion!=meal.version -> "请重新生成提案后彩排。"
-        plan.state !in setOf("PROPOSED","ACTIVE") || plan.solver !in setOf("FEASIBLE","OPTIMAL") ||
-            (plan.finishSeconds?:0)<=0 || plan.tasks.isEmpty() -> "本餐需要一份完整可行的计划。"
+@Composable
+private fun RehearsalEntry(meal: MealData, plan: ScheduleData, preview: (Long) -> Unit, busy: Boolean) {
+    val id = plan.planId ?: return
+    val reason = when {
+        meal.status != "READY" || plan.tasks.any { it.state != "NOT_STARTED" } -> "完整计划彩排在开工前可用。"
+        plan.state == "PROPOSED" && plan.mealVersion != meal.version -> "请重新生成提案后彩排。"
+        plan.state !in setOf("PROPOSED", "ACTIVE") || !plan.isFeasible() ||
+            (plan.finishSeconds ?: 0) <= 0 || plan.tasks.isEmpty() -> "本餐需要一份完整可行的计划。"
         else -> null
     }
-    if(reason==null)ActionButton("开饭彩排",{preview(id)},primary=false,busy=busy,icon=Glyph.Clock)
-    else Text(reason,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+    if (reason == null) FarmButton("开饭彩排", { preview(id) }, primary = false, enabled = !busy, icon = Glyph.Clock)
+    else Text(reason, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
 }
 
-@Composable private fun PlanSummary(meal:MealData,p:ScheduleData){
-    Text("开饭目标 ${displayTime(meal.serveAt)}",style=MaterialTheme.typography.titleMedium)
-    Text("预计总时长 ${p.finishSeconds?.let{clockText(it.toLong())}?:"未知"}")
-    if(p.suggestedStart.isNotBlank())Text("建议开始 ${displayTime(p.suggestedStart)}")
-    Text(if(p.finishAt.isNotBlank())"预计完成 ${displayTime(p.finishAt)}"else"预计完成时间尚未给出")
-    if((p.lateness?:0)>0)Text("预计迟到 ${((p.lateness!!+59)/60)} 分钟；必要步骤不会缩短。")
-    val equipment=p.tasks.map{it.equipment}.filter(String::isNotBlank).distinct()
-    Text("使用厨具 · ${equipment.joinToString("、").ifBlank{"未标注"}}",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-    val blockers=(listOf(p.blockedReason)+listOfNotNull(p.currentAction?.takeIf{!it.canExecute}?.reason,p.nextAction?.takeIf{!it.canExecute}?.reason)+p.tasks.filter{it.state=="RUNNING"}.map{it.blockedReason}).filter(String::isNotBlank).distinct()
-    blockers.forEach{Notice(it)}
-    val brokenTiming=p.tasks.count{it.start!=null&&it.end!=null&&it.end<it.start}
-    if(brokenTiming>0)Notice("$brokenTiming 个步骤的计划结束早于开始，请重新生成并核对排程。")
-}
-@Composable private fun TaskList(p:ScheduleData){SoftSurface(Modifier.fillMaxWidth()){
-    p.tasks.forEachIndexed{i,t->
-        if(i>0)HorizontalDivider(color=FoodColors.Line)
-        Text("${t.dish} · 步骤 ${t.order}",style=MaterialTheme.typography.titleMedium)
-        Text(t.instruction)
-        Text("${statusLabel(t.state)} · ${if(t.active)"主动操作"else"等待"} · ${clockText(t.duration.toLong())}${if(t.equipment.isNotBlank())" · ${t.equipment}"else""}",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-        if(t.start!=null)Text("计划 ${clockText(t.start.toLong())} — ${clockText((t.end?:t.start).toLong())}",style=MaterialTheme.typography.bodyMedium)
-        if(t.dependencies.isNotEmpty())Text("前置：本菜步骤 ${t.dependencies.joinToString("、")}",style=MaterialTheme.typography.bodyMedium)
-        if(t.blockedReason.isNotBlank()&&t.state=="NOT_STARTED")Text(t.blockedReason,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-        if(t.reminder.isNotBlank())Text(t.reminder,style=MaterialTheme.typography.bodyMedium)
+@Composable
+private fun PlanSummary(meal: MealData, plan: ScheduleData) {
+    val duration = plan.finishSeconds?.let { "${(it.toLong() + 59) / 60} 分钟" }
+    val finish = runCatching {
+        val time=if(plan.finishAt.isNotBlank()) LocalDateTime.parse(plan.finishAt)
+            else LocalDateTime.parse(plan.suggestedStart).plusSeconds(requireNotNull(plan.finishSeconds).toLong())
+        time.format(DateTimeFormatter.ofPattern("HH:mm"))
+    }.getOrNull()
+    Text(when {
+        finish != null -> "预计 $finish 开饭"
+        duration != null -> "大约 $duration 做好"
+        else -> "暂时排不开这一餐"
+    }, style = MaterialTheme.typography.headlineSmall)
+    if (duration != null && finish != null) Text("准备时间约 $duration", style = MaterialTheme.typography.bodyLarge, color = FarmColors.Quiet)
+    if (plan.suggestedStart.isNotBlank()) Text("建议 ${displayTime(plan.suggestedStart)} 开始", style = MaterialTheme.typography.bodyLarge)
+    if ((plan.lateness ?: 0) > 0) Text("比目标开饭时间晚 ${((plan.lateness ?: 0) + 59) / 60} 分钟", color = FarmColors.Error)
+    if (meal.status == "COOKING") {
+        val blockers = (listOf(plan.blockedReason) +
+            listOfNotNull(plan.currentAction?.takeIf { !it.canExecute }?.reason, plan.nextAction?.takeIf { !it.canExecute }?.reason))
+            .filter(String::isNotBlank).distinct()
+        blockers.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Error) }
     }
-}}
+    val brokenTiming = plan.tasks.count { it.start != null && it.end != null && it.end < it.start }
+    if (brokenTiming > 0) Text("$brokenTiming 个步骤时间有误，请重新安排。", color = FarmColors.Error)
+}

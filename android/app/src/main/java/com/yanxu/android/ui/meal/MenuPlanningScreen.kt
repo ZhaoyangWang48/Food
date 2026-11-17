@@ -1,13 +1,25 @@
 package com.yanxu.android.ui.meal
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -15,7 +27,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.*
 import com.yanxu.android.ui.catalog.marketRegions
@@ -23,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.math.BigDecimal
 import java.util.UUID
 
 /** Server-backed draft; only the final review applies the official menu. */
@@ -42,26 +55,26 @@ import java.util.UUID
     var hydratedAnswers by rememberSaveable(meal.id){mutableStateOf("{}")}
     var formEdited by rememberSaveable(meal.id){mutableStateOf(false)}
     var requestEdited by rememberSaveable(meal.id){mutableStateOf(false)}
-    var occasion by rememberSaveable(meal.id){mutableStateOf(meal.occasion)}
-    var budget by rememberSaveable(meal.id){mutableStateOf(meal.budget.orEmpty())}
-    var serveAt by rememberSaveable(meal.id){mutableStateOf(meal.serveAt)}
     var available by rememberSaveable(meal.id){mutableStateOf("")}
     var regionCode by rememberSaveable(meal.id){mutableStateOf("110000")}
     var channel by rememberSaveable(meal.id){mutableStateOf("FARMERS_RETAIL")}
     var notes by rememberSaveable(meal.id){mutableStateOf("")}
-    var style by rememberSaveable(meal.id){mutableStateOf("清爽家常")}
     var request by rememberSaveable(meal.id){mutableStateOf("")}
     var showCandidates by rememberSaveable(meal.id){mutableStateOf(false)}
     var candidateSearch by rememberSaveable(meal.id){mutableStateOf("")}
     var showAdjustments by rememberSaveable(meal.id){mutableStateOf(false)}
     var showExtraConditions by rememberSaveable(meal.id){mutableStateOf(false)}
     var changeExplanation by rememberSaveable(meal.id){mutableStateOf<String?>(null)}
-    var lockedRemoval by rememberSaveable(meal.id){mutableStateOf<Long?>(null)}
+    var replacementTarget by rememberSaveable(meal.id){mutableStateOf<Long?>(null)}
+    var previewRequest by rememberSaveable(meal.id){mutableStateOf<String?>(null)}
     var portion by rememberSaveable(meal.id){mutableStateOf("")}
     var countEditor by rememberSaveable(meal.id){mutableStateOf(false)}
     var targetCount by rememberSaveable(meal.id){mutableStateOf(meal.targetDishCount?.toString().orEmpty())}
     var detailId by rememberSaveable(meal.id){mutableStateOf<Long?>(null)}
     var showCare by rememberSaveable(meal.id){mutableStateOf(false)}
+    var showFoodLabelPicker by rememberSaveable(meal.id){mutableStateOf(false)}
+    var labelIngredientId by rememberSaveable(meal.id){mutableLongStateOf(-1)}
+    var labelIngredientName by rememberSaveable(meal.id){mutableStateOf("")}
     val session=sessionJson?.let(::JSONObject)
     val stage=session?.str("stage").orEmpty()
     val recipeScope=RecipeScope.fromSession(session?.str("recipeScope"))
@@ -75,10 +88,9 @@ import java.util.UUID
     val canMutateDraft=!busy&&!awaitingConfirmation
     val canControlRun=!loading&&!submitting&&!awaitingConfirmation&&meal.canEditArrangement()
     val root="/meals/${meal.id}/menu-sessions"
-    val stages=listOf("SCENE","CONSTRAINTS","ANCHORS","REFINE","REVIEW")
-    val stageIndex=stages.indexOf(stage).coerceAtLeast(0)
-    val stageLabels=listOf("场合与风格","本餐条件","挑主菜","调整菜单","最终回顾")
-    val stageQuestions=listOf("这次想怎样一起吃饭？","核对人数、预算和开饭时间","挑一两道想保留的主菜，也可直接生成初案","保留喜欢的菜，再按需要调整","看看这桌菜是否合适，再进入采购")
+    // The server stages remain a protocol detail. Existing answers are never overwritten
+    // while traversing the two setup stages; only the explicit final action applies a menu.
+    val preparing = stage in setOf("SCENE", "CONSTRAINTS") || (stage == "ANCHORS" && session?.list("items").isNullOrEmpty())
 
     LaunchedEffect(formEdited,requestEdited){dirty(formEdited||requestEdited)}
 
@@ -95,7 +107,7 @@ import java.util.UUID
                 val updated=if(!rememberOperation||(current?.optLong("id")==receipt.optLong("id")&&receipt.optLong("version")<current.optLong("version")))LocalApi.objectRequest("GET","$root/latest")else receipt
                 if(current==null||menuSessionResponseAccepted(current.optLong("id"),current.optLong("version"),updated.optLong("id"),updated.optLong("version")))sessionJson=updated.toString()
                 pendingPath="";pendingBody=""
-                if(!showCare&&body.str("action") in setOf("ANSWER","REMOVE","LOCK","SELECT_ANCHOR","REPLACE","ADJUST_PORTIONS","SET_DISH_COUNT") && updated.str("runStatus")!="RUNNING" && updated.textList("changes").isNotEmpty())changeExplanation=updated.textList("changes").joinToString("\n")
+                if(!showCare&&body.str("action") in setOf("REPLACE","SET_DISH_COUNT") && updated.str("runStatus")!="RUNNING" && updated.textList("changes").isNotEmpty())changeExplanation=updated.textList("changes").joinToString("\n")
                 if(body.str("action")=="ANSWER"){
                     if(body.has("answer"))formEdited=false
                     if(body.str("text").isNotBlank()&&body.str("text")==request){request="";requestEdited=false}
@@ -166,9 +178,8 @@ import java.util.UUID
                 val prior=previous.str(key).ifBlank{fallback}
                 return if(formEdited&&current!=prior)current else a.str(key).ifBlank{fallback}
             }
-            occasion=merge(occasion,"occasion",meal.occasion);budget=merge(budget,"budgetAmount");serveAt=merge(serveAt,"serveAt")
             available=merge(available,"availableMinutes");regionCode=merge(regionCode,"regionCode","110000")
-            channel=merge(channel,"channel","FARMERS_RETAIL");notes=merge(notes,"notes");style=merge(style,"style","清爽家常")
+            channel=merge(channel,"channel","FARMERS_RETAIL");notes=merge(notes,"notes")
             hydratedAnswers=a.toString()
         }
         scroll.scrollTo(0)
@@ -179,6 +190,9 @@ import java.util.UUID
             catch(e:CancellationException){throw e}
             catch(e:Exception){error=readableError(e)}
         }
+    }
+    LaunchedEffect(stage, loading, submitting, awaitingConfirmation, sessionStale, error) {
+        if (preparing && canMutateDraft && error == null) turn("ANSWER")
     }
     if(showCare&&session!=null&&stage in setOf("REFINE","REVIEW")){
         Dialog(onDismissRequest={showCare=false},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
@@ -198,219 +212,431 @@ import java.util.UUID
             onRetryPending={if(pendingBody.isNotBlank())commit(pendingPath,JSONObject(pendingBody),false)},
             onRefresh={reload++;vm.refresh()},onBack={showCare=false},
             onEditPeople={showCare=false;onEditPeople?.invoke(null)?:navigate("editPeople")},
-            onEditMenu={showCare=false})
+            onEditMenu={showCare=false},
+            onReviewMenu={showCare=false;if(stage=="REFINE")turn("REVIEW")},
+            onReviewIngredient={ingredientId,name->showCare=false;labelIngredientId=ingredientId;labelIngredientName=name})
         }
     }
-    Column(Modifier.fillMaxSize()){
-        PageColumn(modifier=Modifier.weight(1f),state=scroll){
-        Text(meal.title,style=MaterialTheme.typography.headlineLarge)
-        if(error!=null)Notice(error!!){reload++}
-        if(pendingBody.isNotBlank()&&!submitting&&!loading){
-            Text("上次提交结果尚未确认。新增、替换、锁定和采用已暂停；输入与原操作编号已保留，请先核实上次操作。",color=FoodColors.Secondary)
-            ActionButton("查询并重试上次操作",{commit(pendingPath,JSONObject(pendingBody),false)},primary=false)
+    if(labelIngredientId>0) FoodLabelEditor(meal.id,meal.version,labelIngredientId,labelIngredientName,
+        onClose={labelIngredientId=-1}, onSaved={labelIngredientId=-1;reload++;vm.refresh()}, onRefresh={vm.refresh()})
+    if(showFoodLabelPicker) FoodLabelIngredientPicker(onClose={showFoodLabelPicker=false}, onSelect={ingredientId,name->
+        showFoodLabelPicker=false;labelIngredientId=ingredientId;labelIngredientName=name
+    })
+
+    val selected = session?.list("items").orEmpty()
+    fun openRecipe(item: JSONObject) {
+        detailId = item.optLong("recipeId")
+        portion = numberText(item.str("servings"))
+    }
+    val footer: (@Composable () -> Unit)? = if (session == null || preparing) null else ({
+        when (stage) {
+            "APPLIED" -> FarmButton("查看采购清单", { navigate("shopping") }, icon = Glyph.Arrow, large = true)
+            "ANCHORS" -> FarmButton("就做这一桌", { turn("REVIEW") }, enabled = canMutateDraft && selected.isNotEmpty(), busy = submitting, icon = Glyph.Check, large = true)
+            "REFINE" -> FarmButton("就做这一桌", { turn("REVIEW") }, enabled = canMutateDraft && selected.isNotEmpty(), busy = submitting, icon = Glyph.Check, large = true)
+            "REVIEW" -> FarmButton("确认菜单，去采购", {
+                commit("$root/${session.optLong("id")}/apply", JSONObject().put("operationKey", UUID.randomUUID().toString())
+                    .put("expectedSessionVersion", session.optLong("version")).put("expectedMealVersion", session.optLong("mealVersion")))
+            }, enabled = canMutateDraft && session.optJSONObject("review")?.optBoolean("canApply") == true,
+                busy = submitting, icon = Glyph.Check, large = true)
         }
-        if(loading)BusyState()
-        if(!meal.canEditArrangement())Notice(meal.capabilities?.editArrangementReason?:"本餐已进入做饭或结束状态，菜单仅供查看。")
-        if(session!=null){
-            if(stage=="APPLIED"){
-                Text("这份菜单已经采用",style=MaterialTheme.typography.titleLarge)
-                ActionButton("查看采购清单",{navigate("shopping")},icon=Glyph.Arrow)
-                if(meal.canEditArrangement())ActionButton("重新规划本餐菜单",{commit(root,JSONObject(newMenuSessionFields(UUID.randomUUID().toString(),meal.version)))},primary=false,enabled=canMutateDraft)
-            }else{
-                SoftSurface(Modifier.fillMaxWidth()){
-                    Text("${stageIndex+1} / 5 · ${stageLabels[stageIndex]}",style=MaterialTheme.typography.titleLarge)
-                    Text(stageQuestions[stageIndex],style=MaterialTheme.typography.bodyLarge)
-                    Text(if(session.str("mode")=="AI")"草稿 · AI 建议，已按条件校验"else"草稿 · 规则建议，可手动调整",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
-                    if(stage!="SCENE")Text("$occasion · $style · ${meal.participants.size} 人",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                    session.str("message").takeIf(String::isNotBlank)?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
+    })
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Reserve a stable band for the summary, actions and footer, then give the dishes
+        // the remaining height. Small screens and large type retain natural scrolling.
+        val rowCount = ((selected.size + 1) / 2).coerceIn(1, 3)
+        val dishArtHeight = ((maxHeight - 320.dp) / rowCount - 54.dp).coerceIn(112.dp, 118.dp)
+        val fewDishHeight = ((maxHeight - 330.dp) / selected.size.coerceAtLeast(1)).coerceIn(150.dp, 226.dp)
+        FarmPage(state = scroll, footer = footer) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("${meal.occasion} · ${meal.participants.size} 人", style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if(sessionStale){
-                    Notice("本餐资料、厨房或价格已变化，请保留当前选择并重新检查条件。")
-                    ActionButton("同步本餐最新条件",{turn("REBASE")},primary=false,enabled=canControlRun)
-                }
-                Text("选菜范围：${recipeScope.label} · 切换会保留已选菜、锁定和份量",color=FoodColors.Secondary)
-                if(switchingRecipeScope&&submitting){Text("正在切换选菜范围…",color=FoodColors.Secondary);BusyState()}
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    RecipeScope.entries.forEach{value->TextButton(enabled=canMutateDraft&&value!=recipeScope,onClick={
-                        turn("SET_RECIPE_SCOPE",extra=JSONObject().put("recipeScope",value.name))
-                    }){Text(value.label)}}
-                }
-                if(recipeScope==RecipeScope.FEATURED){
-                    Text("候选按本餐人员与厨房条件筛选；不足时可切换全部，不会自动扩大范围。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
-                }
-                if(stage !in setOf("REFINE","REVIEW"))session.optJSONObject("review")?.textList("warnings")?.forEach{
-                    Text(it,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
-                }
-                if(stage in setOf("REFINE","REVIEW")){
-                    ActionButton("一桌照顾",{showCare=true},primary=false,enabled=!loading&&!running&&!awaitingConfirmation&&!submitting)
-                    Text("本餐 ${meal.participants.size} 位人员 · 使用同一份有序快照",color=FoodColors.Secondary)
-                    TextButton(enabled=canMutateDraft,onClick={onEditPeople?.invoke(occasionPeopleSuggestion(occasion))?:navigate("editPeople")}){Text("编辑用餐人员")}
-                }
-                when(stage){
-                    "SCENE"->{
-                        MealGuestControls(vm=vm,occasion=occasion,style=style,enabled=canMutateDraft,onEditPeople={count->onEditPeople?.invoke(count)?:navigate("editPeople")})
-                        SoftSurface(Modifier.fillMaxWidth()){
-                            val sceneChoices=(session.list("choices").map{it.str("value")}+"商务宴请").distinct()
-                            sceneChoices.chunked(2).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                row.forEach{value->ActionButton(value,{occasion=if(value=="自定义")""else value;markFormEdited()},Modifier.weight(1f),primary=false,enabled=canMutateDraft)}
-                                if(row.size==1)Spacer(Modifier.weight(1f))
-                            }}
-                            if(occasion.isBlank()||occasion !in sceneChoices)InputField("场合或节日（可自行补充）",occasion,{occasion=it;markFormEdited()},enabled=canMutateDraft)else Text("已选：$occasion",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                            if(canMutateDraft)ChoiceField("这餐的风格",style,listOf("清爽家常","省时省锅","丰盛待客").map{it to it}){style=it;markFormEdited()}else Text("这餐的风格：$style")
-                            Text("场合与风格在这里设置，后面直接挑菜。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+                TextButton(onClick = { navigate("editMeal") }, enabled = !submitting && !loading && !awaitingConfirmation) { Text("修改") }
+            }
+            error?.let { Notice(it) { reload++ } }
+            if (awaitingConfirmation && !submitting && !loading) {
+                Notice("上次操作结果还未确认，请重试核对。")
+                FarmButton("核对上次操作", { commit(pendingPath, JSONObject(pendingBody), false) }, primary = false)
+            }
+            if (loading || preparing) {
+                BusyState()
+                Text("正在为这一餐搭配菜品", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            }
+            if (!meal.canEditArrangement()) Notice(meal.capabilities?.editArrangementReason ?: "制作已开始，菜单仅供查看。")
+            if (meal.canEditArrangement()) FarmRow("核对商品配料", Glyph.Leaf, { showFoodLabelPicker = true },
+                "如使用油或酱料，可对照实际包装填写", enabled = !loading && !submitting && !running && !awaitingConfirmation)
+            if (sessionStale) {
+                Notice("本餐条件已变化，请同步后继续。")
+                FarmButton("同步本餐最新条件", { turn("REBASE") }, primary = false, enabled = canControlRun)
+            }
+            if (session != null && !preparing) {
+                if (selected.isNotEmpty()) MenuSelectionGrid(selected, dishArtHeight, fewDishHeight, ::openRecipe)
+                else if (!loading) Text("还没有菜，先加一道喜欢的。", style = MaterialTheme.typography.bodyLarge)
+                if (stage == "APPLIED") {
+                    Text("已确认 · ${selected.size} 道菜", color = FarmColors.OliveDark)
+                    if (meal.canEditArrangement()) FarmButton("调整这桌菜", {
+                        commit(root, JSONObject(newMenuSessionFields(UUID.randomUUID().toString(), meal.version)))
+                    }, primary = false, enabled = canMutateDraft)
+                } else {
+                    if (stage == "REVIEW") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("菜单草稿 · 待确认", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+                            TextButton(onClick = { turn("BACK") }, enabled = canMutateDraft) { Text("继续挑选和更换") }
+                        }
+                        session.optJSONObject("review")?.let { MenuReview(it, true) }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FarmButton("加一道菜", { showCandidates = true }, Modifier.weight(1f), primary = false, enabled = canMutateDraft, icon = Glyph.Plus)
+                            FarmButton("调整搭配", { showAdjustments = true }, Modifier.weight(1f), primary = false, enabled = canMutateDraft, icon = Glyph.Settings)
                         }
                     }
-                    "CONSTRAINTS"->{
-                        Text("已带入 ${meal.participants.size} 位人员与本餐安排，确认需要修改的条件即可。",color=FoodColors.Secondary,style=MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick={onEditPeople?.invoke(occasionPeopleSuggestion(occasion))?:navigate("editPeople")},enabled=canMutateDraft){Text("查看或修改用餐人员")}
-                        SoftSurface(Modifier.fillMaxWidth()){
-                            InputField("预算（元，可不填）",budget,{budget=it;markFormEdited()},numeric=true,enabled=canMutateDraft)
-                            if(canMutateDraft)DateTimeField(serveAt){serveAt=it;markFormEdited()}else Text("开饭时间：${displayTime(serveAt)}",color=FoodColors.Secondary)
-                            TextButton(onClick={showExtraConditions=!showExtraConditions}){Text(if(showExtraConditions)"收起其他条件"else"时间、地区与其他期望")}
-                            if(showExtraConditions){
-                                InputField("最多可投入时间（分钟，可不填）",available,{available=it;markFormEdited()},numeric=true,enabled=canMutateDraft)
-                                if(canMutateDraft)ChoiceField("本餐地区",regionCode,marketRegions){regionCode=it;markFormEdited()}else Text("本餐地区：${marketRegions.find{it.first==regionCode}?.second?:regionCode}",color=FoodColors.Secondary)
-                                if(canMutateDraft)ChoiceField("采购渠道",channel,marketChannels){channel=it;markFormEdited()}else Text("采购渠道：${marketChannels.find{it.first==channel}?.second?:channel}",color=FoodColors.Secondary)
-                                InputField("其他期望",notes,{notes=it;markFormEdited()},multiline=true,enabled=canMutateDraft)
-                            }
-                            Text("${marketRegions.find{it.first==regionCode}?.second?:regionCode} · ${marketChannels.find{it.first==channel}?.second?:channel}；厨具按默认厨房检查。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                        }
-                    }
-                    "ANCHORS"->{
-                        TextButton(enabled=canMutateDraft,onClick={targetCount=(session.optJSONObject("answers")?.optInt("targetDishCount")?.takeIf{it>0}?:meal.targetDishCount?:3).toString();countEditor=true}){Text("计划 ${session.optJSONObject("answers")?.optInt("targetDishCount")?.takeIf{it>0}?:meal.targetDishCount?:3} 道菜 · 修改数量")}
-                        val selected=session.list("items")
-                        if(selected.isNotEmpty()){
-                            Text("已选主菜 · ${selected.size} 道",style=MaterialTheme.typography.titleLarge)
-                            MenuSelectionGrid(selected,canMutateDraft,
-                                onRemove={item->if(item.optBoolean("locked"))lockedRemoval=item.optLong("recipeId")else turn("REMOVE",recipeId=item.optLong("recipeId"))},
-                                onLock={item->turn("LOCK",recipeId=item.optLong("recipeId"),extra=JSONObject().put("locked",!item.optBoolean("locked")))},
-                                onDetail={item->detailId=item.optLong("recipeId");portion=numberText(item.str("servings"))})
-                        }
-                        Text("可选主菜",style=MaterialTheme.typography.titleLarge)
-                        Text("添加的主菜会锁定保留；未选的菜不会加入菜单。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                        InputField("搜索菜名",candidateSearch,{candidateSearch=it})
-                        val availableCandidates=candidateItems.filter{candidate->selected.none{it.optLong("recipeId")==candidate.optLong("recipeId")}&&candidate.str("name").contains(candidateSearch)}
-                        if(availableCandidates.isEmpty())Text("没有匹配的可选菜品",color=FoodColors.Secondary)
-                        RecipeTileGrid(availableCandidates,{it.optLong("recipeId")}){item->RecipeTile(item.str("name"),listOf(
-                            RecipeTileAction("加入",canMutateDraft){turn("SELECT_ANCHOR",recipeId=item.optLong("recipeId"))},
-                            RecipeTileAction("详情"){detailId=item.optLong("recipeId")}),assetKey=item.str("assetKey"),warnings=item.list("warnings").map{it.restrictionIssueText()})}
-                    }
-                    "REFINE","REVIEW"->{
-                        if(stage=="REVIEW")session.optJSONObject("review")?.let{MenuReview(it)}
-                        val selected=session.list("items")
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("本餐菜单 · ${selected.size} 道",style=MaterialTheme.typography.titleLarge);TextButton(enabled=canMutateDraft,onClick={targetCount=selected.size.coerceAtLeast(1).toString();countEditor=true}){Text("修改菜数")}}
-                        if(selected.isEmpty())Notice("当前菜单没有菜品，请添加喜欢的菜，或返回挑主菜后生成初案。")
-                        MenuSelectionGrid(selected,canMutateDraft,
-                            onRemove={item->if(item.optBoolean("locked"))lockedRemoval=item.optLong("recipeId")else turn("REMOVE",recipeId=item.optLong("recipeId"))},
-                            onLock={item->turn("LOCK",recipeId=item.optLong("recipeId"),extra=JSONObject().put("locked",!item.optBoolean("locked")))},
-                            onDetail={item->detailId=item.optLong("recipeId");portion=numberText(item.str("servings"))})
-                        if(stage=="REFINE"){
-                            ActionButton(if(showCandidates)"收起可选菜品"else"再加一道菜",{showCandidates=!showCandidates},primary=false,enabled=canMutateDraft,icon=Glyph.Plus)
-                            if(showCandidates){
-                                InputField("搜索菜名",candidateSearch,{candidateSearch=it})
-                                val availableCandidates=candidateItems.filter{candidate->selected.none{it.optLong("recipeId")==candidate.optLong("recipeId")}&&candidate.str("name").contains(candidateSearch)}
-                                if(availableCandidates.isEmpty())Text("没有匹配的可选菜品",color=FoodColors.Secondary)
-                                RecipeTileGrid(availableCandidates,{it.optLong("recipeId")}){item->RecipeTile(item.str("name"),listOf(
-                                    RecipeTileAction("加入",canMutateDraft){turn("SELECT_ANCHOR",recipeId=item.optLong("recipeId"))},
-                                    RecipeTileAction("详情"){detailId=item.optLong("recipeId")}),assetKey=item.str("assetKey"),warnings=item.list("warnings").map{it.restrictionIssueText()})}
-                            }
-                            SoftSurface(Modifier.fillMaxWidth()){
-                                TextButton(onClick={showAdjustments=!showAdjustments}){Text(if(showAdjustments)"收起助手调整"else"让助手帮我调整")}
-                                if(showAdjustments){
-                                    listOf("便宜些","少炒锅","补蔬菜","不辣","精简菜单").chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                        row.forEach{label->TextButton(modifier=Modifier.weight(1f),onClick={turn("ANSWER",extra=JSONObject().put("text",if(label=="精简菜单")"精简"else label))},enabled=canMutateDraft){Text(label)}}
-                                        if(row.size==1)Spacer(Modifier.weight(1f))
-                                    }}
-                                    InputField("告诉助手你的想法",request,{request=it;markRequestEdited()},multiline=true,enabled=canMutateDraft)
-                                    ActionButton("按要求调整",{turn("ANSWER",extra=JSONObject().put("text",request))},primary=false,enabled=canMutateDraft&&request.isNotBlank())
-                                    ActionButton("让 AI 理解并调整",{turn("ANSWER",extra=JSONObject().put("text",request).put("useAi",true))},primary=false,enabled=canMutateDraft&&request.isNotBlank(),icon=Glyph.Chef)
-                                    Text("仅点击 AI 调整才请求已配置的模型；不可用时保留菜单，可继续手动调整。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                                }
-                            }
-                            session.optJSONObject("review")?.let{MenuReview(it)}
-                        }
+                    if (stage != "REVIEW") FarmRow("看看每个人的饮食要求", Glyph.People, { showCare = true },
+                        enabled = !loading && !submitting && !running && stage == "REFINE")
+                    if (running) {
+                        Text("正在整理建议，已选菜会保留。", color = FarmColors.Quiet)
+                        BusyState()
+                        FarmButton("停止等待，保留当前方案", { turn("CANCEL_RUN") }, primary = false, enabled = canControlRun)
                     }
                 }
-                if(running){
-                    Text("正在整理建议，你已选的菜会保留。",color=FoodColors.Secondary);BusyState()
-                    ActionButton("停止等待，保留当前方案",{turn("CANCEL_RUN")},primary=false,enabled=canControlRun)
-                }
-                if(stageIndex>0)ActionButton("返回上一步",{turn("BACK")},primary=false,enabled=canMutateDraft&&pendingBody.isBlank())
             }
         }
-        }
-        if(session!=null&&stage!="APPLIED")Box(Modifier.fillMaxWidth().background(FoodColors.Surface).padding(horizontal=20.dp).padding(top=8.dp,bottom=12.dp)){
-                when(stage){
-                    "SCENE"->ActionButton("继续：本餐条件",{turn("ANSWER",JSONObject().put("occasion",occasion).put("style",style))},enabled=canMutateDraft&&occasion.isNotBlank()&&pendingBody.isBlank(),icon=Glyph.Arrow)
-                    "CONSTRAINTS"->ActionButton("继续：挑主菜",{
-                        try{
-                            val answer=JSONObject().put("occasion",occasion).put("style",style).put("budgetAmount",nonNegativeNumber(budget,"预算")?:JSONObject.NULL).put("clearBudget",budget.isBlank()).put("serveAt",serveAt.ifBlank{null}?:JSONObject.NULL).put("clearServeAt",serveAt.isBlank()).put("clearAvailableMinutes",available.isBlank()).put("regionCode",regionCode).put("channel",channel).put("notes",notes)
-                            if(available.isNotBlank())answer.put("availableMinutes",available.toIntOrNull()?.takeIf{it in 1..1440}?:throw IllegalArgumentException("可投入时间须为 1–1440 分钟"))
-                            turn("ANSWER",answer)
-                        }catch(e:Exception){error=readableError(e)}
-                    },enabled=canMutateDraft&&pendingBody.isBlank(),icon=Glyph.Arrow)
-                    "ANCHORS"->ActionButton("生成菜单初案",{turn("ANSWER") },enabled=canMutateDraft&&pendingBody.isBlank(),icon=Glyph.Arrow)
-                    "REFINE"->ActionButton("回顾整份菜单",{turn("REVIEW")},enabled=canMutateDraft&&pendingBody.isBlank(),icon=Glyph.Arrow)
-                    "REVIEW"->ActionButton("采用菜单，进入采购",{commit("$root/${session.optLong("id")}/apply",JSONObject().put("operationKey",UUID.randomUUID().toString()).put("expectedSessionVersion",session.optLong("version")).put("expectedMealVersion",session.optLong("mealVersion")))},enabled=canMutateDraft&&pendingBody.isBlank()&&session.optJSONObject("review")?.optBoolean("canApply")==true,icon=Glyph.Check)
+    }
+    if (showCandidates && session != null && stage in setOf("ANCHORS", "REFINE")) {
+        PersonPanel("加一道菜", { showCandidates = false }) {
+            val candidates = candidateItems.filter { candidate -> selected.none { it.optLong("recipeId") == candidate.optLong("recipeId") } && candidate.str("name").contains(candidateSearch.trim()) }
+            BoxWithConstraints(Modifier.fillMaxSize().widthIn(max = 640.dp).padding(horizontal = 16.dp)) {
+                val columns = if (LocalDensity.current.fontScale > 1.7f && maxWidth < 360.dp) 1 else 2
+                LazyColumn(Modifier.fillMaxSize().testTag("menu-candidate-list"), contentPadding = PaddingValues(vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { InputField("搜索菜名", candidateSearch, { candidateSearch = it }) }
+                    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RecipeScope.entries.forEach { value ->
+                            FarmButton(value.label, { turn("SET_RECIPE_SCOPE", extra = JSONObject().put("recipeScope", value.name)) },
+                                Modifier.weight(1f), primary = value == recipeScope, enabled = canMutateDraft && value != recipeScope)
+                        }
+                    } }
+                    item { Text("按本餐人员和厨房条件筛选", style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet) }
+                    if (candidates.isEmpty()) item { Text("当前条件下没有匹配的菜品", color = FarmColors.Quiet) }
+                    items(candidates.chunked(columns), key = { row -> row.first().getLong("recipeId") }) { row ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { candidate -> key(candidate.getLong("recipeId")) {
+                                Box(Modifier.weight(1f)) {
+                                    MenuDishTile(candidate.str("name"), candidate.str("assetKey"), candidate.str("role"), false, "加入", canMutateDraft,
+                                        onClick = { turn("SELECT_ANCHOR", recipeId = candidate.optLong("recipeId"), extra = JSONObject().put("locked", false)); showCandidates = false },
+                                        onDetails = { openRecipe(candidate) })
+                                }
+                            } }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
+            }
         }
     }
-    if(countEditor)AlertDialog(onDismissRequest={countEditor=false},title={Text("计划菜品数量")},text={Column{InputField("菜品数量（1–12 道）",targetCount,{targetCount=it},numeric=true);Text("助手会按数量调整，并保留锁定的菜。",color=FoodColors.Secondary)}},confirmButton={TextButton(enabled=canMutateDraft&&targetCount.toIntOrNull()?.takeIf{it in 1..12}!=null,onClick={turn("SET_DISH_COUNT",JSONObject().put("targetDishCount",targetCount.toInt()));countEditor=false}){Text("调整数量")}},dismissButton={TextButton(onClick={countEditor=false}){Text("取消")}},containerColor=FoodColors.Surface)
-    changeExplanation?.let{message->AlertDialog(onDismissRequest={changeExplanation=null},title={Text("菜单已调整")},text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){Text(message)}},confirmButton={TextButton(onClick={changeExplanation=null}){Text("知道了")}},containerColor=FoodColors.Surface)}
-    lockedRemoval?.let{id->
-        ConfirmDialog("先解锁这道菜？","锁定表示必须保留。解锁后你可以再次点击取消，将它移出菜单。","解锁这道菜",busy=submitting,onDismiss={lockedRemoval=null},onConfirm={if(canMutateDraft){turn("LOCK",recipeId=id,extra=JSONObject().put("locked",false));lockedRemoval=null}})
+    if (showAdjustments && session != null && stage in setOf("ANCHORS", "REFINE")) {
+        PersonPanel("调整这桌菜", { showAdjustments = false }) {
+            FarmPage {
+                Text("这次想怎么调整？", style = MaterialTheme.typography.titleLarge)
+                if (stage == "ANCHORS") FarmButton("围绕已选重新搭配", { turn("ANSWER"); showAdjustments = false }, primary = false, enabled = canMutateDraft)
+                if (stage == "REFINE") {
+                    listOf("便宜些", "少炒锅", "补蔬菜", "不辣", "精简一道", "清淡一点").chunked(2).forEach { choices ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            choices.forEach { label -> FarmButton(label, { previewRequest = label }, Modifier.weight(1f), primary = false, enabled = canMutateDraft) }
+                        }
+                    }
+                    InputField("告诉助手你的想法（可选）", request, { request = it; markRequestEdited() }, multiline = true, enabled = canMutateDraft)
+                    FarmButton("预览调整建议", { previewRequest = request }, primary = false, enabled = canMutateDraft && request.isNotBlank() && request.length <= 500)
+                }
+                FarmRow("调整菜数", Glyph.List, { targetCount = selected.size.coerceAtLeast(1).toString(); countEditor = true }, enabled = canMutateDraft)
+                FarmExpandable("更多搭配条件", Glyph.Settings, showExtraConditions, { showExtraConditions = !showExtraConditions }) {
+                    Text("场合、人员、日期与预算", style = MaterialTheme.typography.titleMedium)
+                    FarmButton("修改本餐安排", { showAdjustments = false; navigate("editMeal") }, primary = false, enabled = canMutateDraft)
+                    InputField("最多可投入时间（分钟，可不填）", available, { available = it; markFormEdited() }, numeric = true, enabled = canMutateDraft)
+                    ChoiceField("本餐地区", regionCode, marketRegions) { regionCode = it; markFormEdited() }
+                    ChoiceField("采购渠道", channel, marketChannels) { channel = it; markFormEdited() }
+                    InputField("其他期望", notes, { notes = it; markFormEdited() }, multiline = true, enabled = canMutateDraft)
+                    FarmButton("按这些条件重新搭配", {
+                        try {
+                            val answer = JSONObject().put("clearAvailableMinutes", available.isBlank()).put("regionCode", regionCode).put("channel", channel).put("notes", notes)
+                            if (available.isNotBlank()) answer.put("availableMinutes", available.toIntOrNull()?.takeIf { it in 1..1440 } ?: throw IllegalArgumentException("可投入时间须为 1–1440 分钟"))
+                            turn("ANSWER", answer); showAdjustments = false
+                        } catch (e: Exception) { error = readableError(e); showAdjustments = false }
+                    }, enabled = canMutateDraft)
+                }
+                session.optJSONObject("review")?.let { MenuReview(it, false) }
+            }
+        }
+    }
+    if(countEditor)AlertDialog(onDismissRequest={countEditor=false},title={Text("计划菜品数量")},text={Column{InputField("菜品数量（1–12 道）",targetCount,{targetCount=it},numeric=true);Text("调整菜数时会保留你指定的菜。",color=FarmColors.Quiet)}},confirmButton={TextButton(enabled=canMutateDraft&&targetCount.toIntOrNull()?.takeIf{it in 1..12}!=null,onClick={turn("SET_DISH_COUNT",JSONObject().put("targetDishCount",targetCount.toInt()));countEditor=false}){Text("调整数量")}},dismissButton={TextButton(onClick={countEditor=false}){Text("取消")}},containerColor=FarmColors.Surface)
+    changeExplanation?.let{message->AlertDialog(onDismissRequest={changeExplanation=null},title={Text("菜单已调整")},text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){Text(message)}},confirmButton={TextButton(onClick={changeExplanation=null}){Text("知道了")}},containerColor=FarmColors.Surface)}
+    if(previewRequest!=null&&session!=null&&stage=="REFINE"){
+        val text=requireNotNull(previewRequest)
+        val sessionId=session.getLong("id")
+        val expected=session.getLong("version")
+        MenuAdjustmentPreview("$root/$sessionId/adjustment-preview",expected,text,canMutateDraft,onDismiss={previewRequest=null},
+            onApply={previewRequest=null;showAdjustments=false;turn("ANSWER",extra=JSONObject().put("text",text))},
+            onAskAi={previewRequest=null;showAdjustments=false;turn("ANSWER",extra=JSONObject().put("text",text).put("useAi",true))})
     }
     detailId?.let{id->
         val selected=session?.list("items")?.firstOrNull{it.optLong("recipeId")==id}
-        RecipeReadDialog(id,menuActions=if(selected==null)null else ({
-            error?.let{Notice(it)}
-            if(awaitingConfirmation)Text("上次修改结果尚未确认，关闭详情后可查询并重试原操作。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-            Text("本餐 ${numberText(selected.str("servings"))} 份${if(selected.optBoolean("locked"))" · 已锁定"else""}",style=MaterialTheme.typography.titleMedium)
-            selected.str("reason").takeIf(String::isNotBlank)?.let{Text(it,color=FoodColors.Secondary)}
-            if(stage in setOf("ANCHORS","REFINE","REVIEW")){
-                if(selected.optBoolean("locked")){
-                    Text("解锁后可以修改份量或替换这道菜。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-                    TextButton(enabled=canMutateDraft,onClick={turn("LOCK",recipeId=id,extra=JSONObject().put("locked",false));detailId=null}){Text("解锁")}
-                }else{
-                    InputField("本餐份量（份）",portion,{portion=it},numeric=true,enabled=canMutateDraft)
-                    ActionButton("保存份量",{try{turn("ADJUST_PORTIONS",recipeId=id,extra=JSONObject().put("servings",positiveNumber(portion,"份量")));detailId=null}catch(e:Exception){error=readableError(e)}},primary=false,enabled=canMutateDraft)
-                    if(stage=="REFINE")TextButton(enabled=canMutateDraft,onClick={turn("REPLACE",recipeId=id);detailId=null}){Text("换一道")}
+        val candidate=candidateItems.firstOrNull{it.optLong("recipeId")==id}
+        val canEditSelected=stage in setOf("ANCHORS","REFINE","REVIEW")
+        val canAdd=candidate!=null&&stage in setOf("ANCHORS","REFINE")
+        val menuActions:(@Composable ColumnScope.()->Unit)?=when{
+            selected!=null&&canEditSelected -> ({
+                var more by rememberSaveable(id){mutableStateOf(false)}
+                val locked=selected.optBoolean("locked")
+                Text("本餐用量",style=MaterialTheme.typography.titleLarge)
+                if(locked)Text("${numberText(selected.str("servings"))} 份 · 已保留",style=MaterialTheme.typography.titleMedium)
+                else MenuPortionControls(portion,{portion=it},canMutateDraft,onSave={
+                    turn("ADJUST_PORTIONS",recipeId=id,extra=JSONObject().put("servings",positiveNumber(portion,"份量")))
+                    detailId=null
+                })
+                if (!locked) FarmButton("换一道菜", { replacementTarget = id; detailId = null }, primary = false, enabled = canMutateDraft)
+                FarmExpandable("更多操作",Glyph.Settings,more,{more=!more}){
+                    TextButton(enabled=canMutateDraft,onClick={turn("LOCK",recipeId=id,extra=JSONObject().put("locked",!locked))}){
+                        Text(if(locked)"取消保留" else "保留这道菜")
+                    }
+                    if(!locked){
+                        TextButton(enabled=canMutateDraft,onClick={turn("REMOVE",recipeId=id);detailId=null}){Text("移出菜单")}
+                    }
                 }
+            })
+            canAdd -> ({
+                FarmButton("加入本餐",{turn("SELECT_ANCHOR",recipeId=id,extra=JSONObject().put("locked",false));detailId=null},enabled=canMutateDraft,icon=Glyph.Plus)
+            })
+            else -> null
+        }
+        RecipeReadDialog(id,menuActions){detailId=null}
+    }
+    replacementTarget?.let{id->
+        if(session!=null&&stage in setOf("ANCHORS","REFINE","REVIEW"))MenuReplacementDialog(
+            "$root/${session.getLong("id")}/care?recipeId=$id",session.getLong("id"),session.getLong("version"),meal.version,
+            canMutateDraft,onClose={replacementTarget=null},onReplace={replacementId->
+                turn("REPLACE",recipeId=id,extra=JSONObject().put("replacementRecipeId",replacementId));replacementTarget=null
             }
-            HorizontalDivider(color=FoodColors.Line)
-        })){detailId=null}
+        )
     }
 }
 
 val marketChannels=listOf("FARMERS_RETAIL" to "农贸市场零售","SUPERMARKET_RETAIL" to "超市零售","WHOLESALE_REFERENCE" to "批发参考")
 
-@Composable private fun MenuSelectionGrid(items:List<JSONObject>,enabled:Boolean,onRemove:(JSONObject)->Unit,onLock:(JSONObject)->Unit,onDetail:(JSONObject)->Unit){
-    RecipeTileGrid(items,{it.optLong("recipeId")}){item->
-        RecipeTile(item.str("name"),listOf(
-            RecipeTileAction("取消",enabled){onRemove(item)},
-            RecipeTileAction(if(item.optBoolean("locked"))"解锁"else"锁定",enabled){onLock(item)},
-            RecipeTileAction("详情"){onDetail(item)}),locked=item.optBoolean("locked"),assetKey=item.str("assetKey"),warnings=item.list("warnings").map{it.restrictionIssueText()})
+
+@Composable private fun MenuSelectionGrid(items: List<JSONObject>, artHeight: Dp, fewDishHeight: Dp, onDetail: (JSONObject) -> Unit) {
+    val largeType = LocalDensity.current.fontScale > 1.3f
+    if (items.size <= 2) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items.forEach { item -> key(item.optLong("recipeId")) {
+                FarmPanel(Modifier.fillMaxWidth().clickable(role = Role.Button) { onDetail(item) }
+                    .semantics { contentDescription = "${item.str("name")}，详情" }, padding = 12.dp) {
+                    if (largeType) {
+                        RecipePhoto(item.str("name"), Modifier.fillMaxWidth().height(fewDishHeight), item.str("assetKey"), trimTransparent = true)
+                        Text(item.str("name"), style = MaterialTheme.typography.titleLarge)
+                        Text("${numberText(item.str("servings"))} 份${if (item.optBoolean("locked")) " · 已保留" else ""}", color = FarmColors.Quiet)
+                    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RecipePhoto(item.str("name"), Modifier.weight(1.25f).height(fewDishHeight), item.str("assetKey"), trimTransparent = true)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(item.str("name"), style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text("${numberText(item.str("servings"))} 份", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                            if (item.optBoolean("locked")) Text("已保留", style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+                        }
+                    }
+                }
+            } }
+        }
+    } else RecipeTileGrid(items, { it.optLong("recipeId") }) { item ->
+        MenuDishTile(item.str("name"), item.str("assetKey"), "${numberText(item.str("servings"))} 份", item.optBoolean("locked"), "详情", true,
+            { onDetail(item) }, artHeight = artHeight)
     }
 }
 
-@Composable private fun MenuReview(review:JSONObject){
-    var expanded by rememberSaveable{mutableStateOf(false)}
-    SoftSurface(Modifier.fillMaxWidth()){
-        Text("这桌菜的回顾",style=MaterialTheme.typography.titleLarge)
-        Text("${review.optInt("participantCount")} 人 · 已知采购 ${numberText(review.str("knownPurchaseCost")).ifBlank{"0"}} 元")
-        val missingPurchase=review.optInt("missingPurchasePriceCount",review.optInt("missingPriceCount"))
-        if(missingPurchase>0)Text("$missingPurchase 项待购食材缺价，当前金额不是完整预算。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-        if(review.str("budgetAmount").isNotBlank())Text("预算 ${numberText(review.str("budgetAmount"))} 元${if(review.optBoolean("budgetExceeded"))" · 已知部分已超预算"else""}")
-        val finish=review.optLong("estimatedFinishSeconds",-1)
-        Text(if(finish>=0)"预计全餐 ${((finish+59)/60)} 分钟 · 动手 ${(review.optLong("activeCookSeconds")+59)/60} 分钟"else"当前尚无可行时间估计")
-        if(review.optBoolean("timeExceeded"))Text("预计超过可投入时间，建议精简菜品或调整开饭安排。")
-        review.textList("blockers").forEach{Notice(it)}
-        // Non-blocking explanations belong to the expandable basis; blockers stay visible.
-        TextButton(onClick={expanded=!expanded}){Text(if(expanded)"收起用料与价格依据"else"用料成本与价格依据")}
-        if(expanded){
-            review.textList("warnings").forEach{Text(it,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)}
-            Text("用料已知成本 ${numberText(review.str("knownUsageCost")).ifBlank{"0"}} 元${if(review.optInt("missingPriceCount")>0)" · ${review.optInt("missingPriceCount")} 项用料缺价"else ""}",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-            review.textList("priceBasis").forEach{Text(it,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)}
+/** One main action per tile; a separate recipe entry is only needed while choosing candidates. */
+@Composable internal fun MenuDishTile(
+    name:String,
+    assetKey:String?,
+    summary:String?,
+    retained:Boolean,
+    actionLabel:String,
+    enabled:Boolean,
+    onClick:()->Unit,
+    onDetails:(()->Unit)?=null,
+    artHeight: Dp? = null,
+){
+    FarmPanel(Modifier.fillMaxWidth(),padding=4.dp){
+        Column(
+            Modifier.fillMaxWidth().clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+                .semantics{contentDescription="$name，$actionLabel"},
+            verticalArrangement=Arrangement.spacedBy(2.dp)
+        ){
+            Box(Modifier.fillMaxWidth().then(if (artHeight != null) Modifier.height(artHeight) else Modifier.aspectRatio(1.12f))){
+                RecipePhoto(name,Modifier.fillMaxSize(),assetKey,trimTransparent=true)
+                if(actionLabel=="加入")Surface(
+                    color=FarmColors.Selected,shape=MaterialTheme.shapes.small,
+                    modifier=Modifier.align(Alignment.TopEnd)
+                ){
+                    AppIcon(Glyph.Plus,Modifier.padding(4.dp).size(18.dp),FarmColors.Olive)
+                }
+            }
+            Text(name,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+            val detail=listOfNotNull(summary?.takeIf(String::isNotBlank),"已保留".takeIf{retained}).joinToString(" · ")
+            if(detail.isNotBlank())Text(detail,Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet,textAlign=TextAlign.Center)
+        }
+        if(onDetails!=null)TextButton(onClick=onDetails,
+            modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="$name，详情"}){Text("详情")}
+    }
+}
+
+private val minMenuPortion=BigDecimal("0.01")
+private val maxMenuPortion=BigDecimal("50")
+
+internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Boolean=portion.toBigDecimalOrNull()?.let{
+    it in minMenuPortion..max&&it.stripTrailingZeros().scale()<=2
+}==true
+
+@Composable internal fun MenuPortionControls(portion:String,onChange:(String)->Unit,enabled:Boolean,max:BigDecimal=maxMenuPortion,onSave:(()->Unit)?=null){
+    val amount=portion.toBigDecimalOrNull()
+    val valid=validMenuPortion(portion,max)
+    FarmStepper("份量","${numberText(portion).ifBlank{"—"}} 份",
+        onDecrease=if(enabled&&valid&&amount!=null&&amount>minMenuPortion)({onChange(amount.subtract(BigDecimal.ONE).max(minMenuPortion).stripTrailingZeros().toPlainString())})else null,
+        onIncrease=if(enabled&&valid&&amount!=null&&amount<max)({onChange(amount.add(BigDecimal.ONE).min(max).stripTrailingZeros().toPlainString())})else null)
+    if(!valid)Text("份量须大于 0，最多 ${max.toPlainString()} 份，保留两位小数。",color=FarmColors.Error,style=MaterialTheme.typography.bodySmall)
+    if(onSave!=null)FarmButton("保存份量",onSave,primary=false,enabled=enabled&&valid)
+}
+@Composable internal fun MenuReplacementCandidate(
+    candidate:CareDish,
+    chosen:Boolean,
+    enabled:Boolean,
+    onClick:()->Unit,
+    modifier:Modifier=Modifier,
+    details:(@Composable ColumnScope.()->Unit)?=null,
+){
+    FarmPanel(modifier.fillMaxWidth().selectable(chosen,enabled=enabled,role=Role.RadioButton,onClick=onClick),
+        selected=chosen,padding=8.dp){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            RecipePhoto(candidate.card.name,Modifier.size(104.dp),candidate.card.assetKey)
+            Column(Modifier.weight(1f)){
+                Text(candidate.card.name,style=MaterialTheme.typography.titleMedium)
+                if(candidate.card.role.isNotBlank())Text(candidate.card.role,style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
+            }
+            if(chosen)AppIcon(Glyph.Check,Modifier.size(20.dp),FarmColors.Olive)
+        }
+        details?.invoke(this)
+    }
+}
+
+@Composable private fun MenuReplacementDialog(
+    path:String,sessionId:Long,version:Long,mealVersion:Long,enabled:Boolean,onClose:()->Unit,onReplace:(Long)->Unit,
+){
+    var preview by remember(path,version,mealVersion){mutableStateOf<CarePreview?>(null)}
+    var error by remember(path,version,mealVersion){mutableStateOf<String?>(null)}
+    var chosen by rememberSaveable(path,version){mutableStateOf<Long?>(null)}
+    var retry by remember{mutableIntStateOf(0)}
+    LaunchedEffect(path,version,mealVersion,retry){
+        error=null
+        try{
+            val data=parseCarePreview(LocalApi.objectRequest("GET",path))
+            if(data.sessionId==sessionId&&data.version==version&&data.currentMealVersion==mealVersion)preview=data
+            else error="菜单已更新，请返回后重新打开替换选择。"
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){error=readableError(e)}
+    }
+    val data=preview
+    val canReplace=enabled&&data!=null&&!data.stale&&data.candidateBlockedReasons.isEmpty()
+    AlertDialog(
+        onDismissRequest=onClose,title={Text("替换选择")},
+        text={
+            Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(data==null&&error==null)BusyState()
+                error?.let{Notice(it){retry++}}
+                if(data!=null){
+                    data.candidateBlockedReasons.forEach{Notice(it)}
+                    if(data.candidates.isEmpty()&&data.candidateBlockedReasons.isEmpty())Text("当前条件下没有可替换的菜品。")
+                    data.candidates.forEach{candidate->
+                        MenuReplacementCandidate(candidate,chosen==candidate.card.recipeId,canReplace,{chosen=candidate.card.recipeId}){
+                            val warningCount=candidate.issues.count{it.recipeId==candidate.card.recipeId}
+                            if(warningCount>0)Text("这道菜有 $warningCount 条用餐提醒 · 详见一桌照顾",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton={TextButton(enabled=canReplace&&data?.candidates?.any{it.card.recipeId==chosen}==true,onClick={chosen?.let(onReplace)}){Text("确认替换")}},
+        dismissButton={TextButton(onClick=onClose){Text("取消")}},
+        containerColor=FarmColors.Surface
+    )
+}
+
+@Composable private fun MenuAdjustmentPreview(
+    path:String,version:Long,request:String,enabled:Boolean,onDismiss:()->Unit,onApply:()->Unit,onAskAi:()->Unit,
+){
+    var preview by remember(path,version,request){mutableStateOf<JSONObject?>(null)}
+    var error by remember(path,version,request){mutableStateOf<String?>(null)}
+    var retry by remember{mutableIntStateOf(0)}
+    LaunchedEffect(path,version,request,retry){
+        error=null
+        try{
+            val result=LocalApi.objectRequest("POST",path,JSONObject().put("expectedSessionVersion",version).put("text",request))
+            if(result.optLong("version")==version&&result.str("runStatus")!="STALE")preview=result
+            else error="菜单条件已变化，请刷新后重新预览。"
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){error=readableError(e)}
+    }
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        title={Text("调整建议预览")},
+        text={
+            Column(Modifier.heightIn(max=390.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(request,style=MaterialTheme.typography.titleMedium)
+                if(preview==null&&error==null)BusyState()
+                error?.let{Notice(it){retry++}}
+                preview?.let{result->
+                    val changes=result.textList("changes")
+                    if(changes.isEmpty())Text("这次建议保持当前菜品和份量。")
+                    else changes.forEach{Text(it,style=MaterialTheme.typography.bodyMedium)}
+                    result.str("message").takeIf(String::isNotBlank)?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)}
+                    Text("建议菜单 · ${result.list("items").size} 道",style=MaterialTheme.typography.titleMedium)
+                    result.list("items").forEach{item->
+                        Text("${item.str("name")} · ${numberText(item.str("servings"))} 份${if(item.optBoolean("locked"))" · 已保留"else""}",style=MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick=onAskAi,enabled=enabled){Text("让 AI 继续生成草案")}
+                }
+            }
+        },
+        confirmButton={TextButton(onClick=onApply,enabled=enabled&&preview!=null,modifier=Modifier.testTag("menu-apply-adjustment")){Text("应用调整")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("取消")}},
+        containerColor=FarmColors.Surface
+    )
+}
+
+@Composable private fun MenuReview(review: JSONObject, finalReview: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val missing = review.optInt("missingPurchasePriceCount", review.optInt("missingPriceCount"))
+    val finish = review.optLong("estimatedFinishSeconds", -1)
+    val purchase = numberText(review.str("knownPurchaseCost")).ifBlank { "0" }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val blockers = review.textList("blockers")
+        if (finalReview) blockers.forEach { blocker ->
+            val prefix = "限制需要明确："
+            val suffix = "（尚不能映射到标准食材，请进一步说明）"
+            val message = if (blocker.startsWith(prefix) && blocker.endsWith(suffix)) {
+                val detail = blocker.removePrefix(prefix).removeSuffix(suffix)
+                "请核对用餐信息：$detail。系统暂时无法判断相关食材，请先核实后再确认菜单。"
+            } else if (blocker.startsWith(prefix)) "请核对：${blocker.removePrefix(prefix)}。" else blocker
+            Notice(message)
+        }
+        else if (blockers.isNotEmpty()) Text("${blockers.size} 项需要核对", color = FarmColors.Error)
+        FarmExpandable("费用与用时详情", Glyph.List, expanded, { expanded = !expanded }) {
+            Text(if (finish >= 0) "预计用时 ${(finish + 59) / 60} 分钟" else "预计用时待核对", style = MaterialTheme.typography.bodyLarge)
+            Text("其中需要动手 ${(review.optLong("activeCookSeconds") + 59) / 60} 分钟", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            Text(if (missing > 0) "已知采购费用 $purchase 元，另有 $missing 项待购食材缺少价格" else "预计采购费用 $purchase 元", style = MaterialTheme.typography.bodyLarge)
+            if (missing > 0) Text("价格不完整，暂时无法算出总费用。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            if (review.optBoolean("budgetExceeded")) Text("已知费用已超预算", color = FarmColors.Error)
+            if (review.optBoolean("timeExceeded")) Text("预计超过可投入时间", color = FarmColors.Error)
+            if (review.str("budgetAmount").isNotBlank()) Text("预算 ${numberText(review.str("budgetAmount"))} 元")
+            review.textList("warnings").filterNot { it.contains("项食材缺少匹配地区/渠道的有效参考价") || it.startsWith("时间为当前菜谱与厨房的准备阶段预估") }.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet) }
+            Text("用时根据当前菜谱和厨房估算，实际做饭时可能有变化。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            review.textList("priceBasis").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet) }
         }
     }
 }

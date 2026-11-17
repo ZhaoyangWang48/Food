@@ -1,4 +1,7 @@
 package com.yanxu.android.ui.catalog
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -6,128 +9,379 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.*
-import org.json.*
+import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
 import java.util.UUID
 
-@Composable fun CatalogHome(navigate:(String)->Unit){Box(Modifier.fillMaxSize()){
-    Decoration(Modifier.align(Alignment.TopEnd));PageColumn{
-        Text("资料库",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(top=20.dp,bottom=8.dp))
-        EntryRow("人员档案",Glyph.People,"口味、过敏与禁食"){navigate("profiles")}
-        EntryRow("默认厨房",Glyph.Kitchen,"灶眼与可用厨具"){navigate("kitchen")}
-        EntryRow("菜谱",Glyph.Book,"食材用量与制作步骤"){navigate("recipes")}
-        EntryRow("食材行情",Glyph.Leaf,"地区、渠道与季节参考"){navigate("market")}
-        EntryRow("食材与库存",Glyph.Box,"标准食材与现有数量"){navigate("stockLibrary")}
+@Composable
+fun CatalogHome(navigate: (String) -> Unit) {
+    FarmPage {
+        FarmRow("人员档案", Glyph.People, { navigate("profiles") }, "常用人员与禁食")
+        FarmRow("默认厨房", Glyph.Kitchen, { navigate("kitchen") }, "灶眼与可用厨具")
+        FarmRow("菜谱", Glyph.Book, { navigate("recipes") }, "食材用量与制作步骤")
+        FarmRow("食材行情", Glyph.Leaf, { navigate("market") }, "地区、渠道与季节参考")
+        FarmRow("食材与库存", Glyph.Box, { navigate("stockLibrary") }, "标准食材与现有数量")
     }
-}}
-@Composable fun CatalogGroup(food:Boolean,includeRecipes:Boolean=true,navigate:(String)->Unit){PageColumn{
-    if(food){if(includeRecipes)EntryRow("菜谱",Glyph.Book){navigate("recipes")};EntryRow("标准食材",Glyph.Leaf){navigate("ingredients")};EntryRow("食材库存",Glyph.Box){navigate("inventory")}}
-    else{EntryRow("人员档案",Glyph.People){navigate("profiles")};EntryRow("默认厨房",Glyph.Kitchen){navigate("kitchen")}}
-}}
-private data class CatalogField(val key:String,val label:String,val kind:String="text",val required:Boolean=false)
-private fun fields(page:String)=when(page){
-    "profiles"->listOf(CatalogField("displayName","称呼",required=true),CatalogField("ageGroup","年龄段",required=true),CatalogField("hometown","籍贯"),CatalogField("allergies","过敏食材（逗号分隔）","array"),CatalogField("dietaryRestrictions","明确禁食（逗号分隔）","array"),CatalogField("cuisinePreferences","菜系偏好（逗号分隔）","array"),CatalogField("flavorPreferences","口味偏好（逗号分隔）","array"),CatalogField("notes","备注","multiline"))
-    "kitchen"->listOf(CatalogField("name","厨房名称",required=true),CatalogField("stoveBurners","灶眼数量","int"),CatalogField("woks","炒锅数量","int"),CatalogField("steamers","蒸锅数量","int"),CatalogField("riceCookers","电饭煲数量","int"),CatalogField("ovens","烤箱数量","int"),CatalogField("notes","说明","multiline"))
-    else->listOf(CatalogField("name","食材名称",required=true),CatalogField("category","分类",required=true),CatalogField("baseUnit","基础单位",required=true),CatalogField("aliases","别名（逗号分隔）","array"))
 }
-@Composable fun CatalogScreen(page:String,vm:FoodViewModel){
-    val dirty=LocalEditorDirty.current
-    val pageScroll=rememberScrollState()
-    var rows by remember{mutableStateOf(emptyList<JSONObject>())}
-    var showTemplates by rememberSaveable{mutableStateOf(false)}
-    var search by rememberSaveable{mutableStateOf("")}
-    var refresh by remember{mutableIntStateOf(0)}
-    var loading by remember{mutableStateOf(true)}
-    var error by remember{mutableStateOf<String?>(null)}
-    var editing by rememberSaveable{mutableStateOf<String?>(null)}
-    var archive by remember{mutableStateOf<Long?>(null)}
-    var profileReading by rememberSaveable{mutableStateOf<String?>(null)}
-    var discard by remember{mutableStateOf(false)}
-    var delta by rememberSaveable{mutableStateOf("")}
-    var decrease by rememberSaveable{mutableStateOf(false)}
-    var note by rememberSaveable{mutableStateOf("")}
-    var adjustmentKey by rememberSaveable{mutableStateOf(UUID.randomUUID().toString())}
-    var confirmAdjustment by remember{mutableStateOf(false)}
-    val path=if(page=="kitchen")"/kitchens"else"/$page"
-    val visibleError=error?:vm.state.error
-    LaunchedEffect(visibleError){if(visibleError!=null)pageScroll.scrollTo(0)}
-    LaunchedEffect(refresh){try{loading=true;rows=LocalApi.arrayRequest(path).objects();error=null}catch(e:Exception){error=readableError(e)}finally{loading=false}}
-    fun open(row:JSONObject?){editing=(row?:JSONObject().apply{if(page=="profiles"){put("ageGroup","未指定");put("gender","UNSPECIFIED");put("avatarMode","AUTO")};if(page=="kitchen"){put("name","默认厨房");listOf("stoveBurners","woks","steamers","riceCookers","ovens").forEach{put(it,0)}}}).toString();delta="";note="";adjustmentKey=UUID.randomUUID().toString()}
-    PageColumn(state=pageScroll) {
-        (error?:vm.state.error)?.let{Notice(it){refresh++}}
-        if(editing!=null&&visibleError?.contains("版本")==true)Text("当前填写内容已保留。核对后取消编辑，再重新打开最新资料。",style=MaterialTheme.typography.bodyMedium)
-        vm.state.receipt?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
-        if(loading)BusyState()
-        if(editing==null){
-            if(page=="profiles"){
-                ActionButton(if(showTemplates)"收起示例人员"else"从 12 份示例人员开始",{showTemplates=!showTemplates},primary=false,icon=Glyph.People)
-                if(showTemplates)ProfileTemplatePicker(vm){showTemplates=false;refresh++}
-            }
-            if(page!="inventory")ActionButton(if(page=="profiles")"新增人员"else if(page=="kitchen")"编辑默认厨房"else"新增标准食材",{open(if(page=="kitchen")rows.firstOrNull()else null)},icon=if(page=="kitchen")Glyph.Edit else Glyph.Plus)
-            if(page!="kitchen")InputField("搜索已加载的资料",search,{search=it})
-            val found=rows.filter{(it.str("displayName")+it.str("name")+it.str("ingredientName")).contains(search)}
-            if(found.isEmpty()&&!loading)Text("暂无符合条件的资料",color=FoodColors.Secondary)
-            if(found.isNotEmpty()&&page=="profiles")CompactPeopleGrid(found){index->profileReading=found[index].toString()}
-            if(found.isNotEmpty()&&page!="profiles")SoftSurface(Modifier.fillMaxWidth()){
-                found.forEachIndexed{i,row->
-                    if(i>0)HorizontalDivider(color=FoodColors.Line)
-                    if(page=="ingredients"||page=="inventory")PixelAsset(row.str("assetKey"),row.str("name").ifBlank{row.str("ingredientName")},Modifier.size(64.dp))
-                    Text(when(page){"profiles"->row.str("displayName");"inventory"->row.str("ingredientName");else->row.str("name")},style=MaterialTheme.typography.titleLarge)
-                    when(page){
-                        "profiles"->{Text("${row.str("ageGroup")} · ${row.str("hometown")}",style=MaterialTheme.typography.bodyMedium);Text("过敏：${row.textList("allergies").joinToString("、").ifBlank{"未填写"}}",style=MaterialTheme.typography.bodyMedium);Text("禁食：${row.textList("dietaryRestrictions").joinToString("、").ifBlank{"未填写"}}",style=MaterialTheme.typography.bodyMedium)}
-                        "kitchen"->{
-                            listOf("stoveBurners" to "灶眼","woks" to "炒锅","steamers" to "蒸锅","riceCookers" to "电饭煲","ovens" to "烤箱").forEach{(field,label)->
-                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                    KitchenAsset(label,Modifier.size(48.dp));Text("$label ${row.optInt(field)}")
-                                }
-                            }
-                            }
-                        "inventory"->Text("${numberText(row.str("quantity"))} ${row.str("unit")}",style=MaterialTheme.typography.headlineSmall)
-                        else->Text("${row.str("category")} · ${row.str("baseUnit")}\n${row.textList("aliases").joinToString("、")}",style=MaterialTheme.typography.bodyMedium)
-                    }
-                    if(page!="ingredients")Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        TextButton(onClick={open(row)}){Text(if(page=="inventory")"调整数量"else"编辑")}
-                        if(page=="profiles")TextButton(onClick={archive=row.getLong("id")}){Text("归档")}
-                    }
-                }
-            }
-        }else{
-            val data=JSONObject(editing!!)
-            SoftSurface(Modifier.fillMaxWidth()){
-                Text(if(page=="inventory")data.str("ingredientName")else if(data.has("id"))"编辑资料"else"新增资料",style=MaterialTheme.typography.headlineSmall)
-                if(page=="inventory"){
-                    Text("现有 ${numberText(data.str("quantity"))} ${data.str("unit")}")
-                    Segments(listOf("增加库存","减少库存"),if(decrease)1 else 0,{decrease=it==1;dirty(true)})
-                    InputField("调整数量（${data.str("unit")}）",delta,{delta=it;dirty(true)},numeric=true)
-                    InputField("调整原因",note,{note=it;dirty(true)},multiline=true)
-                }else if(page=="profiles")PersonEditorFields(data,{editing=it.toString();dirty(true)})
-                else fields(page).forEach{field->
-                    val value=if(data.opt(field.key) is JSONArray)data.textList(field.key).joinToString(",")else data.str(field.key)
-                    InputField(field.label,value,{editing=JSONObject(editing!!).put(field.key,it).toString();dirty(true)},numeric=field.kind=="int",multiline=field.kind=="multiline")
-                }
-            }
-            ActionButton(if(page=="inventory")"核对库存调整"else"保存资料",{
-                if(page=="inventory")confirmAdjustment=true
-                else vm.action("资料已保存",onSuccess={editing=null;dirty(false);refresh++}){
-                    val body=JSONObject(editing!!)
-                    fields(page).forEach{f->val value=if(body.opt(f.key) is JSONArray)body.textList(f.key).joinToString(",")else body.str(f.key);if(f.required)require(value.isNotBlank()){ "请填写${f.label}" };when(f.kind){"array"->body.put(f.key,JSONArray(value.split(',', '，','、').map(String::trim).filter(String::isNotBlank)));"int"->body.put(f.key,value.toIntOrNull()?.takeIf{it in 0..8}?:throw IllegalArgumentException("${f.label}须为 0–8 的整数"));else->body.put(f.key,value)}}
-                    val id=if(body.has("id"))body.getLong("id")else null
-                    if(id!=null)body.put("expectedVersion",body.getLong("version"))
-                    LocalApi.objectRequest(if(id==null)"POST"else"PUT",path+if(id==null)""else"/$id",body)
-                }
-            },busy=vm.state.submitting)
-            ActionButton("取消编辑",{discard=true},primary=false)
+
+@Composable
+fun CatalogGroup(food: Boolean, includeRecipes: Boolean = true, navigate: (String) -> Unit) {
+    FarmPage {
+        if (food) {
+            if (includeRecipes) FarmRow("菜谱", Glyph.Book, { navigate("recipes") })
+            FarmRow("标准食材", Glyph.Leaf, { navigate("ingredients") })
+            FarmRow("食材库存", Glyph.Box, { navigate("inventory") })
+        } else {
+            FarmRow("人员档案", Glyph.People, { navigate("profiles") })
+            FarmRow("默认厨房", Glyph.Kitchen, { navigate("kitchen") })
         }
     }
-    profileReading?.let{json->val row=JSONObject(json);PersonReadDetails(row,onEdit={profileReading=null;open(row)},onArchive={profileReading=null;archive=row.getLong("id")}){profileReading=null}}
-    if(discard)ConfirmDialog("放弃本次编辑？","已保存的资料不受影响。","放弃修改",onDismiss={discard=false},onConfirm={discard=false;editing=null;dirty(false)})
-    archive?.let{id->ConfirmDialog("归档人员档案？","此人不再显示在新餐的人员选择中，历史快照会保留。","归档",vm.state.submitting,{archive=null},{vm.action("档案已归档",onSuccess={archive=null;refresh++}){LocalApi.objectRequest("DELETE","/profiles/$id")}},error=vm.state.error)}
-    if(confirmAdjustment&&editing!=null)ConfirmDialog("确认库存调整？","${if(decrease)"减少"else"增加"} $delta ${JSONObject(editing!!).str("unit")}。原因：$note","确认调整",vm.state.submitting,{confirmAdjustment=false},{vm.action("库存已调整",onSuccess={confirmAdjustment=false;editing=null;dirty(false);refresh++}){
-        val quantity=positiveNumber(delta,"调整数量");val amount=if(decrease)quantity.negate()else quantity;require(note.isNotBlank()){ "请填写调整原因" }
-        LocalApi.objectRequest("POST","/inventory/adjust",JSONObject().put("ingredientId",JSONObject(editing!!).getLong("ingredientId")).put("deltaQuantity",amount).put("operationKey",adjustmentKey).put("note",note))
-    }},error=vm.state.error)
+}
+
+@Composable
+fun CatalogScreen(page: String, vm: FoodViewModel) {
+    when (page) {
+        "profiles" -> ProfileScreen(vm)
+        "kitchen" -> KitchenCatalog(vm)
+        "ingredients" -> IngredientCatalog(vm)
+        "inventory" -> InventoryCatalog(vm)
+    }
+}
+
+private data class DeviceField(val field: String, val label: String, val assetKey: String)
+private val devices = listOf(
+    DeviceField("stoveBurners", "灶眼", "kitchen.burner"),
+    DeviceField("woks", "炒锅", "kitchen.wok"),
+    DeviceField("steamers", "蒸锅", "kitchen.steamer"),
+    DeviceField("riceCookers", "电饭煲", "kitchen.rice_cooker"),
+    DeviceField("ovens", "烤箱", "kitchen.oven"),
+)
+
+@Composable
+private fun KitchenCatalog(vm: FoodViewModel) {
+    var refresh by remember { mutableIntStateOf(0) }
+    val load = catalogLoad("/kitchens", refresh)
+    var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    val current = load.rows?.firstOrNull()
+    val data = draftJson?.let(::JSONObject) ?: current ?: JSONObject().put("name", "默认厨房")
+    val ready = load.rows != null
+    val canCreate = ready && current == null
+    val dirty = draftJson != null
+
+    fun update(key: String, value: Any) {
+        val changed = JSONObject(data.toString()).put(key, value)
+        if (current != null && changed.toString() == current.toString()) draftJson = null
+        else draftJson = changed.toString()
+    }
+
+    fun save() {
+        val original = draftJson ?: if (canCreate) data.toString() else return
+        vm.action("厨房配置已保存", onSuccess = { draftJson = null; refresh++ }) {
+            val body = JSONObject(original)
+            require(body.str("name").isNotBlank()) { "请填写厨房名称" }
+            devices.forEach { body.put(it.field, body.optInt(it.field)) }
+            val id = body.optLong("id").takeIf { it > 0 }
+            if (id == null) LocalApi.objectRequest("POST", "/kitchens", body)
+            else LocalApi.objectRequest("PUT", "/kitchens/$id", body.put("expectedVersion", body.getLong("version")))
+        }
+    }
+
+    CatalogEditorState(dirty, ::save)
+    FarmPage(
+        footer = if (ready) { { FarmButton("保存厨房", ::save, enabled = dirty || canCreate, busy = vm.state.submitting) } } else null,
+    ) {
+        load.error?.let { Notice(it) { refresh++ } }
+        vm.state.error?.let { Notice(it) }
+        vm.state.receipt?.let { Text(it, color = FarmColors.OliveDark) }
+        if (load.loading && !ready) BusyState()
+        if (ready || dirty) {
+            Column(Modifier.fillMaxWidth()) {
+                devices.forEachIndexed { index, device ->
+                    if (index > 0) HorizontalDivider(color = FarmColors.Border)
+                    val count = data.optInt(device.field)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PixelAsset(device.assetKey, device.label, Modifier.size(76.dp), trimTransparent = true) { AppIcon(Glyph.Kitchen, Modifier.fillMaxSize(), FarmColors.Quiet) }
+                        Text(device.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        FarmStepper(device.label, count.toString(),
+                            if (count > 0 && !vm.state.submitting) ({ update(device.field, count - 1) }) else null,
+                            if (count < 8 && !vm.state.submitting) ({ update(device.field, count + 1) }) else null,
+                        )
+                    }
+                }
+            }
+            FarmExpandable("厨房名称与备注", Glyph.Info, advanced, { advanced = !advanced }, data.str("name")) {
+                InputField("厨房名称", data.str("name"), { update("name", it) }, enabled = !vm.state.submitting)
+                InputField("说明", data.str("notes"), { update("notes", it) }, multiline = true, enabled = !vm.state.submitting)
+            }
+            if (dirty && !vm.state.submitting) FarmRow("放弃未保存的修改", Glyph.Close, { discard = true })
+        }
+    }
+    if (discard) ConfirmDialog("放弃本次编辑？", "已保存的厨房配置会保留。", "放弃修改",
+        onDismiss = { discard = false }, onConfirm = { discard = false; draftJson = null; refresh++ })
+}
+
+@Composable
+private fun IngredientCatalog(vm: FoodViewModel) {
+    var refresh by remember { mutableIntStateOf(0) }
+    val load = catalogLoad("/ingredients", refresh)
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("") }
+    var editor by rememberSaveable { mutableStateOf(false) }
+    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var discard by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf("") }
+    var unit by rememberSaveable { mutableStateOf("") }
+    var aliases by rememberSaveable { mutableStateOf("") }
+    var more by rememberSaveable { mutableStateOf(false) }
+    val dirty = editor && listOf(name, kind, unit, aliases).any(String::isNotEmpty)
+    val categories = load.rows.orEmpty().map { it.str("category") }.filter(String::isNotBlank).distinct().sorted()
+    val canSave = name.isNotBlank() && kind.isNotBlank() && unit.isNotBlank()
+
+    fun closeEditor() {
+        editor = false
+        name = ""
+        kind = ""
+        unit = ""
+        aliases = ""
+    }
+
+    fun save() {
+        vm.action("标准食材已新增", onSuccess = { closeEditor(); refresh++ }) {
+            require(canSave) { "请填写食材名称、分类和基础单位" }
+            val names = aliases.split(',', '，', '、').map(String::trim).filter(String::isNotBlank)
+            LocalApi.objectRequest("POST", "/ingredients", JSONObject().put("name", name.trim())
+                .put("category", kind.trim()).put("baseUnit", unit.trim()).put("aliases", JSONArray(names)))
+        }
+    }
+
+    CatalogEditorState(dirty, ::save)
+    FarmPage(
+        footer = {
+            if (editor) FarmButton("保存标准食材", ::save, enabled = canSave, busy = vm.state.submitting)
+            else FarmButton("新增标准食材", { vm.clearReceipt(); editor = true }, icon = Glyph.Plus)
+        },
+    ) {
+        load.error?.let { Notice(it) { refresh++ } }
+        vm.state.error?.let { Notice(it) }
+        vm.state.receipt?.let { Text(it, color = FarmColors.OliveDark) }
+        if (editor) {
+            FarmRow("返回食材库", Glyph.Back, { if (!vm.state.submitting) { if (dirty) discard = true else closeEditor() } })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                AppIcon(Glyph.Leaf, Modifier.size(64.dp), FarmColors.OliveDark)
+                Text(name.ifBlank { "新增食材" }, style = MaterialTheme.typography.titleLarge)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                InputField("食材名称", name, { name = it }, enabled = !vm.state.submitting)
+                InputField("分类", kind, { kind = it }, enabled = !vm.state.submitting)
+                InputField("基础单位", unit, { unit = it }, enabled = !vm.state.submitting)
+                FarmExpandable("别名（选填）", Glyph.List, more, { more = !more }) {
+                    InputField("别名（逗号或顿号分隔）", aliases, { aliases = it }, enabled = !vm.state.submitting)
+                }
+            }
+        } else {
+            InputField("搜索名称或别名", query, { query = it })
+            CatalogCategories(categories, category, { category = it })
+            if (load.loading) BusyState()
+            val visible = load.rows.orEmpty().filter { (category.isBlank() || it.str("category") == category) && ingredientMatches(it, query) }
+            if (load.rows != null && visible.isEmpty()) Text("暂无匹配食材。", color = FarmColors.Quiet)
+            visible.forEach { ingredient ->
+                key(ingredient.getLong("id")) {
+                    FarmIngredientLine(ingredient.str("name"), ingredient.str("assetKey"), ingredient.str("baseUnit"),
+                        ingredient.str("category"), Modifier.clickable(role = Role.Button) { selectedId = ingredient.getLong("id") })
+                    HorizontalDivider(color = FarmColors.Border)
+                }
+            }
+        }
+    }
+    load.rows?.firstOrNull { it.optLong("id") == selectedId }?.let { ingredient ->
+        val label = ingredient.str("name")
+        PersonPanel(label, { selectedId = null }) {
+            FarmPage {
+                CatalogIngredientHero(ingredient.str("assetKey"), label, Modifier.fillMaxWidth().height(210.dp))
+                FarmPanel(Modifier.fillMaxWidth()) {
+                    Text("分类 · ${ingredient.str("category")}", style = MaterialTheme.typography.titleMedium)
+                    Text("基础单位 · ${ingredient.str("baseUnit")}")
+                    val knownAliases = ingredient.textList("aliases")
+                    if (knownAliases.isNotEmpty()) Text("别名 · ${knownAliases.joinToString("、")}")
+                }
+            }
+        }
+    }
+    if (discard) ConfirmDialog("放弃新增食材？", "本次填写会清除。", "放弃修改",
+        onDismiss = { discard = false }, onConfirm = { discard = false; closeEditor() })
+}
+
+@Composable
+private fun InventoryCatalog(vm: FoodViewModel) {
+    var refresh by remember { mutableIntStateOf(0) }
+    val load = catalogLoad("/inventory", refresh)
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("") }
+    var selectedJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var delta by rememberSaveable { mutableStateOf("") }
+    var decrease by rememberSaveable { mutableStateOf(false) }
+    var reason by rememberSaveable { mutableStateOf("") }
+    var submittedJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    val selected = selectedJson?.let(::JSONObject)
+    val dirty = selected != null && (delta.isNotEmpty() || reason.isNotEmpty() || decrease)
+    val categories = load.rows.orEmpty().map { it.str("category") }.filter(String::isNotBlank).distinct().sorted()
+    val current = selected?.str("quantity")?.toBigDecimalOrNull()
+    val quantity = delta.toBigDecimalOrNull()?.takeIf {
+        it > BigDecimal.ZERO && it <= BigDecimal("99999999999.999") && it.stripTrailingZeros().scale() <= 3
+    }
+    val result = if (current != null && quantity != null) if (decrease) current - quantity else current + quantity else null
+    val canSubmit = result != null && result >= BigDecimal.ZERO && reason.isNotBlank()
+
+    fun closeEditor() {
+        selectedJson = null
+        delta = ""
+        decrease = false
+        reason = ""
+        submittedJson = null
+        confirm = false
+    }
+
+    fun save() {
+        val ingredient = selected ?: return
+        val existing = submittedJson
+        if (existing == null && !canSubmit) return
+        val payload = existing ?: JSONObject().put("ingredientId", ingredient.getLong("ingredientId"))
+            .put("deltaQuantity", if (decrease) requireNotNull(quantity).negate() else requireNotNull(quantity))
+            .put("operationKey", UUID.randomUUID().toString()).put("note", reason.trim()).toString()
+        submittedJson = payload
+        vm.action("库存已调整", onSuccess = { closeEditor(); refresh++ }) {
+            try {
+                LocalApi.objectRequest("POST", "/inventory/adjust", JSONObject(payload))
+            } catch (e: ApiException) {
+                if (e.status in 400..499 && e.status != 408) submittedJson = null
+                throw e
+            }
+        }
+    }
+
+    val canConfirm = canSubmit || submittedJson != null
+    CatalogEditorState(dirty, if (canConfirm) ({ confirm = true }) else null)
+    FarmPage(
+        footer = if (selected != null) {
+            { FarmButton("核对库存调整", { confirm = true }, enabled = canConfirm, busy = vm.state.submitting) }
+        } else null,
+    ) {
+        load.error?.let { Notice(it) { refresh++ } }
+        vm.state.error?.let { Notice(it) }
+        vm.state.receipt?.let { Text(it, color = FarmColors.OliveDark) }
+        if (selected == null) {
+            InputField("搜索库存食材", query, { query = it })
+            CatalogCategories(categories, category, { category = it })
+            if (load.loading) BusyState()
+            val visible = load.rows.orEmpty().filter {
+                (category.isBlank() || it.str("category") == category) && it.str("ingredientName").contains(query.trim(), ignoreCase = true)
+            }
+            if (load.rows != null && visible.isEmpty()) Text("暂无匹配食材。", color = FarmColors.Quiet)
+            visible.forEach { item ->
+                key(item.getLong("ingredientId")) {
+                    FarmIngredientLine(item.str("ingredientName"), item.str("assetKey"),
+                        "${numberText(item.str("quantity"))} ${item.str("unit")}", item.str("category"),
+                        Modifier.clickable(role = Role.Button, onClickLabel = "调整数量") {
+                            vm.clearReceipt()
+                            selectedJson = item.toString()
+                        },
+                    )
+                    HorizontalDivider(color = FarmColors.Border)
+                }
+            }
+        } else {
+            val unit = selected.str("unit")
+            val enabled = !vm.state.submitting && submittedJson == null
+            FarmRow("返回库存", Glyph.Back, { if (!vm.state.submitting) { if (dirty) discard = true else closeEditor() } })
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CatalogIngredientHero(selected.str("assetKey"), selected.str("ingredientName"), Modifier.fillMaxWidth().height(160.dp))
+                Text(selected.str("ingredientName"), style = MaterialTheme.typography.headlineSmall)
+                Text("当前 ${numberText(selected.str("quantity"))} $unit", style = MaterialTheme.typography.bodyLarge, color = FarmColors.Quiet)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FarmChoice("增加库存", !decrease, { if (enabled) decrease = false }, Modifier.weight(1f))
+                FarmChoice("减少库存", decrease, { if (enabled) decrease = true }, Modifier.weight(1f))
+            }
+            InputField("调整数量（$unit）", delta, { delta = it }, numeric = true, enabled = enabled)
+            InputField("调整原因", reason, { reason = it }, enabled = enabled)
+            if (delta.isNotBlank() && quantity == null) Text("请输入大于零、最多三位小数的数量。", color = FarmColors.Quiet)
+            if (result != null) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("更新后 ${numberText(result.toPlainString())} $unit", style = MaterialTheme.typography.titleLarge, color = FarmColors.OliveDark)
+                if (result < BigDecimal.ZERO) Text("减少数量超过调整前库存。", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if (confirm && selected != null) ConfirmDialog(
+        "确认库存调整？",
+        "${if (decrease) "减少" else "增加"} ${numberText(delta)} ${selected.str("unit")}，预计库存 ${numberText(result?.toPlainString())} ${selected.str("unit")}。\n原因 · ${reason.trim()}",
+        "确认调整", vm.state.submitting, { confirm = false }, ::save, error = vm.state.error,
+    )
+    if (discard) ConfirmDialog(
+        "返回库存？",
+        if (submittedJson == null) "本次未提交的填写会清除。" else "返回后将重新读取库存，请核实本次调整结果。",
+        "返回库存", onDismiss = { discard = false }, onConfirm = { discard = false; closeEditor(); refresh++ },
+    )
+}
+
+@Composable
+private fun CatalogCategories(categories: List<String>, category: String, onSelect: (String) -> Unit) {
+    if (categories.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf("" to "全部") + categories.map { it to it }).forEach { (value, label) ->
+            FarmChoice(label, category == value, { onSelect(value) }, Modifier.width(112.dp))
+        }
+    }
+}
+
+@Composable
+private fun CatalogIngredientHero(assetKey: String?, name: String, modifier: Modifier) {
+    PixelAsset(assetKey, name, modifier, trimTransparent = true) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppIcon(Glyph.Leaf, Modifier.size(64.dp), FarmColors.Quiet) }
+    }
+}
+
+private data class CatalogLoad(val rows: List<JSONObject>? = null, val loading: Boolean = true, val error: String? = null)
+
+@Composable
+private fun catalogLoad(path: String, refresh: Int): CatalogLoad {
+    var state by remember(path) { mutableStateOf(CatalogLoad()) }
+    LaunchedEffect(path, refresh) {
+        state = state.copy(loading = true, error = null)
+        try {
+            state = CatalogLoad(LocalApi.arrayRequest(path).objects(), loading = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            state = state.copy(loading = false, error = readableError(e))
+        }
+    }
+    return state
+}
+
+@Composable
+internal fun CatalogEditorState(dirty: Boolean, save: (() -> Unit)?) {
+    val reportDirty = LocalEditorDirty.current
+    val registerSave = LocalEditorSave.current
+    val latestSave by rememberUpdatedState(save)
+    LaunchedEffect(dirty) { reportDirty(dirty) }
+    val canSave = dirty && save != null
+    DisposableEffect(registerSave, canSave) {
+        if (canSave) registerSave { latestSave?.invoke() }
+        onDispose { if (canSave) registerSave(null) }
+    }
 }

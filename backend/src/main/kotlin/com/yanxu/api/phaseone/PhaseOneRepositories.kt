@@ -12,4 +12,5 @@ interface IngredientRepository : JpaRepository<Ingredient, Long> {
 }
 interface RecipeRepository : JpaRepository<Recipe, Long> {
     fun findAllByStatusNotOrderByNameAsc(status: RecipeStatus): List<Recipe>
+    fun findAllByIdOrParentRecipeId(id: Long, parentRecipeId: Long): List<Recipe>
 }

@@ -4,6 +4,7 @@ import com.yanxu.api.menusession.*
 import com.yanxu.api.phasefour.AgentModel
 import com.yanxu.api.phaseone.RecipeScope
 import com.yanxu.api.phasetwo.*
+import com.yanxu.api.foodcatalog.FoodCatalogService
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
@@ -20,17 +21,17 @@ import java.util.concurrent.Executor
 @EnabledIfEnvironmentVariable(named = "YANXU_CARE_VERIFY", matches = "true")
 @SpringBootTest(properties = [
     "spring.datasource.url=\${YANXU_CARE_TEST_URL:jdbc:mysql://127.0.0.1:1/not_authorized}",
-    "spring.datasource.username=yanxu_s6_test",
+    "spring.datasource.username=\${YANXU_CARE_TEST_USERNAME:yanxu_s6_test}",
     "spring.datasource.password=\${YANXU_CARE_TEST_PASSWORD:not_authorized}",
 ])
 @Transactional
 class MenuCareIntegrationTests @Autowired constructor(private val jdbc: JdbcTemplate, private val meals: MealService,
-    private val planning: MenuPlanningTools, private val json: JsonMapper) {
+    private val planning: MenuPlanningTools, private val json: JsonMapper, private val foodCatalog: FoodCatalogService) {
     private val model = object : AgentModel {
         override fun available() = false
         override fun complete(system: String, user: String): String = error("Care must never call AI")
     }
-    private fun service() = MenuPlanningService(jdbc, meals, planning, model, AgentUsageBudget(jdbc, 0), json, Executor { it.run() })
+    private fun service() = MenuPlanningService(jdbc, meals, planning, model, AgentUsageBudget(jdbc, 0), json, foodCatalog, Executor { it.run() })
     private fun key() = UUID.randomUUID().toString()
     private fun meal(people: List<GuestInput> = listOf(GuestInput("客人", "成人", listOf("无"), listOf("无")))) =
         meals.createMeal(MealInput("照顾测试 ${key()}", "周末家宴", guests = people, restrictionsConfirmed = true))

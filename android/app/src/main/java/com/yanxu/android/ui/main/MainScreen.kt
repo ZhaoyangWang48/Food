@@ -1,23 +1,22 @@
 package com.yanxu.android.ui.main
 
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -34,13 +33,20 @@ import com.yanxu.android.ui.records.*
 import com.yanxu.android.ui.settings.*
 
 val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
+val LocalEditorSave = staticCompositionLocalOf<((() -> Unit)?) -> Unit> { {} }
 
 @Composable fun MainScreen(modifier:Modifier=Modifier,vm:FoodViewModel=viewModel()) {
+    FarmhouseTheme { FarmMainScreen(modifier, vm) }
+}
+
+@Composable private fun FarmMainScreen(modifier: Modifier, vm: FoodViewModel) {
     val backStack=rememberNavBackStack(Main)
     var tab by rememberSaveable{mutableIntStateOf(0)}
     var dirty by rememberSaveable{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
     var pending by remember{mutableStateOf<Detail?>(null)}
+    var saveEditor by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val registerSave = remember { { save: (() -> Unit)? -> saveEditor = save } }
     val context=LocalContext.current
     val owner=LocalLifecycleOwner.current
     DisposableEffect(owner,vm){
@@ -54,10 +60,26 @@ val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
     val view=LocalView.current
     LaunchedEffect(vm.state.receipt){if(vm.state.receipt!=null&&vm.haptics)view.performHapticFeedback(if(android.os.Build.VERSION.SDK_INT>=30)android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.KEYBOARD_TAP)}
     fun back(){if(vm.state.submitting)return;if(dirty){pending=null;discard=true}else if(backStack.size>1){backStack.removeLastOrNull();vm.refresh()}}
-    fun go(detail:Detail){if(vm.state.submitting)return;if(dirty){pending=detail;discard=true}else{vm.clearReceipt();backStack.add(detail)}}
+    fun open(detail: Detail) {
+        vm.clearReceipt()
+        when (detail.page) {
+            "stockLibrary", "peopleLibrary", "foodLibrary" -> {
+                tab = if (detail.page == "foodLibrary") 1 else 2
+                while (backStack.size > 1) backStack.removeLastOrNull()
+            }
+            "people" -> backStack.add(Detail("editPeople", detail.mealId, detail.itemId))
+            else -> backStack.add(detail)
+        }
+    }
+    fun go(detail:Detail){if(vm.state.submitting)return;if(dirty){pending=detail;discard=true}else open(detail)}
     fun leaveCooking(){while(backStack.size>1)backStack.removeLastOrNull();tab=0;vm.refresh()}
-    CompositionLocalProvider(LocalReduceMotion provides reduced,LocalHaptics provides vm.haptics,LocalEditorDirty provides {dirty=it}) {
-        Box(modifier.fillMaxSize().background(FoodColors.Canvas).safeDrawingPadding().imePadding()) {
+    CompositionLocalProvider(
+        LocalReduceMotion provides reduced,
+        LocalHaptics provides vm.haptics,
+        LocalEditorDirty provides { dirty = it },
+        LocalEditorSave provides registerSave,
+    ) {
+        Box(modifier.fillMaxSize().background(FarmColors.Paper).farmScreenInsets().imePadding()) {
             NavDisplay(backStack=backStack,onBack={back()},
                 entryDecorators=listOf(rememberSaveableStateHolderNavEntryDecorator()),
                 transitionSpec={
@@ -72,9 +94,10 @@ val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
                 entryProvider=entryProvider {
                     entry<Main>{
                         Column(Modifier.fillMaxSize()) {
+                            FarmHeader(listOf("宴序", "菜谱", "我的")[tab], decorate = true)
                             Box(Modifier.weight(1f)) {holder.SaveableStateProvider(tab){when(tab){
-                                0->MealOverview(vm,{go(it)},{tab=2})
-                                1->CatalogHome{go(Detail(it))}
+                                0->MealOverview(vm, ::go)
+                                1->RecipeLibrary(vm, onManage = { go(Detail("recipes")) }, onNavigateMeal = { id -> vm.select(id); go(Detail("menu",id)) }, onCreateMeal = { go(Detail("create")) })
                                 else->SettingsScreen(vm,onNavigate={go(Detail(it))}){go(Detail("market"))}
                             }}}
                             BottomNavigation(tab){tab=it}
@@ -82,27 +105,34 @@ val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
                     }
                     entry<Detail>({"${it.page}:${it.mealId}:${it.itemId}"}){route->
                         LaunchedEffect(route.mealId){if(route.mealId!=null&&vm.state.meal?.id!=route.mealId)vm.select(route.mealId)}
+                        if (route.page in setOf("stockLibrary", "foodLibrary", "peopleLibrary")) {
+                            LaunchedEffect(route.page) { open(route) }
+                            return@entry
+                        }
                         Column(Modifier.fillMaxSize()) {
-                            if(route.page!="cooking")PageHeader(pageTitle(route.page),{back()})
+                            if(route.page !in setOf("cooking", "history")) PageHeader(pageTitle(route.page), ::back)
                             if(route.page in listOf("editMeal","editPeople","people","menu","manualMenu","shopping","schedule","cooking","plan","ai","photos")&&(vm.state.meal==null||(route.mealId!=null&&vm.state.meal?.id!=route.mealId))){
+                                if (route.page == "cooking") FarmHeader("做饭空间", ::back)
                                 if(vm.state.loading)BusyState()else Notice(vm.state.error?:"本餐资料暂不可用，请返回总览重新选择。",vm::refresh)
                             }else when(route.page){
                                 "meals"->MealList(vm,{id->vm.select(id);backStack.removeLastOrNull()},{go(Detail("create"))},{go(Detail("history"))})
-                                "create"->CreateMealScreen(vm){id->vm.select(id);dirty=false;backStack.removeLastOrNull()}
+                                "create"->CreateMealScreen(vm){id->vm.select(id);dirty=false;backStack.removeLastOrNull();open(Detail("menu",id))}
                                 "editMeal"->CreateMealScreen(vm,edit=true){id->vm.select(id);dirty=false;backStack.removeLastOrNull()}
-                                "editPeople"->CreateMealScreen(vm,edit=true,initialStep=1,suggestedPeople=route.itemId?.toInt()?.takeIf{it==2}){id->vm.select(id);dirty=false;backStack.removeLastOrNull()}
-                                "people"->MealPeople(vm){go(Detail(it,route.mealId))}
+                                "editPeople","people"->CreateMealScreen(vm,edit=true,initialStep=1,suggestedPeople=route.itemId?.toInt()?.takeIf{it==2}){id->vm.select(id);dirty=false;backStack.removeLastOrNull()}
                                 "menu"->MenuScreen(vm,onEditPeople={count->go(Detail("editPeople",route.mealId,count?.toLong()))}){go(Detail(it,route.mealId))}
                                 "manualMenu"->ManualMenuScreen(vm){go(Detail(it,route.mealId))}
-                                "preferences","interactionSettings","aiUsage","connectionSettings","help","photoCredits"->SettingsDetailScreen(route.page,vm)
+                                "support","preferences","interactionSettings","aiUsage","connectionSettings","help","photoCredits"->SettingsDetailScreen(route.page,vm){go(Detail(it))}
                                 "market"->MarketPricesScreen(vm)
                                 "shopping"->ShoppingScreen(vm){go(Detail("schedule",route.mealId))}
                                 "schedule"->ScheduleScreen(vm,
                                     preview={go(Detail("rehearsalProposal",vm.state.meal?.id,it))},
                                     openPlan={go(Detail("plan",route.mealId))},dual={go(Detail("dual",route.mealId ?: vm.state.meal?.id))}){go(Detail("cooking",route.mealId))}
-                                "cooking"->if(vm.state.meal?.cookingMode=="DUAL")DualKitchenScreen(vm,route.mealId ?: vm.state.meal?.id){go(Detail("history"))}else CookingSpace(vm,{leaveCooking()},{go(Detail(it,route.mealId))})
-                                "dual"->DualKitchenScreen(vm,route.mealId){go(Detail("history"))}
-                                "dualJoin"->DualKitchenScreen(vm,null){go(Detail("history"))}
+                                "cooking"->if(vm.state.meal?.cookingMode=="DUAL"){
+                                    FarmHeader("双人厨房", ::back)
+                                    DualKitchenScreen(vm,route.mealId ?: vm.state.meal?.id){id->go(Detail("history", id))}
+                                }else CookingSpace(vm,{leaveCooking()},{go(Detail(it,route.mealId))})
+                                "dual"->DualKitchenScreen(vm,route.mealId){id->go(Detail("history", id))}
+                                "dualJoin"->DualKitchenScreen(vm,null){id->go(Detail("history", id))}
                                 "plan"->PlanScreen(vm){go(Detail("rehearsalActive",vm.state.meal?.id,it))}
                                 "rehearsalProposal","rehearsalActive"->{
                                     val mealId=route.mealId
@@ -111,25 +141,40 @@ val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
                                     else Notice("找不到彩排计划，请返回本餐。")
                                 }
                                 "profiles","kitchen","ingredients","inventory"->CatalogScreen(route.page,vm)
-                                "recipes"->RecipeLibrary(vm)
+                                "recipes"->RecipeLibrary(vm,onNavigateMeal={id->vm.select(id);go(Detail("menu",id))},onCreateMeal={go(Detail("create"))})
                                 "ai"->AiReviewScreen(vm)
                                 "photos"->PhotoScreen(vm)
-                                "history"->HistoryRecords(vm){go(Detail("create"))}
-                                "stockLibrary"->CatalogGroup(true,includeRecipes=false){go(Detail(it))}
-                                "foodLibrary"->CatalogGroup(true){go(Detail(it))}
-                                "peopleLibrary"->CatalogGroup(false){go(Detail(it))}
+                                "history"->HistoryRecords(vm, route.mealId, ::back, { go(Detail("photos", it)) }) { go(Detail("create")) }
                                 else->SettingsScreen(vm,onNavigate={go(Detail(it))}){go(Detail("market"))}
                             }
                         }
                     }
                 })
-            if(discard)ConfirmDialog("放弃未保存的修改？","正式保存的内容会保留。", "放弃修改",onDismiss={discard=false},onConfirm={dirty=false;discard=false;val next=pending;if(next!=null)backStack.add(next)else backStack.removeLastOrNull();pending=null})
+            if (discard) {
+                val close = { discard = false; pending = null }
+                FarmUnsavedDialog(
+                    message = "本次修改还未保存。",
+                    onContinue = close,
+                    onSave = saveEditor?.let { save -> { close(); save() } },
+                    onDiscard = {
+                        val next = pending
+                        dirty = false
+                        close()
+                        if (next != null) open(next)
+                        else if (backStack.size > 1) backStack.removeLastOrNull()
+                    },
+                )
+            }
         }
     }
 }
 
-private fun pageTitle(page:String)=when(page){"preferences"->"用餐默认值";"interactionSettings"->"交互偏好";"aiUsage"->"AI 助手用量";"connectionSettings"->"连接与版本";"help"->"使用帮助与隐私";"photoCredits"->"图片素材来源";"meals"->"全部聚餐";"create"->"新建聚餐";"editMeal"->"编辑本餐";"editPeople"->"编辑用餐人员";"people"->"本餐人员";"menu"->"制定菜单";"manualMenu"->"直接编辑菜单";"market"->"食材行情";"shopping"->"采购清单";"schedule"->"排程计划";"dual","dualJoin"->"双人厨房";"plan"->"完整计划";"rehearsalProposal","rehearsalActive"->"开饭彩排";"profiles"->"人员档案";"kitchen"->"默认厨房";"ingredients"->"标准食材";"inventory"->"食材库存";"recipes"->"菜谱";"ai"->"辅助填写";"photos"->"照片与营养";"history"->"餐后记录";"stockLibrary"->"食材与库存";"foodLibrary"->"菜谱与食材";"peopleLibrary"->"人员与厨房";else->"我的"}
+private fun pageTitle(page:String)=when(page){"preferences"->"用餐默认值";"interactionSettings"->"交互偏好";"aiUsage"->"AI 助手用量";"connectionSettings"->"连接与版本";"help"->"使用帮助与隐私";"photoCredits"->"图片素材来源";"meals"->"全部聚餐";"create"->"新建聚餐";"editMeal"->"编辑本餐";"editPeople"->"编辑用餐人员";"people"->"本餐人员";"menu"->"这一桌吃什么";"support"->"帮助与连接";"manualMenu"->"调整本餐菜单";"market"->"食材行情";"shopping"->"采购清单";"schedule"->"排程计划";"dual","dualJoin"->"双人厨房";"plan"->"完整计划";"rehearsalProposal","rehearsalActive"->"开饭彩排";"profiles"->"人员档案";"kitchen"->"默认厨房";"ingredients"->"标准食材";"inventory"->"食材库存";"recipes"->"菜谱";"ai"->"辅助填写";"photos"->"照片与营养";"history"->"餐后记录";"stockLibrary"->"食材与库存";"foodLibrary"->"菜谱与食材";"peopleLibrary"->"人员与厨房";else->"我的"}
 @Composable fun PageHeader(title:String,onBack:()->Unit) {
+    if (LocalFarmhouse.current) {
+        FarmHeader(title, onBack)
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
         IconAction(Glyph.Back,"返回",onBack)
         Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(title,style=MaterialTheme.typography.headlineSmall)}
@@ -137,13 +182,21 @@ private fun pageTitle(page:String)=when(page){"preferences"->"用餐默认值";"
     }
 }
 @Composable private fun BottomNavigation(selected:Int,onSelect:(Int)->Unit) {
-    SoftSurface(Modifier.padding(horizontal=16.dp,vertical=10.dp).fillMaxWidth().semantics{contentDescription="主导航"},radius=28.dp,padding=5.dp) {
-        SlidingSelection(selected,3,onSelect=onSelect){Row(Modifier.fillMaxWidth()) {listOf("聚餐" to Glyph.Home,"资料库" to Glyph.Book,"我的" to Glyph.Person).forEachIndexed{i,(label,icon)->
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(23.dp))
-                .clickable(role=Role.Tab){onSelect(i)}.semantics{this.selected=i==selected}.padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                AppIcon(icon,Modifier.size(25.dp),if(i==selected)FoodColors.Ink else FoodColors.Secondary)
-                Text(label,style=MaterialTheme.typography.labelMedium,color=if(i==selected)FoodColors.Ink else FoodColors.Secondary)
-            }
-        }}}
+    NavigationBar(
+        modifier = Modifier.honeyWood().semantics { contentDescription = "主导航" },
+        containerColor = Color.Transparent,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        listOf("聚餐" to Glyph.Chef, "菜谱" to Glyph.Book, "我的" to Glyph.Person).forEachIndexed { index, (label, icon) ->
+            val active = selected == index
+            val ink = if (active) FarmColors.OliveDark else FarmColors.Ink
+            NavigationBarItem(
+                selected = active,
+                onClick = { onSelect(index) },
+                icon = { AppIcon(icon, Modifier.size(24.dp), ink) },
+                label = { Text(label, style = compactActionTextStyle(), color = ink, textAlign = TextAlign.Center) },
+                colors = NavigationBarItemDefaults.colors(indicatorColor = FarmColors.Surface),
+            )
+        }
     }
 }

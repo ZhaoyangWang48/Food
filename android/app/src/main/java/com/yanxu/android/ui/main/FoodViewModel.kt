@@ -19,13 +19,30 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
     private var selectedId:Long?=prefs.getLong(selectedKey,-1).takeIf{it>0}
     private var selectionRevision=0L
     private val cookingControllers=mutableMapOf<Long,CookingOperationController>()
-    fun cookingActions(mealId:Long)=cookingControllers.getOrPut(mealId){CookingOperationController(mealId,repository,prefs,viewModelScope,::refresh)}
+    fun cookingActions(mealId:Long)=cookingControllers.getOrPut(mealId){CookingOperationController(mealId,repository,prefs,viewModelScope){refreshCooking(mealId)}}
 
     private val reads=RefreshQueue(viewModelScope){load()}
     init{KitchenSecrets.configure(app);refresh()}
     fun preferences(reduce:Boolean=reduceMotion,touch:Boolean=haptics,readSteps:Boolean=speech){reduceMotion=reduce;haptics=touch;speech=readSteps;prefs.edit().putBoolean("reduce-motion",reduce).putBoolean("haptics",touch).putBoolean("cooking-speech",readSteps).apply()}
     fun select(id:Long){selectionRevision++;selectedId=id;prefs.edit().putLong(selectedKey,id).apply();state=state.copy(meal=null,shopping=null,schedule=null,loading=true,error=null,receipt=null);refresh()}
     fun refresh() {reads.request()}
+    private fun refreshCooking(id:Long) {
+        val revision=selectionRevision
+        viewModelScope.launch {
+            try {
+                val (meal,schedule)=coroutineScope {
+                    val m=async { repository.meal(id) }
+                    val s=async { repository.schedule(id) }
+                    m.await() to s.await()
+                }
+                if(selectionRevision==revision && selectedId==id && meal.id==id && schedule.mealId==id && meal.version==schedule.mealVersion &&
+                    meal.version >= (state.meal?.version ?: -1) && schedule.mealVersion >= (state.schedule?.mealVersion ?: -1)) {
+                    state=state.copy(meal=meal,schedule=schedule,fetchedAt=SystemClock.elapsedRealtime(),error=null)
+                }
+            } catch(e:CancellationException){throw e} catch(_:Exception) { /* Full refresh below handles errors. */ }
+            finally { if(selectionRevision==revision && selectedId==id) refresh() }
+        }
+    }
     private suspend fun load() {
         val requested=selectedId
         val revision=selectionRevision
@@ -41,17 +58,21 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
             if(selectionRevision==revision){
                 selectedId=id
                 prefs.edit().apply{if(id!=null)putLong(selectedKey,id)else remove(selectedKey)}.apply()
-                state=state.copy(loading=false,meals=meals,meal=meal,shopping=shopping,schedule=schedule,fetchedAt=SystemClock.elapsedRealtime(),error=null)
+                val newerCurrent = state.meal?.takeIf { it.id == id && meal != null && it.version > meal.version }
+                val keepSchedule = newerCurrent != null || (state.schedule?.mealId == id && schedule != null && state.schedule!!.mealVersion > schedule.mealVersion)
+                state=state.copy(loading=false,meals=meals,meal=newerCurrent ?: meal,shopping=shopping,
+                    schedule=if(keepSchedule) state.schedule else schedule,
+                    fetchedAt=if(keepSchedule) state.fetchedAt else SystemClock.elapsedRealtime(),error=null)
             }
         } catch(e:CancellationException){throw e} catch(e:Exception){
             if(selectionRevision==revision)state=state.copy(loading=false,error=if(e is java.net.SocketTimeoutException)"读取超时，当前保留上次确认的内容。请重新连接。"else readableError(e))
         }
     }
-    fun action(receipt:String="已保存",onSuccess:()->Unit={},block:suspend()->Unit) {
+    fun action(receipt:String="已保存",onSuccess:()->Unit={},refreshBeforeSuccess:Boolean=true,block:suspend()->Unit) {
         if(state.submitting)return
         state=state.copy(submitting=true,error=null,receipt=null)
         viewModelScope.launch {
-            try{block();reads.request().await();state=state.copy(receipt=receipt);onSuccess()}
+            try{block();if(refreshBeforeSuccess)reads.request().await();state=state.copy(receipt=receipt);onSuccess()}
             catch(e:CancellationException){throw e}
             catch(e:Exception){val message=readableError(e);reads.request().await();state=state.copy(error=message)}
             finally{state=state.copy(submitting=false)}

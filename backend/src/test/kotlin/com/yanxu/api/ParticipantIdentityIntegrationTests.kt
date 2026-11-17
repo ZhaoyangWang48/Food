@@ -18,7 +18,7 @@ import java.util.UUID
 @EnabledIfEnvironmentVariable(named = "YANXU_PERSON_VERIFY", matches = "true")
 @SpringBootTest(properties = [
     "spring.datasource.url=\${YANXU_PERSON_TEST_URL:jdbc:mysql://127.0.0.1:1/not_authorized}",
-    "spring.datasource.username=yanxu_person_verify",
+    "spring.datasource.username=\${YANXU_PERSON_TEST_USERNAME:yanxu_person_verify}",
     "spring.datasource.password=\${YANXU_PERSON_TEST_PASSWORD:not_authorized}",
 ])
 @Transactional

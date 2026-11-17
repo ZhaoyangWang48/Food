@@ -17,6 +17,7 @@ import jakarta.persistence.Table
 import jakarta.persistence.Version
 import jakarta.persistence.ManyToMany
 import jakarta.persistence.JoinTable
+import org.hibernate.annotations.BatchSize
 import java.math.BigDecimal
 
 enum class RecipeStatus { DRAFT, USABLE, ARCHIVED }
@@ -34,6 +35,7 @@ class PersonProfile(
     @Column(name = "dietary_restrictions") var dietaryRestrictions: String = "",
     var notes: String? = null,
     var archived: Boolean = false,
+    @Column(name = "food_requirements_revision") var foodRequirementsRevision: Long = 0,
     @Version var version: Long? = null,
     @Enumerated(EnumType.STRING) var gender: Gender = Gender.UNSPECIFIED,
     @Enumerated(EnumType.STRING) @Column(name = "avatar_mode") var avatarMode: AvatarMode = AvatarMode.AUTO,
@@ -58,6 +60,7 @@ class KitchenConfig(
 
 @Entity
 @Table(name = "ingredients")
+@BatchSize(size = 64)
 class Ingredient(
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) var id: Long? = null,
     var name: String = "",
@@ -86,8 +89,10 @@ class Recipe(
     @Column(name = "parent_recipe_id") var parentRecipeId: Long? = null,
     @Version @Column(name = "record_version") var recordVersion: Long? = null,
     @OneToMany(mappedBy = "recipe", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
+    @BatchSize(size = 64)
     @OrderBy("id ASC") var ingredients: MutableList<RecipeIngredient> = mutableListOf(),
     @OneToMany(mappedBy = "recipe", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
+    @BatchSize(size = 64)
     @OrderBy("stepOrder ASC") var steps: MutableList<RecipeStep> = mutableListOf(),
 )
 
@@ -102,6 +107,7 @@ class RecipeIngredient(
     var unit: String = "克",
     var specification: String? = null,
     @Column(name = "optional_item") var optionalItem: Boolean = false,
+    @Column(name = "used_in_recipe") var usedInRecipe: Boolean = true,
 )
 
 @Entity

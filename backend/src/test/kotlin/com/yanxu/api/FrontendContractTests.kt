@@ -17,6 +17,25 @@ class FrontendContractTests @Autowired constructor(
     private val meals:MealService,
     private val cooking:CookingService,
 ) {
+    @Test fun listSummariesMatchDetailWithoutReplacingSafetyChecks() {
+        val (ingredient, recipe) = recipeFixture()
+        val food = jdbc.queryForObject("SELECT name FROM ingredients WHERE id=?", String::class.java, ingredient)!!
+        val initial = meals.createMeal(MealInput("列表-${UUID.randomUUID()}", "家庭聚餐",
+            guests = listOf(GuestInput("同名", "成人"), GuestInput("同名", "儿童"))))
+        val menu = meals.saveMenu(initial.id, MenuInput(initial.version, listOf(MenuItemInput(recipe, BigDecimal.ONE))))
+        val detail = meals.editMeal(menu.id, EditMealInput(menu.version, menu.title, menu.occasion,
+            guests = listOf(GuestInput("同名", "成人", allergies = listOf(food)), GuestInput("同名", "儿童")), restrictionsConfirmed = true))
+        val summary = meals.listMealSummaries().single { it.id == detail.id }
+        assertEquals(detail.title, summary.title)
+        assertEquals(detail.status, summary.status)
+        assertEquals(detail.version, summary.version)
+        assertEquals(detail.items, summary.items)
+        assertEquals(detail.participants.map { it.participantKey }, summary.participants.map { it.participantKey })
+        assertEquals(detail.participants.map { it.avatarKey }, summary.participants.map { it.avatarKey })
+        assertTrue(detail.menuConflicts.isNotEmpty())
+        assertFalse(meals.getMeal(detail.id).capabilities.canConfirmMenu)
+    }
+
     @Test fun participantConfirmationAndEditingRejectStaleVersions() {
         val meal=meals.createMeal(MealInput("界面对接-${UUID.randomUUID()}","家庭聚餐",guests=listOf(GuestInput("朋友","成人"))))
         val confirmed=meals.confirmParticipants(meal.id,ConfirmParticipantsInput(meal.version))

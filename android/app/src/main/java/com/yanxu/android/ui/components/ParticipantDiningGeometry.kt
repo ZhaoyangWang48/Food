@@ -24,7 +24,7 @@ internal fun participantDiningLayout(keys:List<String>,width:Float,fontScale:Flo
     require(width.isFinite()&&width>=200f)
     require(fontScale.isFinite()&&fontScale>0f)
     val cardWidth=(width/4f-5f).coerceIn(46f,82f)
-    val cardHeight=60f+32f*fontScale+6f
+    val cardHeight=60f+44f*fontScale+10f
     val rx=(width-cardWidth)/2f-2f
     // Portrait shoulders deliberately meet the rim. Only people must not overlap;
     // keeping every portrait outside the tabletop produced a tiny isolated table.

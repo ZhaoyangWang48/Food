@@ -9,8 +9,10 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
+import com.yanxu.android.theme.LocalFarmhouse
 enum class Glyph{Home,Book,Person,People,Chef,Settings,Back,Next,Arrow,Clock,Basket,List,Refresh,Leaf,Plus,Check,Camera,Info,Kitchen,Edit,Close,Search,Box,Protein,Tomato}
-@Composable fun AppIcon(icon:Glyph,modifier:Modifier=Modifier.size(24.dp),color:Color=FoodColors.Secondary){Canvas(modifier){val factor=size.width/24f;scale(factor,factor,pivot=Offset.Zero){
+@Composable fun AppIcon(icon:Glyph,modifier:Modifier=Modifier.size(24.dp),color:Color=if(LocalFarmhouse.current)FarmColors.Quiet else FoodColors.Secondary){Canvas(modifier){val factor=size.width/24f;scale(factor,factor,pivot=Offset.Zero){
     val s=Stroke(1.8f,cap=StrokeCap.Round,join=StrokeJoin.Round)
     fun line(a:Float,b:Float,c:Float,d:Float)=drawLine(color,Offset(a,b),Offset(c,d),1.8f,StrokeCap.Round)
     fun path(vararg p:Float){drawPath(Path().apply{moveTo(p[0],p[1]);for(i in 2 until p.size step 2)lineTo(p[i],p[i+1])},color,style=s)}

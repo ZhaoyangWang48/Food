@@ -89,7 +89,7 @@ class NutritionService(private val jdbc: JdbcTemplate) {
             n.kcal_per_100g,n.protein_per_100g,n.fat_per_100g,n.carbs_per_100g,
             CONCAT(n.source_system,':',n.source_food_id,'@',n.source_release),n.approximate_match
             FROM recipe_ingredients ri LEFT JOIN ingredient_nutrition n ON n.ingredient_id=ri.ingredient_id
-            WHERE ri.recipe_id=? ORDER BY ri.id""", { rs, _ ->
+            WHERE ri.recipe_id=? AND ri.used_in_recipe=TRUE ORDER BY ri.id""", { rs, _ ->
             Row(rs.getString(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4), rs.getBigDecimal(5),
                 rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8), rs.getBigDecimal(9), rs.getString(10), rs.getBoolean(11))
         }, recipeId)

@@ -21,7 +21,7 @@ android {
     namespace = "com.yanxu.android"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.yanxu.android"
+        applicationId = providers.gradleProperty("yanxuApplicationId").orElse("com.yanxu.android").get()
         minSdk = 26
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

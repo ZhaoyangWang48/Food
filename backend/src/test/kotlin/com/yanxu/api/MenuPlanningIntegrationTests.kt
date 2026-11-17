@@ -4,6 +4,7 @@ import com.yanxu.api.menusession.*
 import com.yanxu.api.phasefour.AgentCompletion
 import com.yanxu.api.phasefour.AgentModel
 import com.yanxu.api.phasetwo.*
+import com.yanxu.api.foodcatalog.FoodCatalogService
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -20,7 +21,7 @@ import java.util.concurrent.Executor
 @Transactional
 class MenuPlanningIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService,
-    private val planning: MenuPlanningTools, private val json: JsonMapper,
+    private val planning: MenuPlanningTools, private val json: JsonMapper, private val foodCatalog: FoodCatalogService,
 ) {
     private class FakeModel(var answer: String = "{}", var enabled: Boolean = false) : AgentModel {
         var calls = 0
@@ -28,7 +29,7 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         override fun complete(system: String, user: String): String { calls++; return answer }
         override fun completeWithUsage(system: String, user: String) = AgentCompletion(complete(system, user), 31, 17)
     }
-    private fun service(model: FakeModel = FakeModel(), limit: Int = 100) = MenuPlanningService(jdbc, meals, planning, model, AgentUsageBudget(jdbc, limit), json, Executor { it.run() })
+    private fun service(model: FakeModel = FakeModel(), limit: Int = 100) = MenuPlanningService(jdbc, meals, planning, model, AgentUsageBudget(jdbc, limit), json, foodCatalog, Executor { it.run() })
     private fun key() = UUID.randomUUID().toString()
     private fun meal(restriction: String? = null) = meals.createMeal(MealInput("菜单向导测试 ${key().take(8)}", "家庭聚餐",
         guests = listOf(GuestInput("测试来宾一", "成人", dietaryRestrictions = restriction?.let(::listOf) ?: emptyList()), GuestInput("测试来宾二", "成人")), restrictionsConfirmed = true))
@@ -55,6 +56,118 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         return view
     }
     private fun count(table: String, mealId: Long) = jdbc.queryForObject("SELECT COUNT(*) FROM $table WHERE meal_id=?", Int::class.java, mealId)!!
+
+    private fun assertReplayedDraft(expected: MenuSessionView, actual: MenuSessionView) {
+        // The stored JSON receipt can deserialize 0.00 as 0.0. Cost values are part of
+        // the contract; BigDecimal's representational scale is not. Keep every other
+        // field in the full comparison, including order, portions and retained state.
+        fun normalized(view: MenuSessionView) = view.copy(review = view.review.copy(
+            knownUsageCost = view.review.knownUsageCost.stripTrailingZeros(),
+            knownPurchaseCost = view.review.knownPurchaseCost.stripTrailingZeros(),
+        ))
+        assertEquals(normalized(expected), normalized(actual))
+    }
+
+    @Test fun compactAdditionIsEditableWhileLegacyAnchorsRemainRetained() {
+        val service = service(); val meal = meal(); val legacyId = recipe(); val ordinaryId = recipe()
+        var view = next(service, next(service, initial(service, meal)))
+        assertEquals("ANCHORS", view.stage)
+        view = next(service, view, "SELECT_ANCHOR", recipeId = legacyId)
+        assertTrue(view.items.single().locked)
+        val addition = MenuTurnInput(key(), view.version, "SELECT_ANCHOR", recipeId = ordinaryId, locked = false)
+        view = service.turn(meal.id, view.id, addition)
+        assertReplayedDraft(view, service.turn(meal.id, view.id, addition))
+        assertFalse(view.items.first { it.recipeId == ordinaryId }.locked)
+        view = next(service, view, "ADJUST_PORTIONS", recipeId = ordinaryId, servings = BigDecimal("3.5"))
+        assertEquals(0, BigDecimal("3.5").compareTo(view.items.first { it.recipeId == ordinaryId }.servings))
+        view = next(service, view, "SELECT_ANCHOR", recipeId = legacyId, locked = false)
+        assertTrue(view.items.first { it.recipeId == legacyId }.locked)
+        assertThrows(IllegalArgumentException::class.java) {
+            next(service, view, "ADJUST_PORTIONS", recipeId = legacyId, servings = BigDecimal(3))
+        }
+        assertTrue(meals.getMeal(meal.id).items.isEmpty())
+    }
+
+    @Test fun compactReviewOfAnchorsKeepsDishOrderPortionsAndRetentionWithoutSuggesting() {
+        val service = service(); val meal = meal(); val ids = listOf(recipe(), recipe())
+        var view = next(service, next(service, initial(service, meal)))
+        view = next(service, view, "SELECT_ANCHOR", recipeId = ids[1], locked = false)
+        view = next(service, view, "ADJUST_PORTIONS", recipeId = ids[1], servings = BigDecimal("4.5"))
+        view = next(service, view, "SELECT_ANCHOR", recipeId = ids[0])
+        val before = view
+        val input = MenuTurnInput(key(), before.version, "REVIEW")
+        view = service.turn(meal.id, before.id, input)
+        assertEquals("REVIEW", view.stage)
+        assertEquals(before.items, view.items)
+        assertEquals(before.answers, view.answers)
+        assertTrue(view.review.canApply)
+        assertReplayedDraft(view, service.turn(meal.id, before.id, input))
+        assertTrue(meals.getMeal(meal.id).items.isEmpty())
+        assertEquals(0, count("purchase_batches", meal.id))
+        assertThrows(Conflict::class.java) { next(service, before, "REVIEW") }
+        val returned = next(service, view, "BACK")
+        assertEquals("REFINE", returned.stage)
+        assertEquals(before.items, returned.items)
+    }
+
+    @Test fun compactReviewStillRejectsStaleMealAndHardConflictsAfterRebase() {
+        val service = service(); val id = recipe(); val meal = meal()
+        val ingredient = jdbc.queryForObject("SELECT display_name FROM recipe_ingredients WHERE recipe_id=? LIMIT 1", String::class.java, id)!!
+        var view = next(service, next(service, initial(service, meal)))
+        view = next(service, view, "SELECT_ANCHOR", recipeId = id, locked = false)
+        meals.editMeal(meal.id, EditMealInput(meal.version, "新增禁食后核对", "家庭聚餐",
+            guests = listOf(GuestInput("来宾", "成人", dietaryRestrictions = listOf(ingredient))), restrictionsConfirmed = true))
+        assertThrows(Conflict::class.java) { next(service, view, "REVIEW") }
+        view = next(service, view, "REBASE")
+        view = next(service, view)
+        assertEquals("ANCHORS", view.stage)
+        assertEquals(listOf(id), view.items.map { it.recipeId })
+        view = next(service, view, "REVIEW")
+        assertFalse(view.review.canApply)
+        assertTrue(view.review.blockers.isNotEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            service.apply(meal.id, view.id, ApplyMenuSessionInput(key(), view.version, view.mealVersion))
+        }
+        assertTrue(meals.getMeal(meal.id).items.isEmpty())
+        assertEquals(0, count("purchase_batches", meal.id))
+    }
+
+    @Test fun compactAdditionCannotBypassRestrictionsAndEmptyAnchorsCannotBeReviewed() {
+        val service = service(); val id = recipe()
+        val ingredient = jdbc.queryForObject("SELECT display_name FROM recipe_ingredients WHERE recipe_id=? LIMIT 1", String::class.java, id)!!
+        val meal = meal(ingredient)
+        val view = next(service, next(service, initial(service, meal)))
+        assertThrows(IllegalArgumentException::class.java) { next(service, view, "SELECT_ANCHOR", recipeId = id, locked = false) }
+        assertThrows(IllegalArgumentException::class.java) { next(service, view, "REVIEW") }
+        assertEquals(view.version, service.get(meal.id, view.id).version)
+        assertTrue(meals.getMeal(meal.id).items.isEmpty())
+    }
+
+    @Test fun adjustmentPreviewLeavesDraftUntouchedUntilAccepted() {
+        val service = service()
+        val meal = meal()
+        val anchor = recipe()
+        val extra = recipe()
+        val chosen = chosen(service, meal, listOf(anchor, extra))
+        next(service, chosen, "LOCK", recipeId = extra, locked = false)
+        val draft = service.get(meal.id, chosen.id)
+        val officialBefore = meals.getMeal(meal.id)
+        val input = PreviewMenuAdjustmentInput(draft.version, "精简一道")
+        val preview = service.previewAdjustment(meal.id, draft.id, input)
+        assertEquals(draft.version, preview.version)
+        assertEquals(draft.recipeScope, preview.recipeScope)
+        assertEquals(listOf(anchor), preview.items.map { it.recipeId })
+        assertTrue(preview.changes.isNotEmpty())
+        assertEquals(draft, service.get(meal.id, draft.id))
+        assertEquals(officialBefore, meals.getMeal(meal.id))
+
+        val accepted = next(service, draft, text = input.text)
+        assertEquals(preview.items, accepted.items)
+        assertEquals(preview.changes, accepted.changes)
+        assertEquals(preview.answers, accepted.answers)
+        assertEquals(officialBefore, meals.getMeal(meal.id))
+        assertThrows(Conflict::class.java) { service.previewAdjustment(meal.id, draft.id, input) }
+    }
 
     @Test fun fiveStepDraftHasNoExecutionSideEffectsAndAppliesExactlyOnce() {
         val service = service(); val meal = meal(); val recipes = listOf(recipe(), recipe())

@@ -123,6 +123,18 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         assertEquals(BigDecimal("2.00"),line.purchaseCost)
         assertTrue(cost.missingIngredientIds.contains(ingredient("鸡蛋")))
         assertTrue(cost.qualityNote.contains("小计"))
+        val rice=controller.listRecipes().single { it.name=="白米饭" && it.status==RecipeStatus.USABLE }
+        val egg=ingredient("鸡蛋")
+        market.importManual(reference(egg).copy(operationKey="egg-${UUID.randomUUID()}", quotes=listOf(
+            ImportQuote(egg,"egg-test","标准规格","元/个",BigDecimal("1.20"),LocalDate.now(marketZone)))))
+        val candidates=mapOf(recipe.id to recipe.servings,rice.id to rice.servings)
+        val shared=market.candidateUsageCosts(candidates,"110000","FARMERS_RETAIL")
+        candidates.forEach { (recipeId, servings) ->
+            val separate=market.estimate(mapOf(recipeId to servings),"110000","FARMERS_RETAIL")
+            assertEquals(separate.knownUsageCost.takeIf { separate.missingIngredientIds.isEmpty() },shared[recipeId])
+        }
+        assertNotNull(shared[recipe.id])
+        assertNull(shared[rice.id])
     }
     @Test fun preferenceChangesDoNotRewriteExistingMealSnapshot() {
         val p=market.preferences()
@@ -169,5 +181,22 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         assertEquals(tomato.familyId,copied.familyId)
         val published=controller.publishRecipe(copied.id)
         assertEquals(published.id,controller.listRecipes().single { it.familyId==tomato.familyId && it.status==RecipeStatus.USABLE }.id)
+    }
+
+    @Test fun recipeHistoryIncludesArchivedAndOlderPublishedVersionsFromTheSameFamily() {
+        val featured = controller.listRecipes(RecipeScope.FEATURED).filter { it.status == RecipeStatus.USABLE }
+        val tomato = featured.single { it.name == "番茄炒蛋" }
+        val original = controller.getRecipe(tomato.familyId)
+        val other = featured.first { it.familyId != tomato.familyId }
+        val published = controller.publishRecipe(controller.newVersion(tomato.id).id)
+        val draft = controller.newVersion(published.id)
+        controller.archiveRecipe(original.id)
+
+        val history = controller.listRecipeVersions(draft.id)
+        assertEquals(listOf(draft.id, published.id, tomato.id, original.id), history.map { it.id })
+        assertEquals(listOf(RecipeStatus.DRAFT, RecipeStatus.USABLE, RecipeStatus.USABLE, RecipeStatus.ARCHIVED), history.map { it.status })
+        assertEquals(history, controller.listRecipeVersions(original.id))
+        assertTrue(controller.listRecipeVersions(other.id).none { row -> history.any { it.id == row.id } })
+        assertEquals(RecipeStatus.ARCHIVED, controller.getRecipe(original.id).status)
     }
 }

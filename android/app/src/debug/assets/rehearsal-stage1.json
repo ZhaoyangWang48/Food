@@ -1,0 +1,655 @@
+{
+  "title": "开饭彩排·阶段1六菜演示",
+  "mealId": 49,
+  "planId": 8,
+  "planVersion": 6,
+  "finishSeconds": 5175,
+  "kitchen": {
+    "burners": 2,
+    "woks": 1,
+    "steamers": 1,
+    "riceCookers": 1,
+    "ovens": 1
+  },
+  "dishes": [
+    {
+      "id": 39,
+      "name": "冬瓜排骨汤",
+      "versionNumber": 2,
+      "catalogKey": "recipe.wintermelon_rib_soup",
+      "assetKey": "dish.wintermelon_rib_soup"
+    },
+    {
+      "id": 66,
+      "name": "黄瓜拌木耳",
+      "versionNumber": 2,
+      "catalogKey": "recipe.cucumber_wood_ear",
+      "assetKey": "dish.cucumber_wood_ear"
+    },
+    {
+      "id": 42,
+      "name": "宫保鸡丁",
+      "versionNumber": 2,
+      "catalogKey": "recipe.kung_pao_chicken",
+      "assetKey": "dish.kung_pao_chicken"
+    },
+    {
+      "id": 47,
+      "name": "清蒸鲈鱼",
+      "versionNumber": 2,
+      "catalogKey": "recipe.steamed_bass",
+      "assetKey": "dish.steamed_bass"
+    },
+    {
+      "id": 48,
+      "name": "烤南瓜",
+      "versionNumber": 2,
+      "catalogKey": "recipe.roasted_pumpkin",
+      "assetKey": "dish.roasted_pumpkin"
+    },
+    {
+      "id": 51,
+      "name": "白米饭",
+      "versionNumber": 2,
+      "catalogKey": "recipe.white_rice",
+      "assetKey": "dish.white_rice"
+    }
+  ],
+  "points": [
+    0,
+    1950,
+    5175
+  ],
+  "tasks": [
+    {
+      "id": 110,
+      "dishName": "白米饭",
+      "stepOrder": 1,
+      "shortTitle": "量米淘洗",
+      "instruction": "量取大米180克，快速淘洗1–2次，去掉可见杂质。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [],
+      "plannedStartSeconds": 0,
+      "plannedEndSeconds": 120
+    },
+    {
+      "id": 111,
+      "dishName": "白米饭",
+      "stepOrder": 2,
+      "shortTitle": "按锅具加水",
+      "instruction": "米放内胆，按该米种和电饭煲刻度加水，擦干内胆外侧。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 120,
+      "plannedEndSeconds": 210
+    },
+    {
+      "id": 112,
+      "dishName": "白米饭",
+      "stepOrder": 3,
+      "shortTitle": "启动煮饭",
+      "instruction": "正确放好内胆与锅盖，选择对应米饭程序并确认启动。",
+      "activeCook": true,
+      "equipmentType": "电饭煲",
+      "continuousGroup": "米饭煮制",
+      "dependsOnOrders": [
+        2
+      ],
+      "plannedStartSeconds": 210,
+      "plannedEndSeconds": 240
+    },
+    {
+      "id": 83,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 1,
+      "shortTitle": "分开切配",
+      "instruction": "冬瓜去皮去瓤切2–3厘米块，姜切片；排骨用独立刀板处理。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [],
+      "plannedStartSeconds": 240,
+      "plannedEndSeconds": 540
+    },
+    {
+      "id": 113,
+      "dishName": "白米饭",
+      "stepOrder": 4,
+      "shortTitle": "等待程序结束",
+      "instruction": "等待约30分钟，实际以设备完成提示为准。",
+      "activeCook": false,
+      "equipmentType": "电饭煲",
+      "continuousGroup": "米饭煮制",
+      "dependsOnOrders": [
+        3
+      ],
+      "plannedStartSeconds": 240,
+      "plannedEndSeconds": 2040
+    },
+    {
+      "id": 84,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 2,
+      "shortTitle": "冷水焯排骨",
+      "instruction": "排骨入锅，加冷水没过；加热到沸腾，撇去浮沫，捞出沥水。",
+      "activeCook": true,
+      "equipmentType": "灶台",
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 540,
+      "plannedEndSeconds": 1020
+    },
+    {
+      "id": 85,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 3,
+      "shortTitle": "加水煮开",
+      "instruction": "排骨与姜入汤锅，加约1.2升热水，再煮开后转小火。",
+      "activeCook": true,
+      "equipmentType": "灶台",
+      "continuousGroup": "排骨汤炖煮",
+      "dependsOnOrders": [
+        2
+      ],
+      "plannedStartSeconds": 1020,
+      "plannedEndSeconds": 1200
+    },
+    {
+      "id": 86,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 4,
+      "shortTitle": "炖软排骨",
+      "instruction": "半盖锅保持小火炖约40分钟，每15分钟检查汤量。",
+      "activeCook": false,
+      "equipmentType": "灶台",
+      "continuousGroup": "排骨汤炖煮",
+      "dependsOnOrders": [
+        3
+      ],
+      "plannedStartSeconds": 1200,
+      "plannedEndSeconds": 3600
+    },
+    {
+      "id": 116,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 1,
+      "shortTitle": "核对干木耳",
+      "instruction": "取干木耳8克，检查包装日期、储存和外观；备清洁容器与饮用水。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [],
+      "plannedStartSeconds": 1200,
+      "plannedEndSeconds": 1380
+    },
+    {
+      "id": 104,
+      "dishName": "烤南瓜",
+      "stepOrder": 1,
+      "shortTitle": "清理切块",
+      "instruction": "南瓜洗净去籽，去除过硬外皮，切约1.5厘米厚块。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [],
+      "plannedStartSeconds": 1380,
+      "plannedEndSeconds": 1680
+    },
+    {
+      "id": 117,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 2,
+      "shortTitle": "冷藏泡发",
+      "instruction": "按包装说明用清水短时泡发；本版以30分钟为检查点，需等待时保持冷藏。",
+      "activeCook": false,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 1380,
+      "plannedEndSeconds": 3180
+    },
+    {
+      "id": 105,
+      "dishName": "烤南瓜",
+      "stepOrder": 2,
+      "shortTitle": "拌油平铺",
+      "instruction": "南瓜拌油和盐，单层铺盘，块之间留小缝。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 1680,
+      "plannedEndSeconds": 1800
+    },
+    {
+      "id": 106,
+      "dishName": "烤南瓜",
+      "stepOrder": 3,
+      "shortTitle": "预热烤箱",
+      "instruction": "设置上下火200°C预热，准备铺烘焙纸的烤盘。",
+      "activeCook": false,
+      "equipmentType": "烤箱",
+      "continuousGroup": "南瓜烘烤",
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 1740,
+      "plannedEndSeconds": 2340
+    },
+    {
+      "id": 90,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 1,
+      "shortTitle": "核对过敏并切丁",
+      "instruction": "确认花生及大豆相关限制；鸡胸切约1.5厘米丁，青椒切相近大小。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [],
+      "plannedStartSeconds": 1800,
+      "plannedEndSeconds": 2100
+    },
+    {
+      "id": 114,
+      "dishName": "白米饭",
+      "stepOrder": 5,
+      "shortTitle": "保温焖饭",
+      "instruction": "程序结束后保温焖约5分钟。",
+      "activeCook": false,
+      "equipmentType": "电饭煲",
+      "continuousGroup": "米饭煮制",
+      "dependsOnOrders": [
+        4
+      ],
+      "plannedStartSeconds": 2040,
+      "plannedEndSeconds": 2340
+    },
+    {
+      "id": 91,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 2,
+      "shortTitle": "调家常宫保汁",
+      "instruction": "生抽、香醋、糖加约20毫升水调匀；这是青椒少辣家常版。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 2100,
+      "plannedEndSeconds": 2190
+    },
+    {
+      "id": 92,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 3,
+      "shortTitle": "准备熟花生",
+      "instruction": "使用无哈喇味的熟花生；若为生花生，先小火干炒并不断翻动至熟香。",
+      "activeCook": true,
+      "equipmentType": "炒锅",
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        2
+      ],
+      "plannedStartSeconds": 2190,
+      "plannedEndSeconds": 2490
+    },
+    {
+      "id": 107,
+      "dishName": "烤南瓜",
+      "stepOrder": 4,
+      "shortTitle": "入炉烘烤",
+      "instruction": "确认预热完成后放中层，烤约20分钟，中途观察上色情况。",
+      "activeCook": false,
+      "equipmentType": "烤箱",
+      "continuousGroup": "南瓜烘烤",
+      "dependsOnOrders": [
+        2,
+        3
+      ],
+      "plannedStartSeconds": 2340,
+      "plannedEndSeconds": 3540
+    },
+    {
+      "id": 115,
+      "dishName": "白米饭",
+      "stepOrder": 6,
+      "shortTitle": "翻松分饭",
+      "instruction": "开盖避蒸汽，用干净饭勺从边缘翻松。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        5
+      ],
+      "plannedStartSeconds": 2490,
+      "plannedEndSeconds": 2580
+    },
+    {
+      "id": 93,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 4,
+      "shortTitle": "炒鸡丁",
+      "instruction": "锅中加油中火热锅，下鸡丁铺开再翻炒。",
+      "activeCook": true,
+      "equipmentType": "炒锅",
+      "continuousGroup": "宫保快炒",
+      "dependsOnOrders": [
+        3
+      ],
+      "plannedStartSeconds": 2580,
+      "plannedEndSeconds": 2880
+    },
+    {
+      "id": 94,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 5,
+      "shortTitle": "下青椒",
+      "instruction": "放入青椒翻炒至颜色明亮、略微软化。",
+      "activeCook": true,
+      "equipmentType": "炒锅",
+      "continuousGroup": "宫保快炒",
+      "dependsOnOrders": [
+        4
+      ],
+      "plannedStartSeconds": 2880,
+      "plannedEndSeconds": 2970
+    },
+    {
+      "id": 95,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 6,
+      "shortTitle": "淋汁裹匀",
+      "instruction": "倒入调好的汁，快速翻匀，让汁稍浓并裹住鸡丁。",
+      "activeCook": true,
+      "equipmentType": "炒锅",
+      "continuousGroup": "宫保快炒",
+      "dependsOnOrders": [
+        5
+      ],
+      "plannedStartSeconds": 2970,
+      "plannedEndSeconds": 3060
+    },
+    {
+      "id": 96,
+      "dishName": "宫保鸡丁",
+      "stepOrder": 7,
+      "shortTitle": "最后拌花生",
+      "instruction": "加入熟花生拌几下，关火装盘。",
+      "activeCook": true,
+      "equipmentType": "炒锅",
+      "continuousGroup": "宫保快炒",
+      "dependsOnOrders": [
+        6
+      ],
+      "plannedStartSeconds": 3060,
+      "plannedEndSeconds": 3090
+    },
+    {
+      "id": 97,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 1,
+      "shortTitle": "检查处理鱼",
+      "instruction": "使用已去鳞鳃内脏的鲈鱼，清除残留并擦干；表面两侧各划浅刀。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [],
+      "plannedStartSeconds": 3090,
+      "plannedEndSeconds": 3390
+    },
+    {
+      "id": 98,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 2,
+      "shortTitle": "姜片垫盘",
+      "instruction": "姜一半切片垫盘，一半切细丝；鱼放盘上架出蒸汽通道。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 3390,
+      "plannedEndSeconds": 3540
+    },
+    {
+      "id": 108,
+      "dishName": "烤南瓜",
+      "stepOrder": 5,
+      "shortTitle": "检查调整",
+      "instruction": "戴隔热手套轻拉烤盘，扎最厚块，未软就续烤3–5分钟。",
+      "activeCook": true,
+      "equipmentType": "烤箱",
+      "continuousGroup": "南瓜烘烤",
+      "dependsOnOrders": [
+        4
+      ],
+      "plannedStartSeconds": 3540,
+      "plannedEndSeconds": 3600
+    },
+    {
+      "id": 87,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 5,
+      "shortTitle": "加入冬瓜",
+      "instruction": "开盖放冬瓜，轻拌并等汤重新沸腾。",
+      "activeCook": true,
+      "equipmentType": "灶台",
+      "continuousGroup": "排骨汤炖煮",
+      "dependsOnOrders": [
+        4
+      ],
+      "plannedStartSeconds": 3600,
+      "plannedEndSeconds": 3690
+    },
+    {
+      "id": 88,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 6,
+      "shortTitle": "煮透冬瓜",
+      "instruction": "小火继续煮约12分钟，到时检查冬瓜和排骨。",
+      "activeCook": false,
+      "equipmentType": "灶台",
+      "continuousGroup": "排骨汤炖煮",
+      "dependsOnOrders": [
+        5
+      ],
+      "plannedStartSeconds": 3690,
+      "plannedEndSeconds": 4410
+    },
+    {
+      "id": 109,
+      "dishName": "烤南瓜",
+      "stepOrder": 6,
+      "shortTitle": "稍凉装盘",
+      "instruction": "关烤箱，取盘稍降温后装盘。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        5
+      ],
+      "plannedStartSeconds": 3690,
+      "plannedEndSeconds": 3780
+    },
+    {
+      "id": 99,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 3,
+      "shortTitle": "蒸锅烧开",
+      "instruction": "锅中加足水，放蒸架，烧至蒸汽充足。",
+      "activeCook": true,
+      "equipmentType": "蒸锅",
+      "continuousGroup": "鲈鱼蒸制",
+      "dependsOnOrders": [
+        2
+      ],
+      "plannedStartSeconds": 3780,
+      "plannedEndSeconds": 4140
+    },
+    {
+      "id": 100,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 4,
+      "shortTitle": "上锅计时",
+      "instruction": "戴隔热手套放鱼盘，盖锅，保持稳定蒸汽。",
+      "activeCook": true,
+      "equipmentType": "蒸锅",
+      "continuousGroup": "鲈鱼蒸制",
+      "dependsOnOrders": [
+        3
+      ],
+      "plannedStartSeconds": 4140,
+      "plannedEndSeconds": 4185
+    },
+    {
+      "id": 101,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 5,
+      "shortTitle": "蒸熟鱼肉",
+      "instruction": "蒸约10–12分钟后检查最厚处，具体按鱼厚度延长。",
+      "activeCook": false,
+      "equipmentType": "蒸锅",
+      "continuousGroup": "鲈鱼蒸制",
+      "dependsOnOrders": [
+        4
+      ],
+      "plannedStartSeconds": 4185,
+      "plannedEndSeconds": 4845
+    },
+    {
+      "id": 118,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 3,
+      "shortTitle": "洗木耳去硬根",
+      "instruction": "撕去木耳硬根，反复冲洗褶皱并撕小朵。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        2
+      ],
+      "plannedStartSeconds": 4185,
+      "plannedEndSeconds": 4365
+    },
+    {
+      "id": 121,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 6,
+      "shortTitle": "清洗切黄瓜",
+      "instruction": "黄瓜流水洗净，去两端后切片或轻拍小块。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        1
+      ],
+      "plannedStartSeconds": 4365,
+      "plannedEndSeconds": 4545
+    },
+    {
+      "id": 119,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 4,
+      "shortTitle": "煮熟木耳",
+      "instruction": "锅中足量水煮开，放木耳保持沸腾约3–5分钟。",
+      "activeCook": true,
+      "equipmentType": "灶台",
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        3
+      ],
+      "plannedStartSeconds": 4545,
+      "plannedEndSeconds": 4845
+    },
+    {
+      "id": 102,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 6,
+      "shortTitle": "取盘倒蒸汁",
+      "instruction": "关火，避开蒸汽揭盖，取盘并倒去大部分蒸汁。",
+      "activeCook": true,
+      "equipmentType": "蒸锅",
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        5
+      ],
+      "plannedStartSeconds": 4845,
+      "plannedEndSeconds": 4935
+    },
+    {
+      "id": 120,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 5,
+      "shortTitle": "沥水降温",
+      "instruction": "木耳摊浅盘短时降温，备干净拌菜碗。",
+      "activeCook": false,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        4
+      ],
+      "plannedStartSeconds": 4845,
+      "plannedEndSeconds": 5025
+    },
+    {
+      "id": 103,
+      "dishName": "清蒸鲈鱼",
+      "stepOrder": 7,
+      "shortTitle": "淋汁上桌",
+      "instruction": "淋上生抽，撒姜丝，趁热上桌并提醒有鱼刺。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        6
+      ],
+      "plannedStartSeconds": 4935,
+      "plannedEndSeconds": 4995
+    },
+    {
+      "id": 89,
+      "dishName": "冬瓜排骨汤",
+      "stepOrder": 7,
+      "shortTitle": "调味盛汤",
+      "instruction": "少量多次加盐，关火后盛入耐热汤碗。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        6
+      ],
+      "plannedStartSeconds": 4995,
+      "plannedEndSeconds": 5085
+    },
+    {
+      "id": 122,
+      "dishName": "黄瓜拌木耳",
+      "stepOrder": 7,
+      "shortTitle": "拌汁即食",
+      "instruction": "木耳与黄瓜加入香醋和香油拌匀，现拌现吃。",
+      "activeCook": true,
+      "equipmentType": null,
+      "continuousGroup": null,
+      "dependsOnOrders": [
+        5,
+        6
+      ],
+      "plannedStartSeconds": 5085,
+      "plannedEndSeconds": 5175
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import com.yanxu.api.phaseone.FeaturedRecipes
 import com.yanxu.api.phaseone.PhaseOneController
 import com.yanxu.api.phaseone.RecipeScope
 import com.yanxu.api.phasetwo.*
+import com.yanxu.api.foodcatalog.FoodCatalogService
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
@@ -25,13 +26,13 @@ import java.util.concurrent.Executor
 @EnabledIfEnvironmentVariable(named = "YANXU_SCOPE_VERIFY", matches = "true")
 @SpringBootTest(properties = [
     "spring.datasource.url=\${YANXU_SCOPE_TEST_URL:jdbc:mysql://127.0.0.1:1/not_authorized}",
-    "spring.datasource.username=yanxu_scope_verify",
+    "spring.datasource.username=\${YANXU_SCOPE_TEST_USERNAME:yanxu_scope_verify}",
     "spring.datasource.password=\${YANXU_SCOPE_TEST_PASSWORD:not_authorized}",
 ])
 @Transactional
 class RecipeScopeIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService, private val planning: MenuPlanningTools,
-    private val catalog: PhaseOneController, private val json: JsonMapper,
+    private val catalog: PhaseOneController, private val json: JsonMapper, private val foodCatalog: FoodCatalogService,
 ) {
     private class FakeModel(var answer: String = "{}", private val enabled: Boolean = false) : AgentModel {
         var calls = 0
@@ -39,7 +40,7 @@ class RecipeScopeIntegrationTests @Autowired constructor(
         override fun complete(system: String, user: String): String { calls++; return answer }
         override fun completeWithUsage(system: String, user: String) = AgentCompletion(complete(system, user), 12, 9)
     }
-    private fun service(model: FakeModel = FakeModel()) = MenuPlanningService(jdbc, meals, planning, model, AgentUsageBudget(jdbc, 100), json, Executor { it.run() })
+    private fun service(model: FakeModel = FakeModel()) = MenuPlanningService(jdbc, meals, planning, model, AgentUsageBudget(jdbc, 100), json, foodCatalog, Executor { it.run() })
     private fun key() = UUID.randomUUID().toString()
     private fun meal() = meals.createMeal(MealInput("范围验收 ${key().take(8)}", "周末家宴",
         guests = listOf(GuestInput("范围测试来宾", "成人")), restrictionsConfirmed = true))

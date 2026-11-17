@@ -55,15 +55,23 @@ class ResumeFlowUiTest {
         Assert.assertTrue(saved.participants.single().restrictions.isEmpty())
         Assert.assertTrue(saved.restrictionsConfirmed)
     }
-    @Test fun generatedMenuExplainsChangesAndLaterCountCanBeAdjusted(){
+    @Test fun generatedMenuPreviewsChangesAndLaterCountCanBeAdjusted(){
         val id=runBlocking{LocalApi.objectRequest("POST","/meals",JSONObject().put("title","续接菜单验收").put("occasion","周末家宴").put("targetDishCount",3).put("guests",JSONArray().put(JSONObject().put("displayName","任意人员 1").put("ageGroup","未指定")))).getLong("id")}
         ui.runOnUiThread{vm.select(id)}
         ui.waitUntil(25000){vm.state.meal?.id==id&&!vm.state.loading}
         ui.setContent{Theme{MenuScreen(vm){}}}
         click("继续：本餐条件");click("继续：挑主菜");click("生成菜单初案")
-        waitText("菜单已调整");click("知道了")
-        ui.onNodeWithText("本轮调整",substring=true).assertDoesNotExist()
-        ui.onNodeWithText("正式菜单",substring=true).assertDoesNotExist()
+        waitText("调整菜单")
+        val root="/meals/$id/menu-sessions/latest"
+        val initial=runBlocking{LocalApi.objectRequest("GET",root)}
+        click("让助手帮我调整")
+        click("精简一道");waitText("建议菜单")
+        Assert.assertEquals(initial.getLong("version"),runBlocking{LocalApi.objectRequest("GET",root).getLong("version")})
+        click("取消")
+        click("精简一道");click("应用调整")
+        ui.waitUntil(25000){runBlocking{LocalApi.objectRequest("GET",root).list("items").size==2}}
+        Assert.assertTrue(runBlocking{vm.repository.meal(id)}.items.isEmpty())
+        click("更多选菜设置")
         click("修改菜数")
         ui.onNodeWithContentDescription("菜品数量（1–12 道）").performTextReplacement("4")
         click("调整数量");waitText("菜单已调整");click("知道了")
@@ -131,10 +139,11 @@ class ResumeFlowUiTest {
         ui.setContent{Theme{com.yanxu.android.ui.meal.ManualMenuScreen(vm){}}}
         waitText("直接编辑菜单")
         ui.onNodeWithContentDescription("白米饭，详情").performScrollTo().performClick()
-        waitText("解锁后可以调整本餐份量。")
-        ui.onNode(hasText("解锁") and hasAnyAncestor(isDialog())).performClick();waitText("先解锁这道菜？")
-        ui.onNode(hasText("解锁这道菜") and hasAnyAncestor(isDialog())).assertIsDisplayed().performClick()
-        ui.onNodeWithContentDescription("白米饭，锁定").assertExists()
+        waitText("本餐用量")
+        click("更多操作");click("取消保留");waitText("取消保留这道菜？")
+        ui.onNode(hasText("取消保留") and hasAnyAncestor(isDialog())).assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("白米饭，详情").performClick()
+        ui.onNodeWithContentDescription("增加份量").assertExists()
         Assert.assertTrue(runBlocking{vm.repository.meal(id)}.items.single().locked)
     }
 

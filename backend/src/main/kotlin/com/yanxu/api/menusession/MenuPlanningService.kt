@@ -3,6 +3,7 @@ package com.yanxu.api.menusession
 import com.yanxu.api.phasefour.AgentModel
 import com.yanxu.api.phasefour.AgentOutputInvalid
 import com.yanxu.api.phaseone.RecipeScope
+import com.yanxu.api.foodcatalog.FoodCatalogService
 import com.yanxu.api.phasetwo.Conflict
 import com.yanxu.api.phasetwo.EditMealInput
 import com.yanxu.api.phasetwo.GuestInput
@@ -34,6 +35,7 @@ class MenuPlanningController(private val service: MenuPlanningService) {
     @GetMapping("/latest") fun latest(@PathVariable mealId: Long) = service.latest(mealId)
     @GetMapping("/{sessionId}") fun get(@PathVariable mealId: Long, @PathVariable sessionId: Long) = service.get(mealId, sessionId)
     @GetMapping("/{sessionId}/care") fun care(@PathVariable mealId: Long, @PathVariable sessionId: Long, @RequestParam(required = false) recipeId: Long?) = service.care(mealId, sessionId, recipeId)
+    @PostMapping("/{sessionId}/adjustment-preview") fun previewAdjustment(@PathVariable mealId: Long, @PathVariable sessionId: Long, @RequestBody input: PreviewMenuAdjustmentInput) = service.previewAdjustment(mealId, sessionId, input)
     @PostMapping("/{sessionId}/turns") fun turn(@PathVariable mealId: Long, @PathVariable sessionId: Long, @RequestBody input: MenuTurnInput) = service.turn(mealId, sessionId, input)
     @PostMapping("/{sessionId}/apply") fun apply(@PathVariable mealId: Long, @PathVariable sessionId: Long, @RequestBody input: ApplyMenuSessionInput) = service.apply(mealId, sessionId, input)
 }
@@ -54,7 +56,7 @@ private data class LegacyTurnInput(
 @Service
 class MenuPlanningService(
     private val jdbc: JdbcTemplate, private val meals: MealService, private val planning: MenuPlanningTools,
-    private val model: AgentModel, private val usage: AgentUsageBudget, private val json: JsonMapper,
+    private val model: AgentModel, private val usage: AgentUsageBudget, private val json: JsonMapper, private val foodCatalog: FoodCatalogService,
     @Qualifier("agentExecutor") private val executor: Executor,
 ) {
     private val stages = listOf("SCENE", "CONSTRAINTS", "ANCHORS", "REFINE", "REVIEW")
@@ -70,6 +72,7 @@ class MenuPlanningService(
     @Transactional
     fun create(mealId: Long, input: CreateMenuSessionInput): MenuSessionView {
         key(input.operationKey)
+        foodCatalog.lockRelease()
         lockMeal(mealId)
         val hash = digest(json.writeValueAsString(if (input.recipeScope == RecipeScope.ALL) LegacyCreateInput(input.operationKey, input.expectedMealVersion) else input))
         val existing = jdbc.query("SELECT id,create_input_hash FROM menu_planning_sessions WHERE meal_id=? AND create_operation_key=?", { r, _ -> r.getLong(1) to r.getString(2) }, mealId, input.operationKey).firstOrNull()
@@ -116,9 +119,28 @@ class MenuPlanningService(
             blocked, (blocked + content.candidateBlockedReasons).distinct())
     }
 
+    @Transactional(readOnly = true)
+    fun previewAdjustment(mealId: Long, id: Long, input: PreviewMenuAdjustmentInput): MenuSessionView {
+        require(input.text.isNotBlank() && input.text.length <= 500) { "请输入 1–500 字的补充要求" }
+        val row = load(mealId, id)
+        val meal = meals.getMeal(mealId)
+        editable(meal)
+        require(row.stage == "REFINE") { "请先生成菜单初案" }
+        if (row.version != input.expectedSessionVersion || row.mealVersion != meal.version || row.runStatus == "RUNNING") {
+            throw Conflict("菜单或本餐条件已变化，请刷新后重新预览")
+        }
+        checkAdjustmentContext(row, meal)
+        val proposed = planning.suggest(row.state.copy(lastReplacement = null, lastText = input.text.trim()), meal)
+        val state = appendRequestNote(proposed, input.text)
+        val preview = planning.recompute(state, meal).copy(changes = diff(row.state, state))
+        val message = adjustmentTextMessage(input.text, false) ?: planning.suggestionSummary(proposed, meal)
+        return view(row.copy(state = preview, mode = "RULES", runStatus = "IDLE", runId = null, message = message), meal)
+    }
+
     @Transactional
     fun turn(mealId: Long, id: Long, input: MenuTurnInput): MenuSessionView {
         key(input.operationKey)
+        foodCatalog.lockRelease()
         require(input.action in actions) { "不支持的菜单操作" }
         require((input.action == "SET_RECIPE_SCOPE") == (input.recipeScope != null)) { "仅切换菜谱范围操作须明确提供 recipeScope" }
         require(input.text.orEmpty().length <= 500) { "补充要求请保持在 500 字以内" }
@@ -133,6 +155,7 @@ class MenuPlanningService(
         editable(meal)
         if (input.action != "REBASE" && input.action != "CANCEL_RUN" && row.mealVersion != meal.version) throw Conflict("本餐条件已变化，请先更新向导条件；已选菜品会保留")
         if (row.runStatus == "RUNNING" && input.action !in setOf("CANCEL_RUN", "REBASE", "SET_RECIPE_SCOPE")) throw Conflict("AI 建议仍在处理中，可稍后恢复或取消本次建议")
+        if (row.stage == "REFINE" && input.action == "ANSWER" && !input.text.isNullOrBlank() && !input.useAi) checkAdjustmentContext(row, meal)
         // Draft edits invalidate undo. Pure stage navigation may carry its version forward below.
         var state = row.state.copy(lastReplacement = null)
         var stage = row.stage
@@ -182,7 +205,11 @@ class MenuPlanningService(
                     val recipe = planning.available(state, meal).firstOrNull { it.id == input.recipeId } ?: throw IllegalArgumentException("这道菜不符合当前限制或厨房条件")
                     require(state.items.any { it.recipeId == recipe.id } || state.items.size < 12) { "最多选择 12 道菜" }
                     val old = state.items.firstOrNull { it.recipeId == recipe.id }
-                    val item = MenuDraftItem(recipe.id, old?.servings ?: BigDecimal(meal.participants.size.takeIf { it > 0 } ?: 2), true, "作为本餐主基调保留")
+                    // Legacy anchor requests retain the dish. The compact menu client explicitly
+                    // requests an ordinary addition; adding it again must not unlock a retained dish.
+                    val retained = if (old != null && input.locked == false) old.locked else input.locked ?: true
+                    val item = MenuDraftItem(recipe.id, old?.servings ?: BigDecimal(meal.participants.size.takeIf { it > 0 } ?: 2), retained,
+                        if (retained) "作为本餐主基调保留" else "加入本餐")
                     val items = state.items.filter { it.recipeId != recipe.id } + item
                     state = state.copy(items = items, proposalTargetCount = if (state.hasProposal) items.size else state.proposalTargetCount)
                 }
@@ -232,10 +259,15 @@ class MenuPlanningService(
                     state = state.copy(items = state.items.filter { it.recipeId != existing.recipeId }, proposalTargetCount = if (state.hasProposal) state.items.size - 1 else state.proposalTargetCount)
                 }
                 "BACK" -> stage = stages[(stages.indexOf(stage) - 1).coerceAtLeast(0)]
-                "REVIEW" -> { require(stage in setOf("REFINE", "REVIEW")) { "请先生成并调整菜单" }; stage = "REVIEW" }
+                "REVIEW" -> {
+                    require(stage in setOf("ANCHORS", "REFINE", "REVIEW") && (stage != "ANCHORS" || state.items.isNotEmpty())) { "请先添加菜品，再回顾菜单" }
+                    // Reviewing an existing draft does not regenerate or reorder its dishes.
+                    // The shared recompute below and apply checks remain authoritative.
+                    stage = "REVIEW"
+                }
             }
-            if (input.text.orEmpty().isNotBlank() && !planning.recognizedText(input.text.orEmpty()) && !input.useAi) message = "这段补充要求已保留；规则模式无法可靠理解全部自由文字，可选 AI 调整或直接手动选菜"
-            if (input.text.orEmpty().isNotBlank()) state = state.copy(answers = state.answers.copy(notes = (state.answers.notes + "\n" + input.text!!.trim()).trim().takeLast(1500)))
+            message = adjustmentTextMessage(input.text.orEmpty(), input.useAi) ?: message
+            state = appendRequestNote(state, input.text.orEmpty())
         }
         require(state.items.size <= 12) { "本版菜单向导最多支持 12 道菜" }
         val previousUndo = row.state.lastReplacement
@@ -270,6 +302,7 @@ class MenuPlanningService(
     @Transactional
     fun apply(mealId: Long, id: Long, input: ApplyMenuSessionInput): MenuSessionView {
         key(input.operationKey)
+        foodCatalog.lockRelease()
         lockMeal(mealId)
         val row = load(mealId, id, true)
         val hash = digest("APPLY:" + json.writeValueAsString(input))
@@ -349,6 +382,16 @@ class MenuPlanningService(
         json.readValue(it.second, MenuSessionView::class.java)
     }
     private fun record(id: Long, key: String, hash: String, view: MenuSessionView) { jdbc.update("INSERT INTO menu_planning_operations(session_id,operation_key,input_hash,response_json) VALUES(?,?,?,?)", id, key, hash, json.writeValueAsString(view)) }
+
+    private fun checkAdjustmentContext(row: SessionRow, meal: MealView) {
+        planning.contextChangeReason(row.state, meal)?.let { throw Conflict(it) }
+    }
+
+    private fun adjustmentTextMessage(text: String, useAi: Boolean): String? =
+        if (text.isNotBlank() && !planning.recognizedText(text) && !useAi) "规则模式无法可靠理解这段要求，可补充具体目标或手动选菜" else null
+
+    private fun appendRequestNote(state: MenuSessionState, text: String): MenuSessionState =
+        if (text.isBlank()) state else state.copy(answers = state.answers.copy(notes = (state.answers.notes + "\n" + text.trim()).trim().takeLast(1500)))
 
     private fun view(row: SessionRow, meal: MealView): MenuSessionView {
         val contextReason = if (row.stage != "APPLIED" && row.mealVersion == meal.version) planning.contextChangeReason(row.state, meal) else null

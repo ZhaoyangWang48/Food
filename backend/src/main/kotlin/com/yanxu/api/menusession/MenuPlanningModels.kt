@@ -27,6 +27,7 @@ data class MenuTurnInput(
     val recipeScope: RecipeScope? = null,
 )
 data class ApplyMenuSessionInput(val operationKey: String, val expectedSessionVersion: Long, val expectedMealVersion: Long)
+data class PreviewMenuAdjustmentInput(val expectedSessionVersion: Long, val text: String)
 data class MenuChoice(val value: String, val label: String)
 data class MenuDraftItem(val recipeId: Long, val servings: BigDecimal, val locked: Boolean = false, val reason: String = "")
 data class MenuRecipeCard(
@@ -47,6 +48,7 @@ data class MenuReview(
 data class MenuContextSnapshot(
     val kitchenVersion: Long? = null, val catalogSignature: String = "",
     val priceBasis: List<String> = emptyList(),
+    val foodCatalogVersion: Long? = null,
 )
 data class MenuSessionState(
     val answers: MenuAnswers = MenuAnswers(), val items: List<MenuDraftItem> = emptyList(),

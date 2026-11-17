@@ -7,13 +7,11 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,11 +21,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,178 +33,377 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yanxu.android.data.*
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.theme.LocalReduceMotion
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.readableError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
 
-private val CarePaper=Color(0xFFFFFAEC)
-private val CareRoom=Color(0xFFF4EBDD)
-private val CareInk=Color(0xFF4B382D)
-private val CareMuted=Color(0xFF796858)
-private val CareLine=Color(0xFFD9C6A6)
-private val CareAccent=Color(0xFF8C4933)
-private val CareHard=Color(0xFFA33D32)
-private val CareSoft=Color(0xFF805C20)
-
-/** Network read only; every mutation delegates to the wizard's persisted pending operation. */
-@Composable fun MenuCareScreen(
-    mealTitle:String,mealId:Long,sessionId:Long,sessionVersion:Long,currentMealVersion:Long,
-    enabled:Boolean,submitting:Boolean,awaitingConfirmation:Boolean,mutationError:String?,
-    onTurn:(String,Long?,JSONObject?)->Unit,onRetryPending:()->Unit,onRefresh:()->Unit,
-    onBack:()->Unit,onEditPeople:()->Unit,onEditMenu:()->Unit,
-    loadPreview:suspend(String)->JSONObject={LocalApi.objectRequest("GET",it)},
+/** Mutations use the menu wizard's versioned request and persisted receipt. */
+@Composable
+fun MenuCareScreen(
+    mealTitle: String, mealId: Long, sessionId: Long, sessionVersion: Long, currentMealVersion: Long,
+    enabled: Boolean, submitting: Boolean, awaitingConfirmation: Boolean, mutationError: String?,
+    onTurn: (String, Long?, JSONObject?) -> Unit, onRetryPending: () -> Unit, onRefresh: () -> Unit,
+    onBack: () -> Unit, onEditPeople: () -> Unit, onEditMenu: () -> Unit,
+    loadPreview: suspend (String) -> JSONObject = { LocalApi.objectRequest("GET", it) },
+    onReviewMenu: () -> Unit = onEditMenu,
+    onReviewIngredient: ((Long, String) -> Unit)? = null,
 ) {
-    BackHandler(onBack=onBack)
-    var personKey by rememberSaveable(sessionId){mutableStateOf("")}
-    var selectedSlot by rememberSaveable(sessionId){mutableIntStateOf(-1)}
-    var tablePage by rememberSaveable(sessionId){mutableIntStateOf(0)}
-    var dishPage by rememberSaveable(sessionId){mutableIntStateOf(0)}
-    var showCandidates by rememberSaveable(sessionId){mutableStateOf(false)}
-    var selectedCandidate by rememberSaveable(sessionId){mutableLongStateOf(-1)}
-    var preview by remember(sessionId){mutableStateOf<CarePreview?>(null)}
-    var loading by remember{mutableStateOf(true)}
-    var readError by remember{mutableStateOf<String?>(null)}
-    var refresh by remember{mutableIntStateOf(0)}
-    var unlock by remember{mutableStateOf(false)}
-    var scopeConfirmation by remember{mutableStateOf(false)}
-    var success by remember{mutableStateOf<Pair<Long,String>?>(null)}
-    LaunchedEffect(success){
-        if(success!=null){delay(3000);success=null}
-    }
-    val selectedDish=preview?.items?.getOrNull(selectedSlot)
-    // A successful replacement removes the old recipe. Refresh the baseline before querying
-    // candidates again, otherwise the old recipeId would keep returning 400 forever.
-    val queriedRecipeId=if(showCandidates&&preview?.version==sessionVersion)selectedDish?.card?.recipeId else null
+    PrepareDiningFurniture()
+    var personKey by rememberSaveable(sessionId) { mutableStateOf("") }
+    var dishId by rememberSaveable(sessionId) { mutableStateOf<Long?>(null) }
+    var tablePage by rememberSaveable(sessionId) { mutableIntStateOf(0) }
+    var dishPage by rememberSaveable(sessionId) { mutableIntStateOf(0) }
+    var showCandidates by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var selectedCandidate by rememberSaveable(sessionId) { mutableLongStateOf(-1) }
+    var requestedReplacement by rememberSaveable(sessionId) { mutableStateOf<Long?>(null) }
+    var preview by remember(sessionId) { mutableStateOf<CarePreview?>(null) }
+    var loadedFor by remember(sessionId) { mutableStateOf<Long?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var readError by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var unlock by rememberSaveable { mutableStateOf(false) }
+    var scopeConfirmation by rememberSaveable { mutableStateOf(false) }
+    var success by remember { mutableStateOf<String?>(null) }
+    var sources by rememberSaveable(personKey, dishId) { mutableStateOf(false) }
+    var checksExpanded by rememberSaveable(sessionId, personKey, dishId) { mutableStateOf(false) }
+    val data = preview
+    val selectedDish = data?.items?.find { it.card.recipeId == dishId }
+    val guest = data?.people?.find { it.key == personKey }
+    val query = dishId.takeIf { showCandidates && data?.version == sessionVersion && selectedDish != null }
     val latestVersion by rememberUpdatedState(sessionVersion)
     val latestMealVersion by rememberUpdatedState(currentMealVersion)
-    val latestQuery by rememberUpdatedState(queriedRecipeId)
-    val context=LocalContext.current
-    val reduced=LocalReduceMotion.current || runCatching{Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)
-    LaunchedEffect(sessionId,sessionVersion,currentMealVersion,queriedRecipeId,refresh) {
-        loading=true;readError=null
-        val prior=preview
-        try {
-            val path="/meals/$mealId/menu-sessions/$sessionId/care"+(queriedRecipeId?.let{"?recipeId=$it"}?:"")
-            val loaded=parseCarePreview(loadPreview(path))
-            if(careResponseAccepted(loaded,sessionId,latestVersion,latestMealVersion,queriedRecipeId,latestQuery)){
-                if(prior!=null && loaded.version>prior.version){
-                    val before=prior.items.getOrNull(selectedSlot)?.card
-                    val after=loaded.items.getOrNull(selectedSlot)?.card
-                    if(before!=null&&after!=null&&before.recipeId!=after.recipeId){success=loaded.version to "${before.name} → ${after.name}";showCandidates=false}
-                    selectedCandidate=-1
-                }
-                preview=loaded
-            }else readError="菜单已变化，请读取最新草稿后再查看。"
-        }catch(e:CancellationException){throw e}
-        catch(e:Exception){readError=readableError(e)}
-        finally{loading=false}
+    val latestQuery by rememberUpdatedState(query)
+    val context = LocalContext.current
+    val reduced = LocalReduceMotion.current || runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }.getOrDefault(false)
+    val scroll = rememberScrollState()
+
+    fun closeCandidates() {
+        showCandidates = false
+        selectedCandidate = -1
     }
-    val data=preview
-    val ready=data!=null&&!loading&&data.version==sessionVersion&&!data.stale&&data.blockedReasons.isEmpty()
-    val canWrite=ready&&enabled&&!awaitingConfirmation&&!submitting
-    Surface(Modifier.fillMaxSize().testTag("care-root"),color=CareRoom,contentColor=CareInk){
-        Column(Modifier.safeDrawingPadding()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick=onBack){Text("返回菜单回顾",fontSize=14.sp,color=CareInk)}
-                Spacer(Modifier.weight(1f))
-                Text(if(data?.stale==true)"草稿待同步"else"未确认草稿",fontSize=12.sp,color=CareAccent,modifier=Modifier.padding(end=8.dp))
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("一桌照顾",fontSize=27.sp,fontWeight=FontWeight.Bold,color=CareInk)
-                Text(mealTitle,fontSize=14.sp,color=CareMuted)
-                Text("共享菜单 · ${data?.people?.size?:0} 人 / ${data?.items?.size?:0} 道菜 · 草稿 v$sessionVersion",fontSize=12.sp,color=CareMuted)
-                if(loading)LinearProgressIndicator(Modifier.fillMaxWidth(),color=CareAccent)
-                (readError?:mutationError)?.let{CarePaperPanel{Text(it,color=CareHard);TextButton(onClick={refresh++;onRefresh()}){Text("重新读取草稿",color=CareAccent)}}}
-                if(awaitingConfirmation)CarePaperPanel{
-                    Text("上次修改结果尚未确认，已保留原操作编号。核实前暂停新的修改。",fontSize=14.sp,color=CareMuted)
-                    CareAction("查询并重试上次操作",!submitting,onRetryPending)
+    fun back() {
+        if (showCandidates) closeCandidates()
+        else if (personKey.isNotBlank() || dishId != null) { personKey = ""; dishId = null }
+        else onBack()
+    }
+    BackHandler(onBack = ::back)
+    LaunchedEffect(showCandidates, personKey) { scroll.scrollTo(0) }
+    LaunchedEffect(success) {
+        if (success != null) { delay(3000); success = null }
+    }
+    LaunchedEffect(sessionId, sessionVersion, currentMealVersion, query, refresh) {
+        loading = true
+        readError = null
+        val prior = preview
+        try {
+            val base = "/meals/$mealId/menu-sessions/$sessionId/care"
+            val loaded = parseCarePreview(loadPreview(if (query == null) base else "$base?recipeId=$query"))
+            if (careResponseAccepted(loaded, sessionId, latestVersion, latestMealVersion, query, latestQuery)) {
+                if (prior != null && loaded.version > prior.version) {
+                    val old = prior.items.find { it.card.recipeId == dishId }
+                    val replacement = loaded.items.find { it.card.recipeId == requestedReplacement }
+                    if (old != null && loaded.items.none { it.card.recipeId == dishId }) {
+                        dishId = replacement?.card?.recipeId
+                        if (replacement != null) success = "${old.card.name} → ${replacement.card.name}"
+                        closeCandidates()
+                    }
+                    selectedCandidate = -1
+                    requestedReplacement = null
                 }
-                data?.blockedReasons?.forEach{Text(it,fontSize=14.sp,color=CareHard)}
-                if(data?.stale==true)Text("请返回向导同步本餐条件；当前选择仍保留。",fontSize=14.sp,color=CareHard)
-                if(data!=null&&data.version>sessionVersion)CarePaperPanel{Text("菜单已在其他位置变化，请读取最新草稿后继续。",fontSize=14.sp,color=CareHard);CareAction("读取最新草稿",!submitting,onRefresh)}
-                if(data!=null){
-                    val groups=participantDiningGroups(data.people.size)
-                    val tableIndex=tablePage.coerceIn(0,groups.lastIndex)
-                    val pageCount=((data.items.size+5)/6).coerceAtLeast(1)
-                    val currentDishPage=dishPage.coerceIn(0,pageCount-1)
-                    val visibleDishes=data.items.drop(currentDishPage*6).take(6)
-                    val visiblePeople=data.people.drop(groups.take(tableIndex).sum()).take(groups[tableIndex])
-                    if(groups.size>1)CarePager("第 ${tableIndex+1} / ${groups.size} 桌 · 同一份共享菜单",tableIndex,groups.size,"care-table-pages",{tablePage=it})
-                    if(pageCount>1)CarePager("菜品第 ${currentDishPage+1} / $pageCount 页",currentDishPage,pageCount,"care-dish-pages",{dishPage=it})
-                    if(personKey.isNotEmpty()){
-                        val other=careOtherPageDishCount(data.issues,personKey,visibleDishes.map{it.card.recipeId}.toSet())
-                        if(other>0)Text("其他菜品页还有 $other 道菜涉及当前人物的提醒，请切页查看。",fontSize=13.sp,color=CareAccent)
-                    }
-                    if(data.people.isEmpty())CarePaperPanel{Text("还没有用餐人员",fontWeight=FontWeight.Bold,color=CareInk);CareAction("返回编辑用餐人员",true,onEditPeople)}
-                    if(data.items.isEmpty())CarePaperPanel{Text("草稿还没有菜品",fontWeight=FontWeight.Bold,color=CareInk);CareAction("返回调整菜单",true,onEditMenu)}
-                    if(data.people.isNotEmpty()&&data.items.isNotEmpty())CareRoundTable(visiblePeople,visibleDishes,personKey,selectedDish?.card?.recipeId,reduced,currentDishPage*6,
-                        onPerson={personKey=it;selectedSlot=-1;showCandidates=false;selectedCandidate=-1;success=null},
-                        onDish={selectedSlot=it;showCandidates=false;selectedCandidate=-1;success=null})
-                    success?.let{Text("已更新草稿：${it.second}",fontSize=14.sp,color=CareAccent,modifier=Modifier.testTag("care-success"))}
-                    CareExplanation(listOf(personKey,selectedSlot,selectedDish?.card?.recipeId,showCandidates),reduced){
-                    if(showCandidates&&selectedDish!=null){
-                        CarePaperPanel{
-                            Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("替换选择",fontSize=20.sp,fontWeight=FontWeight.Bold,color=CareInk);Text("当前：${selectedDish.card.name} · 保留 ${selectedDish.card.servings} 份",fontSize=13.sp,color=CareMuted)};TextButton(onClick={showCandidates=false;selectedCandidate=-1}){Text("取消",color=CareAccent)}}
-                            Text("${if(data.recipeScope=="FEATURED")"精选"else"全部"}范围 · ${data.candidates.size} 个候选",fontSize=13.sp,color=CareMuted)
-                            data.candidateBlockedReasons.forEach{Text(it,fontSize=14.sp,color=CareHard)}
-                            if(!loading&&data.candidates.isEmpty()){
-                                Text("当前条件下没有可推荐的替换菜品。",fontSize=14.sp,color=CareMuted)
-                                if(data.recipeScope=="FEATURED")CareAction("切换全部菜谱",canWrite){scopeConfirmation=true}
-                            }
-                            data.candidates.forEach{candidate->key(candidate.card.recipeId){
-                                val selected=selectedCandidate==candidate.card.recipeId
-                                Column(Modifier.fillMaxWidth().testTag("care-candidate-${candidate.card.recipeId}").semantics{this.selected=selected}.border(if(selected)2.dp else 1.dp,if(selected)CareAccent else CareLine,RoundedCornerShape(10.dp)).clickable(enabled=canWrite,role=Role.RadioButton){selectedCandidate=candidate.card.recipeId}.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                    Row(verticalAlignment=Alignment.CenterVertically){CareRecipeImage(candidate.card,Modifier.size(56.dp));Text(candidate.card.name,Modifier.weight(1f).padding(start=8.dp),fontSize=16.sp,fontWeight=FontWeight.Bold,color=CareInk);Text(if(selected)"●"else"○",color=CareAccent)}
-                                    Text("替换后的全桌提醒",fontSize=12.sp,color=CareMuted)
-                                    CareIssueList(candidate.issues,personKey,allClear="按已记录条件未发现冲突")
-                                }
-                            }}
-                            val choice=data.candidates.firstOrNull{it.card.recipeId==selectedCandidate}
-                            choice?.let{
-                                Text("${selectedDish.card.name} → ${it.card.name}",fontSize=16.sp,fontWeight=FontWeight.Bold,color=CareInk)
-                                Text("影响全桌：硬冲突 ${it.issues.count{issue->issue.status=="CONFLICT"&&issue.severity=="HARD"}} 项，软提醒 ${it.issues.count{issue->issue.status=="CONFLICT"&&issue.severity=="SOFT"}} 项；信息待核对 ${it.issues.count{issue->issue.category=="VERIFY"}} 项。",fontSize=13.sp,color=CareMuted)
-                            }
-                            Text("预算和时长仍须返回菜单回顾核对。",fontSize=13.sp,color=CareMuted)
-                            CareAction("确认替换",canWrite&&choice!=null&&data.candidateBlockedReasons.isEmpty()){
-                                onTurn("REPLACE",selectedDish.card.recipeId,JSONObject().put("replacementRecipeId",selectedCandidate))
-                            }
-                        }
-                    }else{
-                        CarePaperPanel{
-                            val guest=data.people.firstOrNull{it.key==personKey}
-                            if(selectedDish!=null){
-                                Text(selectedDish.card.name,fontSize=20.sp,fontWeight=FontWeight.Bold,color=CareInk)
-                                Text("${selectedDish.card.servings} 份${if(selectedDish.card.locked)" · 已锁定"else""}",fontSize=13.sp,color=CareMuted)
-                                CareIssueList(selectedDish.issues+data.issues.filter{it.recipeId==null},personKey)
-                                if(selectedDish.card.locked)CareAction("解锁后再替换",canWrite){unlock=true}
-                                else CareAction("看看替换选择",canWrite){showCandidates=true;selectedCandidate=-1}
-                            }else if(guest!=null){
-                                Text("${guest.name}的照顾纸签",fontSize=20.sp,fontWeight=FontWeight.Bold,color=CareInk)
-                                guest.information.forEach{field->Text("${careSourceLabel(field.source)}：${when(field.status){"MISSING"->"未填写，待核对";"EXPLICIT_NONE"->"已明确填写无";"UNRESOLVED"->field.values.joinToString("、")+"（无法识别，待核对）";else->field.values.joinToString("、")}}",fontSize=14.sp,color=CareMuted)}
-                                CareIssueList(data.issues.filter{it.personKey==personKey},personKey)
-                                Text("点桌上菜品可查看涉及全桌人员的原因。",fontSize=13.sp,color=CareMuted)
-                            }else{
-                                Text("让每位客人，都被记得",fontSize=20.sp,fontWeight=FontWeight.Bold,color=CareInk)
-                                Text("点桌边人物，看看哪些菜需要留意；再点一道菜，查看全桌原因和替换选择。",fontSize=14.sp,color=CareInk)
-                                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){CareBadge("! 过敏 / 禁食",CareHard);CareBadge("△ 不喜欢",CareSoft);CareBadge("? 待核对",CareMuted)}
-                                Text("当前草稿：硬冲突 ${data.issues.count{it.status=="CONFLICT"&&it.severity=="HARD"}} 项，软提醒 ${data.issues.count{it.status=="CONFLICT"&&it.severity=="SOFT"}} 项；信息待核对 ${data.issues.count{it.category=="VERIFY"}} 项。",fontSize=13.sp,color=CareMuted)
-                            }
-                        }
-                    }
-                    }
-                    if(data.canUndo)CareAction("撤销上次替换",canWrite){onTurn("UNDO_REPLACE",null,null)}
-                    Text("过敏、禁食为硬限制；不喜欢可选择保留。预览不会采用菜单。",fontSize=12.sp,color=CareMuted,modifier=Modifier.padding(bottom=16.dp))
+                preview = loaded
+                loadedFor = query
+            } else readError = "菜单已变化，请读取最新草稿后再查看。"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            readError = readableError(e)
+        } finally {
+            loading = false
+        }
+    }
+
+    val canWrite = data != null && !loading && readError == null && data.version == sessionVersion &&
+        !data.stale && data.blockedReasons.isEmpty() && enabled && !awaitingConfirmation && !submitting
+    val candidates = data?.candidates.orEmpty().takeIf { loadedFor == dishId && query == dishId }.orEmpty()
+    val choice = candidates.find { it.card.recipeId == selectedCandidate }
+    val conflicts = data?.issues.orEmpty().filter { it.status == "CONFLICT" && it.recipeId != null }
+    val checks = careCheckGroups(data?.issues.orEmpty())
+    val duplicateSeats = careDuplicateSeats(data?.people.orEmpty())
+    val seatNumbers = data?.people.orEmpty().mapIndexed { index, person -> person.key to index + 1 }.toMap()
+    val issue = careOrderedIssues(conflicts, personKey).firstOrNull { guest == null || it.personKey == personKey }
+    val isChoosing = showCandidates && selectedDish != null
+
+    fun focusIssue() {
+        issue ?: return
+        personKey = issue.personKey
+        dishId = issue.recipeId
+        data?.let { current ->
+            val peopleIndex = current.people.indexOfFirst { it.key == issue.personKey }
+            var firstSeat = 0
+            for ((index, count) in participantDiningGroups(current.people.size).withIndex()) {
+                if (peopleIndex in firstSeat until firstSeat + count) { tablePage = index; break }
+                firstSeat += count
+            }
+            dishPage = (current.items.indexOfFirst { it.card.recipeId == issue.recipeId }.coerceAtLeast(0)) / 6
+        }
+    }
+    val footer: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                data?.stale == true -> FarmButton("返回菜单同步条件", onBack,
+                    Modifier.testTag("care-resync"), enabled = !submitting, icon = Glyph.Refresh)
+                isChoosing -> FarmButton("确认替换", {
+                    val replacement = choice?.card?.recipeId ?: return@FarmButton
+                    requestedReplacement = replacement
+                    onTurn("REPLACE", selectedDish?.card?.recipeId, JSONObject().put("replacementRecipeId", replacement))
+                }, Modifier.testTag("care-confirm-replacement"), enabled = canWrite && choice != null &&
+                    data?.candidateBlockedReasons?.isEmpty() == true, busy = submitting, icon = Glyph.Check)
+                data?.people?.isEmpty() == true -> FarmButton("安排用餐人员", onEditPeople, icon = Glyph.People)
+                data?.items?.isEmpty() == true -> FarmButton("挑选本餐菜品", onEditMenu, icon = Glyph.Chef)
+                selectedDish?.card?.locked == true -> FarmButton("取消保留后再替换", { unlock = true },
+                    enabled = canWrite, icon = Glyph.Edit)
+                selectedDish != null -> FarmButton("查看替换菜品", { showCandidates = true; selectedCandidate = -1 },
+                    enabled = canWrite, icon = Glyph.Refresh)
+                issue != null -> FarmButton(if (issue.severity == "HARD") "查看需要调整的菜" else "查看口味提醒",
+                    ::focusIssue, enabled = !loading, icon = Glyph.Next)
+                checks.isNotEmpty() -> FarmButton("核对用餐信息", onEditPeople,
+                    Modifier.testTag("care-check-people"), enabled = canWrite, icon = Glyph.People)
+                else -> FarmButton("返回菜单回顾", onReviewMenu, Modifier.testTag("care-review"), enabled = canWrite, icon = Glyph.Back)
+            }
+            if (!isChoosing && data?.stale != true && (issue != null || selectedDish != null || data?.canUndo == true)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (data?.canUndo == true) FarmButton("撤销上次替换", {
+                        onTurn("UNDO_REPLACE", null, null)
+                    }, Modifier.weight(1f).testTag("care-undo"), primary = false, enabled = canWrite)
+                    if (issue != null || selectedDish != null) FarmButton("返回菜单回顾", onReviewMenu,
+                        Modifier.weight(1f).testTag("care-review"), primary = false, enabled = canWrite)
                 }
             }
         }
     }
-    if(unlock)AlertDialog(onDismissRequest={unlock=false},title={Text("先解锁这道菜？")},text={Text("锁定表示必须保留。明确解锁后，再查看替换选择。")},confirmButton={TextButton(enabled=canWrite,onClick={selectedDish?.let{onTurn("LOCK",it.card.recipeId,JSONObject().put("locked",false))};unlock=false}){Text("确认解锁")}},dismissButton={TextButton(onClick={unlock=false}){Text("取消")}})
-    if(scopeConfirmation)AlertDialog(onDismissRequest={scopeConfirmation=false},title={Text("切换到全部菜谱？")},text={Text("保留已选菜、锁定状态与份量。候选仍检查全桌人员和厨房条件。")},confirmButton={TextButton(enabled=canWrite,onClick={onTurn("SET_RECIPE_SCOPE",null,JSONObject().put("recipeScope","ALL"));scopeConfirmation=false}){Text("确认切换全部")}},dismissButton={TextButton(onClick={scopeConfirmation=false}){Text("取消")}})
+
+    Surface(Modifier.fillMaxSize().testTag("care-root"), color = FarmColors.Paper, contentColor = FarmColors.Ink) {
+        Column(Modifier.farmScreenInsets()) {
+            FarmHeader(
+                when {
+                    isChoosing -> "更换${selectedDish?.card?.name.orEmpty()}"
+                    guest != null -> "饮食要求"
+                    else -> "一桌照顾"
+                }, ::back,
+            )
+            FarmPage(state = scroll, footer = if (data == null) null else footer) {
+                if (loading) BusyState()
+                (readError ?: mutationError)?.let { message ->
+                    Notice(message) { refresh++; onRefresh() }
+                }
+                if (awaitingConfirmation) {
+                    Notice("上次修改结果待核对，已保留原操作。")
+                    FarmButton("查询并重试上次操作", onRetryPending, primary = false, enabled = !submitting)
+                }
+                data ?: return@FarmPage
+                if (data.stale) Notice(data.blockedReasons.distinct().joinToString("\n")
+                    .ifBlank { "返回菜单同步本餐条件后，即可继续调整。" })
+                else data.blockedReasons.distinct().forEach { Notice(it) }
+                if (data.version > sessionVersion) FarmButton("读取最新草稿", onRefresh, primary = false, enabled = !submitting)
+
+                if (guest != null) {
+                    CareGuest(guest)
+                    seatNumbers[guest.key]?.let { Text("本餐座位 $it", color = FarmColors.Quiet) }
+                }
+                else {
+                    Text(mealTitle, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${data.people.size} 人 · ${data.items.size} 道菜 · 菜单草稿", color = FarmColors.Quiet)
+                }
+
+                if (isChoosing && selectedDish != null) {
+                    Text("请选择替换的菜品", style = MaterialTheme.typography.titleLarge)
+                    Text("保留 ${numberText(selectedDish.card.servings)} 份 · ${RecipeScope.fromSession(data.recipeScope).label}",
+                        color = FarmColors.Quiet)
+                    Text("按已记录的全桌禁食、厨房和菜谱范围筛选。", Modifier.testTag("care-filter-basis"),
+                        color = FarmColors.Quiet)
+                    if (loadedFor == dishId && !loading) {
+                        data.candidateBlockedReasons.forEach { Notice(it) }
+                        if (candidates.isEmpty()) {
+                            Text("当前人员、厨房和菜谱范围内暂无合适的候选。")
+                            if (data.recipeScope == "FEATURED") FarmButton("切换全部菜谱", { scopeConfirmation = true },
+                                primary = false, enabled = canWrite)
+                        }
+                    }
+                    candidates.forEach { candidate ->
+                        key(candidate.card.recipeId) {
+                            CareReplacementCandidate(candidate, choice?.card?.recipeId == candidate.card.recipeId, canWrite,
+                                { selectedCandidate = candidate.card.recipeId },
+                                Modifier.testTag("care-candidate-${candidate.card.recipeId}"))
+                        }
+                    }
+                    choice?.let { candidate ->
+                        Text("${selectedDish.card.name} → ${candidate.card.name}",
+                            Modifier.testTag("care-replacement-preview"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("确认替换后更新草稿，返回菜单回顾后再确认菜单。", color = FarmColors.Quiet)
+                        CareIssueList(candidate.issues.filter { it.status == "CONFLICT" }, personKey, showClear = false)
+                        val candidateChecks = careCheckGroups(candidate.issues)
+                        if (candidateChecks.isNotEmpty()) Text("仍有 ${candidateChecks.size} 位用餐者的资料待核对。",
+                            fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet)
+                    }
+                    FarmButton("返回圆桌", ::closeCandidates, primary = false, icon = Glyph.Back)
+                    return@FarmPage
+                }
+
+                if (data.people.isEmpty()) FarmRow("返回编辑用餐人员", Glyph.People, onEditPeople, "还没有用餐人员")
+                if (data.items.isEmpty()) FarmRow("返回调整菜单", Glyph.Chef, onEditMenu, "草稿还没有菜品")
+                if (guest == null && selectedDish == null && data.people.isNotEmpty() && data.items.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().testTag("care-overview-summary").padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(careOverviewTitle(data.issues), fontSize = 24.sp, lineHeight = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (conflicts.any { it.severity == "HARD" }) FarmColors.Error else FarmColors.Ink)
+                        if (checks.isNotEmpty()) Text("${checks.size} 位用餐者的资料待核对，尚不能完整判断。",
+                            fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet)
+                    }
+                }
+                val groups = participantDiningGroups(data.people.size)
+                val tableIndex = tablePage.coerceIn(0, groups.lastIndex)
+                val dishPageCount = ((data.items.size + 5) / 6).coerceAtLeast(1)
+                val dishIndex = dishPage.coerceIn(0, dishPageCount - 1)
+                val visiblePeople = data.people.drop(groups.take(tableIndex).sum()).take(groups[tableIndex])
+                val visibleDishes = data.items.drop(dishIndex * 6).take(6)
+                if (groups.size > 1) CarePager("第 ${tableIndex + 1} / ${groups.size} 桌 · 共用本餐菜单", tableIndex,
+                    groups.size, "care-table-pages") { tablePage = it }
+                if (dishPageCount > 1) CarePager("菜品第 ${dishIndex + 1} / $dishPageCount 页", dishIndex,
+                    dishPageCount, "care-dish-pages") { dishPage = it }
+                if (data.people.isNotEmpty() && data.items.isNotEmpty()) {
+                    CareRoundTable(visiblePeople, visibleDishes, personKey, dishId, reduced, dishIndex * 6, duplicateSeats, seatNumbers,
+                        onPerson = { personKey = it; dishId = null; success = null },
+                        onDish = { dishId = data.items.getOrNull(it)?.card?.recipeId; success = null })
+                }
+                if (guest != null) {
+                    val other = careOtherPageDishCount(data.issues, guest.key, visibleDishes.map { it.card.recipeId }.toSet())
+                    if (other > 0) Text("其他菜品页还有 $other 道菜涉及这位用餐者。", color = FarmColors.Quiet)
+                }
+                success?.let {
+                    Text("已更新草稿 · $it", Modifier.testTag("care-success"), color = FarmColors.OliveDark)
+                }
+                CareExplanation(listOf(personKey, dishId), reduced) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val issues = careRelevantIssues(when {
+                            selectedDish != null -> selectedDish.issues + data.issues.filter { it.recipeId == null }
+                            guest != null -> data.issues.filter { it.personKey == guest.key }
+                            else -> data.issues
+                        })
+                        if (selectedDish != null) FarmPanel(Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CareRecipeImage(selectedDish.card, Modifier.size(88.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(selectedDish.card.name, style = MaterialTheme.typography.titleLarge)
+                                    Text("${numberText(selectedDish.card.servings)} 份" +
+                                        if (selectedDish.card.locked) " · 已保留" else "", color = FarmColors.Quiet)
+                                }
+                            }
+                            CareIssueList(selectedDish.issues.filter { it.status == "CONFLICT" }, personKey,
+                                showClear = selectedDish.issues.isEmpty() && checks.isEmpty())
+                        } else if (guest == null) {
+                            Text("点人物看饮食要求，点菜品看食材关联。", fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet)
+                        } else {
+                            val related = data.items.filter { dish -> dish.issues.any { it.personKey == guest.key && it.status == "CONFLICT" } }
+                            if (related.isEmpty()) Text(if (careCheckGroups(issues).isNotEmpty())
+                                "资料尚未核对完整，暂不能排除饮食冲突。" else "按已记录信息，本餐没有相关饮食冲突。", color = FarmColors.Quiet)
+                            related.forEach { dish ->
+                                Box(Modifier.testTag("care-related-${dish.card.recipeId}")) { FarmRow(dish.card.name, Glyph.Chef, { dishId = dish.card.recipeId },
+                                    dish.issues.filter { it.personKey == guest.key && it.status == "CONFLICT" }
+                                        .map { "配方含${it.ingredient}" }.distinct().joinToString("、")) }
+                            }
+                        }
+                        val checkGroups = careCheckGroups(issues)
+                        if (checkGroups.isNotEmpty()) {
+                            HorizontalDivider(color = FarmColors.Border, modifier = Modifier.padding(top = 8.dp))
+                            FarmExpandable("${checkGroups.size} 位用餐者的资料待核对", Glyph.People, checksExpanded,
+                                { checksExpanded = !checksExpanded }) {
+                                checkGroups.forEach { group ->
+                                    val person = data.people.firstOrNull { it.key == group.key }
+                                    Column(Modifier.fillMaxWidth().testTag("care-check-group-${group.key}")
+                                        .padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (person != null) PixelAsset(person.avatarKey, "", Modifier.size(44.dp))
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(group.name, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+                                                duplicateSeats[group.key]?.let { Text("本餐座位 $it", color = FarmColors.Quiet) }
+                                                Text(careCheckSummary(group.issues), fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet)
+                                                group.issues.filter { it.recipeId == null }.groupBy { it.source }.forEach { (source, entries) ->
+                                                    val originals = entries.filter { it.status != "MISSING" }.map { it.restriction }.filter { it.isNotBlank() }.distinct()
+                                                    if (originals.isNotEmpty()) Text("${careSourceLabel(source)}：${originals.joinToString("、")}\n系统暂时无法判断相关食材，请核实。",
+                                                        fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet)
+                                                }
+                                                group.issues.filter { it.recipeId != null }.distinctBy { it.recipeId to it.ingredient }.forEach { issue ->
+                                                    val dishName = data.items.firstOrNull { it.card.recipeId == issue.recipeId }?.card?.name ?: "这道菜"
+                                                    val message = if (issue.issueType == "IDENTITY" || issue.issueType == "RECIPE_DATA")
+                                                        "$dishName：食材记录不完整或不一致，请编辑菜谱或换菜。" else "$dishName：${issue.ingredient.ifBlank { "食材" }}的配料待核对。"
+                                                    Text(message, fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet)
+                                                    if (issue.issueType == "COMPOSITION" && issue.ingredientId != null && onReviewIngredient != null) {
+                                                        FarmButton("核对${issue.ingredient.ifBlank { "食材" }}配料", { onReviewIngredient(issue.ingredientId, issue.ingredient) }, primary = false, enabled = canWrite, icon = Glyph.Edit)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                FarmButton("修改用餐信息", onEditPeople, primary = false, enabled = canWrite, icon = Glyph.Edit)
+                            }
+                        }
+                        if (guest != null) FarmExpandable(
+                            "查看禁食来源", Glyph.Info, sources, { sources = !sources },
+                        ) {
+                            guest?.information?.forEach { field ->
+                                val values = when (field.status) {
+                                    "MISSING" -> if (field.source == "DISLIKE") "未填写（可选）" else "未填写，待核对"
+                                    "EXPLICIT_NONE" -> "已明确填写无"
+                                    "UNRESOLVED" -> "${field.values.joinToString("、")}（待核对）"
+                                    else -> field.values.joinToString("、")
+                                }
+                                Text("${careSourceLabel(field.source)} · $values", color = FarmColors.Quiet)
+                            }
+                        }
+                    }
+                }
+                if (!canWrite || (checks.isNotEmpty() && issue == null && selectedDish == null)) {
+                    TextButton(onClick = onBack) { Text("返回菜单回顾") }
+                }
+            }
+        }
+    }
+
+    if (unlock) ConfirmDialog("取消保留这道菜？", "取消保留后，才能从候选中换一道菜。", "确认取消保留",
+        onDismiss = { unlock = false }, onConfirm = {
+            if (canWrite) selectedDish?.let { onTurn("LOCK", it.card.recipeId, JSONObject().put("locked", false)) }
+            unlock = false
+        })
+    if (scopeConfirmation) ConfirmDialog("切换到全部菜谱？", "保留已选菜和份量，并继续核对全桌人员与厨房条件。", "确认切换全部",
+        onDismiss = { scopeConfirmation = false }, onConfirm = {
+            if (canWrite) onTurn("SET_RECIPE_SCOPE", null, JSONObject().put("recipeScope", "ALL"))
+            scopeConfirmation = false
+        })
+}
+
+@Composable
+private fun CareGuest(guest: CarePerson) {
+    val restrictions = guest.information
+        .filter { it.status in setOf("RECORDED", "UNRESOLVED") }
+        .flatMap { it.values }.filter(String::isNotBlank).distinct()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        PixelAsset(guest.avatarKey, "${guest.name}的头像", Modifier.size(68.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(guest.name, style = MaterialTheme.typography.headlineSmall)
+            Text(if (restrictions.isNotEmpty()) "禁食 · ${restrictions.joinToString("、")}"
+                else if (guest.information.filter { it.source != "DISLIKE" }.let { it.isNotEmpty() && it.all { field -> field.status == "EXPLICIT_NONE" } }) "禁食 · 已确认无"
+                else "禁食 · 待核对", color = FarmColors.Quiet)
+        }
+    }
 }
 
 /** Only the paper changes opacity; it keeps one live set of controls during rapid selections. */
@@ -223,63 +419,117 @@ private val CareSoft=Color(0xFF805C20)
     Box(modifier.testTag("care-explanation").graphicsLayer{this.alpha=if(reduced)1f else alpha.value}){content()}
 }
 
-@Composable private fun CarePaperPanel(content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxWidth().background(CarePaper,RoundedCornerShape(4.dp)).border(1.dp,CareLine,RoundedCornerShape(4.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)}
-@Composable private fun CareAction(text:String,enabled:Boolean,onClick:()->Unit){Button(onClick,Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled,shape=RoundedCornerShape(8.dp),colors=ButtonDefaults.buttonColors(containerColor=CareAccent,contentColor=CarePaper)){Text(text,fontSize=15.sp,color=if(enabled)CarePaper else CareMuted)}}
-@Composable private fun CareBadge(text:String,color:Color,fullWidth:Boolean=false){
-    // Give the paragraph a real text column instead of a fractional intrinsic width.
-    // CJK fallback glyphs must also fit the line box at large system font sizes.
-    val column=if(fullWidth)Modifier.fillMaxWidth()else Modifier.widthIn(min=56.dp)
-    Text(text,fontSize=11.sp,lineHeight=16.sp,textAlign=TextAlign.Center,color=color,fontWeight=FontWeight.Bold,
-        modifier=column.background(CarePaper,RoundedCornerShape(4.dp)).border(1.dp,color.copy(alpha=.3f),RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=3.dp))
+@Composable private fun CareBadge(text: String, color: Color, fullWidth: Boolean = false) {
+    Text(text, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
+        color = color, fontWeight = FontWeight.Bold,
+        modifier = (if (fullWidth) Modifier.fillMaxWidth() else Modifier)
+            .background(FarmColors.Surface, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
 }
-@Composable private fun CarePager(label:String,page:Int,count:Int,tag:String,onPage:(Int)->Unit){Column{Text(label,fontSize=13.sp,color=CareMuted);Row{TextButton(modifier=Modifier.testTag("$tag-previous"),enabled=page>0,onClick={onPage(page-1)}){Text("上一页",color=CareAccent)};TextButton(modifier=Modifier.testTag("$tag-next"),enabled=page<count-1,onClick={onPage(page+1)}){Text("下一页",color=CareAccent)}}}}
-@Composable private fun CareIssueList(issues:List<CareIssue>,personKey:String,allClear:String="按已记录条件未发现冲突"){
-    val conflicts=issues.filter{it.status=="CONFLICT"}
-    if(conflicts.isEmpty())Text(allClear,fontSize=14.sp,color=CareInk)
-    careOrderedIssues(issues.distinct(),personKey).forEach{issue->
-        Column(verticalArrangement=Arrangement.spacedBy(3.dp)){CareBadge(careIssueLabel(issue),if(issue.category=="VERIFY")CareMuted else if(issue.severity=="HARD")CareHard else CareSoft);Text(careIssueText(issue),fontSize=13.sp,color=CareInk)}
+@Composable private fun CarePager(label: String, page: Int, count: Int, tag: String, onPage: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(modifier = Modifier.testTag("$tag-previous").semantics { contentDescription = "上一页" },
+            enabled = page > 0, onClick = { onPage(page - 1) }) {
+            AppIcon(Glyph.Back, color = if (page > 0) FarmColors.Ink else FarmColors.Border)
+        }
+        Text(label, Modifier.weight(1f), fontSize = 18.sp, lineHeight = 26.sp,
+            textAlign = TextAlign.Center, color = FarmColors.Quiet)
+        IconButton(modifier = Modifier.testTag("$tag-next").semantics { contentDescription = "下一页" },
+            enabled = page < count - 1, onClick = { onPage(page + 1) }) {
+            AppIcon(Glyph.Next, color = if (page < count - 1) FarmColors.Ink else FarmColors.Border)
+        }
     }
 }
-@Composable private fun CareRecipeImage(card:CareCard,modifier:Modifier){PixelAsset(card.assetKey,card.name,modifier){RecipePhoto(card.name,Modifier.fillMaxSize())}}
-
-@Composable private fun CareRoundTable(people:List<CarePerson>,dishes:List<CareDish>,personKey:String,selectedRecipeId:Long?,reduced:Boolean,startSlot:Int,onPerson:(String)->Unit,onDish:(Int)->Unit){
-    val density=LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth()){
-        val width=maxOf(maxWidth,if(dishes.size>4)392.dp else 360.dp)
-        var measuredTileHeight by remember(dishes.map{it.card.recipeId},density.fontScale,width){mutableFloatStateOf(0f)}
-        var measuredPersonHeight by remember(people.map{it.key},density.fontScale,width){mutableFloatStateOf(0f)}
-        val baseRowHeight=96+30*(density.fontScale-1).coerceAtLeast(0f)
-        val measuredRowHeight=maxOf(baseRowHeight,measuredTileHeight+10)
-        val layout=remember(people.map{it.key},width,density.fontScale,dishes.size,measuredRowHeight,measuredPersonHeight){careTableLayout(people.map{it.key},width.value,density.fontScale,dishes.size,measuredRowHeight,measuredPersonHeight)}
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-        Box(Modifier.width(width).height(layout.height.dp).testTag("care-table-scene")){
-            Canvas(Modifier.fillMaxSize()){drawPixelDiningTable(Offset(size.width/2,layout.centerY.dp.toPx()),size.width*.395f,0)}
-            people.forEach{guest->key(guest.key){
-                val seat=layout.seats.first{it.key==guest.key}
-                val selected=guest.key==personKey
-                val lift by animateDpAsState(if(selected)(-4).dp else 0.dp,tween(if(reduced)0 else 180),label="care-person-lift")
-                Column(Modifier.offset(seat.x.dp,seat.y.dp+lift).width(layout.personWidth.dp).onSizeChanged{val height=with(density){it.height.toDp().value};if(height>measuredPersonHeight)measuredPersonHeight=height}.testTag("care-person-${guest.key}").semantics{this.selected=selected}.clickable(role=Role.Button){onPerson(guest.key)},horizontalAlignment=Alignment.CenterHorizontally){
-                    Box(Modifier.size(62.dp).border(if(selected)2.dp else 0.dp,if(selected)CareAccent else Color.Transparent,RoundedCornerShape(8.dp))){Canvas(Modifier.fillMaxSize()){drawPixelDiningChair(Offset(size.width/2,size.height*.63f),size.width*.84f)};PixelAsset(guest.avatarKey,guest.name,Modifier.fillMaxSize())}
-                    Text(guest.name,fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold,color=CareInk,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth().drawBehind{drawPixelDiningNameplate(selected,wooden=true)}.padding(vertical=2.dp))
+@Composable private fun CareIssueList(issues: List<CareIssue>, personKey: String, showClear: Boolean = true) {
+    val relevant = careRelevantIssues(issues)
+    if (relevant.isEmpty() && showClear) Text("按已记录信息，这道菜没有饮食冲突。", color = FarmColors.Quiet)
+    careOrderedIssues(relevant, personKey).groupBy { it.personKey.ifBlank { it.personName } }.values.forEach { entries ->
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(entries.first().personName, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+            entries.forEachIndexed { index, issue ->
+                Column(Modifier.testTag("care-issue-${issue.personKey}-${issue.recipeId ?: "unknown"}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (index == 0) {
+                        val hard = entries.any { it.status == "CONFLICT" && it.severity == "HARD" }
+                        CareBadge(if (hard) "涉及禁食" else "饮食偏好 · 可保留", if (hard) FarmColors.Error else FarmColors.Quiet)
+                    }
+                    Text(careIssueText(issue).removePrefix("${issue.personName}："), fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Ink)
+                    careEvidenceText(issue).takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 18.sp, lineHeight = 26.sp, color = FarmColors.Quiet) }
                 }
-            }}
-            val columns=if(dishes.size>4)3 else 2
-            val tileWidth=if(columns==3)((width.value-2*layout.personWidth-24-12)/3).coerceAtLeast(64f).dp else minOf(98f,(width.value-2*layout.personWidth-12-6)/2).dp
-            val gap=6.dp
-            val rowHeight=measuredRowHeight.dp
-            val innerTop=maxOf(if(dishes.size>4)120f else 104f,measuredRowHeight)
-            val top=(layout.centerY-innerTop).dp
-            dishes.forEachIndexed{index,dish->key(startSlot+index){
-                val x=width/2-(tileWidth*columns+gap*(columns-1))/2+(tileWidth+gap)*(index%columns)
-                val y=top+rowHeight*(index/columns)
-                CareDishTile(dish,personKey,selectedRecipeId==dish.card.recipeId,reduced,Modifier.offset(x,y).width(tileWidth).onSizeChanged{val height=with(density){it.height.toDp().value};if(height>measuredTileHeight)measuredTileHeight=height},onClick={onDish(startSlot+index)})
-            }}
+            }
         }
+    }
+}
+@Composable private fun CareRecipeImage(card: CareCard, modifier: Modifier) {
+    RecipePhoto(card.name, modifier, card.assetKey, trimTransparent = true)
+}
+@Composable private fun CareReplacementCandidate(dish: CareDish, chosen: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    FarmPanel(modifier.fillMaxWidth().selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick), selected = chosen, padding = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CareRecipeImage(dish.card, Modifier.size(112.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(dish.card.name, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                if (dish.card.role.isNotBlank()) Text(dish.card.role, fontSize = 18.sp, color = FarmColors.Quiet)
+                val remaining = careRelevantIssues(dish.issues).count { it.status == "CONFLICT" }
+                if (remaining > 0) Text("仍有 $remaining 项饮食提醒", color = FarmColors.Quiet)
+            }
+            if (chosen) AppIcon(Glyph.Check, Modifier.size(24.dp), FarmColors.Olive)
         }
+    }
+}
+
+/** Seats stay outside the dish grid, so two large plates and six normal plates both have a real centre. */
+@Composable private fun CareRoundTable(people: List<CarePerson>, dishes: List<CareDish>, personKey: String, selectedRecipeId: Long?, reduced: Boolean, startSlot: Int, duplicateSeats: Map<String, Int>, seatNumbers: Map<String, Int>, onPerson: (String) -> Unit, onDish: (Int) -> Unit) {
+    val upperCount = (people.size + 1) / 2
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("care-table-scene"), contentAlignment = Alignment.Center) {
+            val columns = when { dishes.size <= 2 -> dishes.size.coerceAtLeast(1); dishes.size <= 4 -> 2; else -> 3 }
+            val tileWidth = when {
+                dishes.size == 1 -> minOf(180.dp, maxWidth * .55f)
+                dishes.size <= 2 -> (maxWidth - 44.dp) / 2
+                dishes.size <= 4 -> minOf(124.dp, (maxWidth - 72.dp) / 2)
+                else -> minOf(104.dp, (maxWidth - 28.dp) / 3)
+            }
+            val tableSize = maxWidth * if (dishes.size <= 2) .86f else .98f
+            Box(Modifier.fillMaxWidth().testTag("care-table-surface"), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.matchParentSize()) { drawPixelDiningTable(Offset(size.width / 2, size.height / 2), tableSize.toPx() / 2, 0) }
+                Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CareSeats(people.take(upperCount), personKey, reduced, duplicateSeats, seatNumbers, onPerson)
+                    dishes.chunked(columns).forEachIndexed { row, entries ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            entries.forEachIndexed { column, dish -> key(startSlot + row * columns + column) {
+                                CareDishTile(dish, personKey, selectedRecipeId == dish.card.recipeId, reduced, Modifier.width(tileWidth),
+                                    onClick = { onDish(startSlot + row * columns + column) })
+                            } }
+                        }
+                    }
+                    CareSeats(people.drop(upperCount), personKey, reduced, duplicateSeats, seatNumbers, onPerson)
+                }
+            }
+    }
+}
+@Composable private fun CareSeats(people: List<CarePerson>, personKey: String, reduced: Boolean, duplicateSeats: Map<String, Int>, seatNumbers: Map<String, Int>, onPerson: (String) -> Unit) {
+    if (people.isEmpty()) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
+        people.forEach { guest -> key(guest.key) {
+            val selected = guest.key == personKey
+            var truncated by remember(guest.name) { mutableStateOf(false) }
+            val lift by animateDpAsState(if (selected) (-4).dp else 0.dp, tween(if (reduced) 0 else 180), label = "care-person-lift")
+            Column(Modifier.weight(1f).padding(horizontal = 3.dp).offset(y = lift).testTag("care-person-${guest.key}")
+                .semantics { this.selected = selected }.clickable(role = Role.Button) { onPerson(guest.key) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(56.dp)) {
+                    Canvas(Modifier.fillMaxSize()) { drawPixelDiningChair(Offset(size.width / 2, size.height * .63f), size.width * .84f) }
+                    PixelAsset(guest.avatarKey, guest.name, Modifier.fillMaxSize())
+                }
+                Text(guest.name, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { truncated = it.hasVisualOverflow },
+                    color = if (selected) FarmColors.OliveDark else FarmColors.Ink, textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 64.dp).drawBehind { drawPixelDiningNameplate(selected, wooden = true) }.padding(horizontal = 4.dp, vertical = 2.dp))
+                if (truncated || guest.key in duplicateSeats) seatNumbers[guest.key]?.let {
+                    Text("座位 $it", fontSize = 16.sp, lineHeight = 22.sp, color = FarmColors.Quiet)
+                }
+            }
+        } }
     }
 }
 @Composable internal fun CareDishTile(dish:CareDish,personKey:String,selected:Boolean,reduced:Boolean,modifier:Modifier,onClick:()->Unit){
-    val fontScale=LocalDensity.current.fontScale
     var displayed by remember{mutableStateOf(dish)}
     val phase=remember{Animatable(0f)}
     LaunchedEffect(dish.card.recipeId,reduced){
@@ -293,14 +543,15 @@ private val CareSoft=Color(0xFF805C20)
     }
     val visible=if(reduced||displayed.card.recipeId==dish.card.recipeId)dish else displayed
     val moving=!reduced&&(displayed.card.recipeId!=dish.card.recipeId||phase.isRunning)
-    val related=careOrderedIssues(visible.issues.filter{it.personKey==personKey},personKey)
-    Column(modifier.graphicsLayer{this.alpha=if(reduced)1f else (1f-abs(phase.value)).coerceIn(0f,1f);translationY=if(reduced)0f else phase.value*8.dp.toPx()}.testTag("care-dish-${visible.card.recipeId}").semantics{this.selected=selected}.border(if(selected)2.dp else 0.dp,if(selected)CareAccent else Color.Transparent,RoundedCornerShape(8.dp)).clickable(enabled=!moving,role=Role.Button,onClick=onClick).padding(2.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        Box(Modifier.size(56.dp)){
+    val related = visible.issues.filter { it.status == "CONFLICT" && (personKey.isBlank() || it.personKey == personKey) }
+    Column(modifier.graphicsLayer{this.alpha=if(reduced)1f else (1f-abs(phase.value)).coerceIn(0f,1f);translationY=if(reduced)0f else phase.value*8.dp.toPx()}.testTag("care-dish-${visible.card.recipeId}").semantics{this.selected=selected}.clickable(enabled=!moving,role=Role.Button,onClick=onClick).padding(2.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("care-dish-art-${visible.card.recipeId}")){
             CareRecipeImage(visible.card,Modifier.fillMaxSize())
-            if(visible.card.locked)Text("锁",fontSize=10.sp,lineHeight=12.sp,textAlign=TextAlign.Center,color=CareMuted,
-                modifier=Modifier.align(Alignment.TopEnd).width((14*fontScale+4).dp).background(CarePaper).padding(horizontal=2.dp,vertical=1.dp))
+            if(visible.card.locked)Text("已保留",fontSize=16.sp,lineHeight=22.sp,textAlign=TextAlign.Center,color=FarmColors.Quiet,
+                modifier=Modifier.align(Alignment.TopEnd).background(FarmColors.Surface).padding(horizontal=3.dp,vertical=1.dp))
         }
-        Text(visible.card.name,fontSize=12.sp,lineHeight=15.sp,fontWeight=FontWeight.Bold,color=CareInk,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().drawBehind{drawPixelDiningNameplate(selected,wooden=true)}.padding(vertical=2.dp))
-        if(related.isNotEmpty())CareBadge(careIssueLabel(related.first())+if(related.size>1)" +${related.size-1}"else"",if(related.first().severity=="HARD")CareHard else CareSoft,fullWidth=true)
+        Text(visible.card.name,fontSize=20.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold,color=FarmColors.Ink,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(vertical=2.dp))
+        Box(Modifier.width(40.dp).height(3.dp).background(if(selected)FarmColors.Olive else Color.Transparent))
+        if(related.isNotEmpty())CareBadge(if(related.any{it.severity=="HARD"})"涉及禁食"else"口味提醒",if(related.any{it.severity=="HARD"})FarmColors.Error else FarmColors.Quiet,fullWidth=true)
     }
 }

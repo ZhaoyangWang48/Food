@@ -44,6 +44,16 @@ fun Modifier.softShadow(radius:Dp=28.dp,small:Boolean=false,depth:Float=1f):Modi
     onDrawBehind {drawImage(shadow,dstOffset=IntOffset(-pad,-pad),dstSize=IntSize(width,height),filterQuality=FilterQuality.Low)}
 }
 @Composable fun SoftSurface(modifier:Modifier=Modifier,radius:Dp=28.dp,inset:Boolean=false,padding:Dp=20.dp,spacing:Dp=12.dp,content:@Composable ColumnScope.()->Unit) {
+    if (LocalFarmhouse.current) {
+        val shape = RoundedCornerShape(minOf(radius, 12.dp))
+        Column(
+            modifier.clip(shape).background(if (inset) FarmColors.Shade else FarmColors.Surface)
+                .border(1.dp, FarmColors.Border, shape).padding(padding),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+        return
+    }
     val shape=RoundedCornerShape(radius)
     Column(modifier.then(if(inset)Modifier else Modifier.softShadow(radius)).clip(shape)
         .background(Brush.linearGradient(listOf(if(inset)FoodColors.Deep else Color(0xFFF9FAFB),FoodColors.Surface,FoodColors.Deep)))
@@ -52,6 +62,10 @@ fun Modifier.softShadow(radius:Dp=28.dp,small:Boolean=false,depth:Float=1f):Modi
         .padding(padding),verticalArrangement=Arrangement.spacedBy(spacing),content=content)
 }
 @Composable fun ActionButton(text:String,onClick:()->Unit,modifier:Modifier=Modifier,primary:Boolean=true,enabled:Boolean=true,busy:Boolean=false,icon:Glyph?=null,large:Boolean=false) {
+    if (LocalFarmhouse.current) {
+        FarmButton(text, onClick, modifier, primary, enabled, busy, icon, large)
+        return
+    }
     val source=remember {MutableInteractionSource()};val pressed by source.collectIsPressedAsState();val reduced=LocalReduceMotion.current
     var touchX by remember {mutableFloatStateOf(0f)}
     LaunchedEffect(source){source.interactions.collect{if(it is PressInteraction.Press)touchX=it.pressPosition.x}}
@@ -65,7 +79,7 @@ fun Modifier.softShadow(radius:Dp=28.dp,small:Boolean=false,depth:Float=1f):Modi
         .semantics {if(busy)stateDescription="正在提交"}.padding(horizontal=16.dp,vertical=14.dp),contentAlignment=Alignment.Center) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             if(busy)CircularProgressIndicator(Modifier.size(22.dp),color=ink,strokeWidth=2.dp)else if(icon!=null&&icon!=Glyph.Arrow)AppIcon(icon,Modifier.size(24.dp),ink)
-            Text(if(busy)"正在提交" else text,Modifier.weight(1f,false),color=ink,style=if(large)MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(if(busy)"正在提交" else text,Modifier.weight(1f,false),color=ink,style=actionButtonTextStyle(primary,large),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             if(!busy&&icon==Glyph.Arrow)AppIcon(icon,Modifier.size(24.dp),ink)
         }
     }
@@ -115,9 +129,13 @@ private val LocalSlidingActiveIndex=staticCompositionLocalOf{0}
     }
 }
 @Composable fun IconAction(icon:Glyph,label:String,onClick:()->Unit,modifier:Modifier=Modifier) {
-    Box(modifier.size(48.dp).softShadow(20.dp,true).clip(RoundedCornerShape(20.dp)).background(FoodColors.Surface).clickable(onClick=onClick,role=Role.Button).semantics {contentDescription=label},contentAlignment=Alignment.Center){AppIcon(icon)}
+            Box(modifier.size(48.dp).softShadow(20.dp,true).clip(RoundedCornerShape(20.dp)).background(FoodColors.Surface).clickable(onClick=onClick,role=Role.Button).semantics {contentDescription=label},contentAlignment=Alignment.Center){AppIcon(icon)}
 }
 @Composable fun EntryRow(title:String,icon:Glyph,subtitle:String?=null,onClick:()->Unit) {
+    if (LocalFarmhouse.current) {
+        FarmPanel(Modifier.fillMaxWidth(), padding = 6.dp) { FarmRow(title, icon, onClick, subtitle) }
+        return
+    }
     SoftSurface(Modifier.fillMaxWidth().clickable(onClick=onClick,role=Role.Button),padding=16.dp) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)) {
             Box(Modifier.size(54.dp).softShadow(17.dp,true).clip(RoundedCornerShape(17.dp)).background(FoodColors.Surface),contentAlignment=Alignment.Center){AppIcon(icon,Modifier.size(30.dp))}
@@ -128,7 +146,7 @@ private val LocalSlidingActiveIndex=staticCompositionLocalOf{0}
 }
 @Composable fun Segments(labels:List<String>,selected:Int,onSelect:(Int)->Unit,accent:Boolean=false) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(FoodColors.Deep).padding(4.dp)) {
-        SlidingSelection(selected,labels.size,accent,onSelect){val visual=LocalSlidingActiveIndex.current;Row(Modifier.fillMaxWidth()){labels.forEachIndexed{i,label->Box(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Tab){onSelect(i)}.semantics{this.selected=i==selected}.padding(horizontal=8.dp,vertical=12.dp),contentAlignment=Alignment.Center){Text(label,style=MaterialTheme.typography.titleSmall,color=if(accent&&i==visual)Color.White else if(i==selected)FoodColors.Ink else FoodColors.Secondary)}}}}
+        SlidingSelection(selected,labels.size,accent,onSelect){val visual=LocalSlidingActiveIndex.current;Row(Modifier.fillMaxWidth()){labels.forEachIndexed{i,label->Box(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Tab){onSelect(i)}.semantics{this.selected=i==selected}.padding(horizontal=8.dp,vertical=12.dp),contentAlignment=Alignment.Center){Text(label,style=compactActionTextStyle(),color=if(accent&&i==visual)Color.White else if(i==selected)FoodColors.Ink else FoodColors.Secondary)}}}}
     }
 }
 @Composable fun PageColumn(modifier:Modifier=Modifier,state:ScrollState=rememberScrollState(),spacing:Dp=24.dp,content:@Composable ColumnScope.()->Unit){
@@ -139,7 +157,7 @@ private val LocalSlidingActiveIndex=staticCompositionLocalOf{0}
 }
 @Composable fun Notice(message:String,retry:(()->Unit)?=null){SoftSurface(Modifier.fillMaxWidth(),radius=20.dp,padding=16.dp){Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){AppIcon(Glyph.Info);Text(message,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)};if(retry!=null)TextButton(onClick=retry){Text("重新连接")}}}
 @Composable fun BusyState(){Box(Modifier.fillMaxWidth().padding(32.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=FoodColors.Secondary)}}
-@Composable fun ConfirmDialog(title:String,message:String,action:String,busy:Boolean=false,onDismiss:()->Unit,onConfirm:()->Unit,error:String?=null){AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(title)},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text(message);error?.let{Text(it)}}},containerColor=FoodColors.Surface,confirmButton={TextButton(enabled=!busy,onClick=onConfirm){Text(if(busy)"正在提交" else action)}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(if(title.contains("未保存")||title.contains("放弃"))"继续编辑"else"取消")}})}
+@Composable fun ConfirmDialog(title:String,message:String,action:String,busy:Boolean=false,onDismiss:()->Unit,onConfirm:()->Unit,error:String?=null){AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(title)},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text(message);error?.let{Text(it)}}},containerColor=if(LocalFarmhouse.current) FarmColors.Surface else FoodColors.Surface,tonalElevation=0.dp,confirmButton={TextButton(enabled=!busy,onClick=onConfirm){Text(if(busy)"正在提交" else action)}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(if(title.contains("未保存")||title.contains("放弃"))"继续编辑"else"取消")}})}
 @Composable fun Decoration(modifier:Modifier=Modifier){Canvas(modifier.size(85.dp).clearAndSetSemantics{}){
     val grey=FoodColors.Decoration.copy(alpha=.25f);val w=size.width;val h=size.height
     drawPath(Path().apply{moveTo(w*.17f,h*.95f);cubicTo(w*.4f,h*.65f,w*.6f,h*.3f,w*.85f,h*.06f)},grey,style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))

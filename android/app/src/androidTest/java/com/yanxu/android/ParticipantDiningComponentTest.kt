@@ -125,20 +125,29 @@ class ParticipantDiningComponentTest {
 
     @Test fun realPeopleEditorSuggestionRequiresExplicitPersonAndJsonKeepsMixedKeys(){
         rule.runOnUiThread{rule.activity.showCount(3);rule.activity.reduced=true;rule.activity.editor=true}
-        rule.onNodeWithText("主动按 2 人调整").performScrollTo().performClick()
+        rule.onNodeWithText("调整人员").performScrollTo().performClick()
+        val firstKey=ParticipantDiningPreviewActivity.fixtureKey(0)
+        val confirm=rule.onNodeWithTag("people-confirm")
+        confirm.assertIsDisplayed().assertIsNotEnabled()
         rule.runOnIdle{assertEquals(3,peopleFlowFromJson(rule.activity.peopleEditorJson).people.size)}
-        rule.onAllNodesWithText("1. 同名客人 · 儿童").onLast().performClick()
-        rule.onNodeWithText("移除已选 1 位").performClick()
+        rule.onNodeWithTag("people-guest-$firstKey").assertIsSelected().performClick()
+        confirm.assertIsEnabled()
+        rule.runOnIdle{assertEquals(3,peopleFlowFromJson(rule.activity.peopleEditorJson).people.size)}
+        confirm.performClick()
         rule.runOnIdle{
             val remaining=peopleFlowFromJson(rule.activity.peopleEditorJson)
             assertEquals(listOf(ParticipantDiningPreviewActivity.fixtureKey(1),ParticipantDiningPreviewActivity.fixtureKey(2)),remaining.people.map{it.key})
-            val profile=personDraftFromJson(JSONObject().put("id",17).put("displayName","新档案").put("ageGroup","自填年龄"))
+            assertEquals(listOf(firstKey),remaining.removed.map{it.key})
+            assertEquals(listOf("不吃辣"),JSONObject(remaining.people[0].snapshot).textList("dietaryRestrictions"))
+            assertEquals(listOf(2L),JSONObject(remaining.people[1].snapshot).longList("dislikedIngredientIds"))
+            val profile=personDraftFromJson(JSONObject().put("id",17).put("displayName","新档案").put("ageGroup","自填年龄").put("notes",JSONObject.NULL))
             val mixed=remaining.add(profile).move(profile.key,-1)
             val restored=peopleFlowFromJson(mixed.savedJson())
             assertEquals(mixed.people.map{it.key},restored.people.map{it.key})
             val payload=restored.requestParticipants().objects()
             val p=payload.single{it.optLong("profileId")==17L}
             assertTrue(p.isNull("participantKey"));assertFalse(p.has("uiDraftKey"))
+            assertEquals("",p.getString("notes"))
             payload.filter{it.isNull("profileId")}.forEach{assertTrue(it.str("participantKey").isNotBlank())}
         }
     }

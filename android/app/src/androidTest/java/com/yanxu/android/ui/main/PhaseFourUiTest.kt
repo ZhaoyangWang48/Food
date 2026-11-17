@@ -77,7 +77,7 @@ class PhaseFourUiTest {
         val line=initial.lines.first()
         ui.onNodeWithContentDescription("${line.name}，买到了，立即入库").performScrollTo().performClick()
         ui.waitUntil(15000){vm.state.shopping?.purchasedLines?.any{it.id==line.id}==true}
-        click("已买到");screenshot("shopping-purchased")
+        click("已购买");screenshot("shopping-purchased")
         ui.onNodeWithContentDescription("${line.name}，取消购买").performScrollTo().performClick()
         ui.waitUntil(15000){vm.state.shopping?.purchasedLines?.none{it.id==line.id}==true}
         click("待购买");screenshot("shopping-pending")

@@ -5,7 +5,9 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -24,7 +26,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -32,7 +33,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.LocalReduceMotion
-import com.yanxu.android.ui.components.Notice
+import com.yanxu.android.theme.FarmColors
+import com.yanxu.android.ui.components.*
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -159,30 +161,29 @@ fun RehearsalScreen(repository: FoodRepository, mealId: Long, planId: Long, prop
     val status: @Composable ColumnScope.() -> Unit = {
         if (checking) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text("正在核对计划版本…", color = rehearsalMuted, style = MaterialTheme.typography.bodySmall)
+            Text("正在核对计划版本…", color = FarmColors.Quiet, style = MaterialTheme.typography.bodySmall)
         }
         issue?.let { error ->
             Notice(error.message, if (error.canRetry) ({ request++ }) else null)
-            if (!error.canRetry) OutlinedButton(onClick = onBack) { Text("返回本餐计划") }
+            if (!error.canRetry) FarmButton("返回本餐计划", onBack, primary = false, icon = Glyph.Back)
         }
         pending?.let { replacement ->
             Notice("计划内容已更新。载入后将从起点开始。")
-            OutlinedButton(onClick = {
+            FarmButton("载入更新计划", {
                 playback?.pause()
                 playback?.persist()
                 playback = RehearsalPlayback(replacement, prefs, key)
                 pending = null
-            }) { Text("载入更新计划") }
+            }, primary = false, icon = Glyph.Refresh)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(rehearsalPaper).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val session = playback
         if (session == null) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp), content = status)
+            FarmPage { status() }
         } else key(session.timeline.plan.bookmarkKey) {
             RehearsalContent(session, !checking && issue == null && pending == null,
-                pinControls = maxHeight >= 640.dp && LocalDensity.current.fontScale <= 1.25f, status = status)
+                pinControls = maxHeight >= 475.dp && LocalDensity.current.fontScale <= 1.25f, status = status)
         }
     }
 }
@@ -199,7 +200,18 @@ private fun RehearsalContent(
 ) {
     val timeline = playback.timeline
     val reduced = rememberRehearsalReducedMotion()
-    val frame by remember(playback) { derivedStateOf { timeline.frameAt(playback.position) } }
+    val started by remember(playback) { derivedStateOf { playback.position > 0L } }
+    val initialFrame = remember(timeline) {
+        val frame = timeline.frameAt(0)
+        frame.copy(active = null, waiting = emptyList(), occupied = emptyList(),
+            dishes = timeline.plan.dishes.associate { it.id to RehearsalDishState.UPCOMING })
+    }
+    val frame by remember(playback) {
+        derivedStateOf {
+            val position = playback.position
+            if (position == 0L) initialFrame else timeline.frameAt(position)
+        }
+    }
     var detail by remember { mutableStateOf<RehearsalSelection?>(null) }
     var note by remember { mutableStateOf(playback.openingNote) }
     val running = playback.playing
@@ -221,79 +233,87 @@ private fun RehearsalContent(
         playback.pause()
         detail = selection
     }
-    val animate = enabled && playback.animateChange && !reduced
-    val scene: @Composable ColumnScope.(Dp) -> Unit = { extraHeight ->
+    val animate = enabled && running && playback.animateChange && !reduced
+    val transport: @Composable () -> Unit = { RehearsalControls(playback, enabled) { note = null } }
+    val upcoming = remember(timeline) { timeline.plan.tasks.sortedWith(compareBy(RehearsalTask::start, RehearsalTask::id)).take(3) }
+
+    FarmPage(footer = transport.takeIf { pinControls }) {
         status()
-        note?.let { Text(it, color = rehearsalOlive, style = MaterialTheme.typography.bodySmall) }
-        RehearsalKitchen(timeline, frame, animate, running && animate, extraHeight * .45f) {
-            inspect(RehearsalSelection.Station(it))
-        }
-        RehearsalReadout(timeline, frame) { inspect(RehearsalSelection.Task(it)) }
-        RehearsalServing(timeline, frame, animate, extraHeight * .55f) { inspect(RehearsalSelection.Dish(it)) }
-    }
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().then(if (pinControls) Modifier else Modifier.verticalScroll(scroll)),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (pinControls) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val stationsPerRow = if (maxWidth >= 310.dp) 4 else 3
-            val stationRows = (timeline.stations.size + stationsPerRow - 1) / stationsPerRow
-            val dishRows = (timeline.plan.dishes.size + 2) / 3
-            // Budget for the base kitchen, two readout rows and the serving grid before scaling artwork.
-            val baseHeight = 489.dp + 95.dp * (stationRows - 1) + 76.dp * (dishRows - 2)
-            val extraHeight = (maxHeight - baseHeight).coerceIn(0.dp, 130.dp)
-            Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                scene(extraHeight)
+        Text(timeline.plan.title, style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val source = if (timeline.plan.state == "PROPOSED") "排程提案" else "正式计划"
+        Text("$source · ${timeline.plan.dishes.size} 道菜 · 90 秒", color = FarmColors.Quiet,
+            style = MaterialTheme.typography.bodyMedium)
+        note?.let { Text(it, color = FarmColors.OliveDark, style = MaterialTheme.typography.bodySmall) }
+        RehearsalKitchen(timeline, frame, animate, animate,
+            inspectStation = { inspect(RehearsalSelection.Station(it)) },
+            inspectDish = { inspect(RehearsalSelection.Dish(it)) },
+            inspectTask = { inspect(RehearsalSelection.Task(it)) },
+        )
+        if (!started) {
+            Text("从这里开始", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                upcoming.forEachIndexed { index, task ->
+                    Column(Modifier.weight(1f).clickable { inspect(RehearsalSelection.Task(task.id)) }
+                        .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        RehearsalActionArt(task, Modifier.size(48.dp))
+                        Text(task.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    if (index < upcoming.lastIndex) AppIcon(Glyph.Next,
+                        Modifier.size(16.dp).align(Alignment.CenterVertically), FarmColors.Quiet)
+                }
             }
-        } else scene(0.dp)
-        RehearsalControls(playback, enabled) { note = null }
+        } else {
+            RehearsalReadout(timeline, frame) { inspect(RehearsalSelection.Task(it)) }
+        }
+        if (!pinControls) transport()
     }
     detail?.let { selection ->
         RehearsalDetails(timeline, frame, selection, dismiss = { detail = null }) { detail = RehearsalSelection.Task(it) }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RehearsalControls(playback: RehearsalPlayback, enabled: Boolean, interact: () -> Unit) {
     val timeline = playback.timeline
     val position = playback.position
     val elapsed = clockText(position / 1000)
     val total = clockText(timeline.finishMs / 1000)
-    val largeText = LocalDensity.current.fontScale > 1.2f
-    val restart: @Composable (Modifier) -> Unit = { modifier ->
-        if (position < timeline.finishMs) {
-            val canRestart = enabled && position > 0
-            TextButton(
-                onClick = { interact(); playback.replay() }, modifier = modifier,
-                enabled = canRestart, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
-            ) {
-                Text("从头重播", color = if (canRestart) rehearsalMint else rehearsalMint.copy(alpha = .55f),
-                    style = MaterialTheme.typography.labelMedium)
-            }
-        }
+    val playbackElapsed = clockText(position * 90 / timeline.finishMs)
+    val label = when {
+        playback.playing -> "暂停"
+        position >= timeline.finishMs -> "重播"
+        position > 0 -> "继续"
+        else -> "播放"
     }
-    Column(Modifier.fillMaxWidth().background(rehearsalOlive, rehearsalPanel).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val inlineRestart = maxWidth >= 300.dp && !largeText
-            Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = if (inlineRestart) 48.dp else 28.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("计划时间", color = rehearsalMint, style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.weight(1f))
-                    if (inlineRestart) {
-                        restart(Modifier)
-                        Spacer(Modifier.weight(1f))
-                    }
-                    Text("$elapsed / $total", Modifier.testTag("rehearsal-time"), color = rehearsalCream,
-                        style = MaterialTheme.typography.labelLarge)
+    val playState = when {
+        playback.playing -> "播放中"
+        position >= timeline.finishMs -> "彩排完成"
+        position > 0 -> "已暂停"
+        else -> "未开始"
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("$playState · $playbackElapsed / 01:30", Modifier.testTag("rehearsal-playback-time"),
+                    color = FarmColors.OliveDark, style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("制作时间", color = FarmColors.Quiet, style = MaterialTheme.typography.bodySmall)
+                    Text("$elapsed / $total", Modifier.testTag("rehearsal-time"), color = FarmColors.Quiet,
+                        style = MaterialTheme.typography.bodySmall)
                 }
-                if (!inlineRestart) restart(Modifier.align(Alignment.End))
+            }
+            TextButton(onClick = { interact(); playback.replay() }, enabled = enabled && position > 0L) {
+                Text("从头重播", style = actionButtonTextStyle(primary = false))
             }
         }
-        Slider(value = (position.toDouble() / timeline.finishMs).toFloat(),
+        Slider(
+            value = (position.toDouble() / timeline.finishMs).toFloat(),
             onValueChange = { interact(); playback.seek(timeline.positionFromFraction(it)) },
             onValueChangeFinished = playback::persist, enabled = enabled,
-            colors = SliderDefaults.colors(thumbColor = rehearsalCream, activeTrackColor = rehearsalAmber, inactiveTrackColor = rehearsalTrack),
             modifier = Modifier.fillMaxWidth().testTag("rehearsal-slider")
                 .semantics { contentDescription = "计划时间轴"; stateDescription = "$elapsed / $total" }
                 .pointerInput(playback, enabled) {
@@ -301,44 +321,34 @@ private fun RehearsalControls(playback: RehearsalPlayback, enabled: Boolean, int
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         playback.pause()
                     }
-                })
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Control("上一节点", Modifier.weight(1f), enabled && position > 0) {
-                interact(); playback.seek(timeline.jump(position, false))
+                },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NodeButton("上一节点", Glyph.Back, enabled && position > 0L) {
+                interact()
+                playback.seek(timeline.jump(position, false))
             }
-            val label = when {
-                playback.playing -> "暂停"
-                position >= timeline.finishMs -> "重播"
-                position > 0 -> "继续"
-                else -> "播放"
-            }
-            Control(label, Modifier.weight(if (largeText) 1f else 1.4f), enabled, primary = true) {
+            FarmButton(label, {
                 interact()
                 when {
                     playback.playing -> playback.pause()
                     position >= timeline.finishMs -> playback.replay()
                     else -> playback.play()
                 }
-            }
-            Control("下一节点", Modifier.weight(1f), enabled && position < timeline.finishMs) {
-                interact(); playback.seek(timeline.jump(position, true))
+            }, Modifier.weight(1f).testTag("rehearsal-play"), enabled = enabled, large = true)
+            NodeButton("下一节点", Glyph.Next, enabled && position < timeline.finishMs) {
+                interact()
+                playback.seek(timeline.jump(position, true))
             }
         }
     }
 }
 
 @Composable
-private fun Control(label: String, modifier: Modifier, enabled: Boolean, primary: Boolean = false, click: () -> Unit) {
-    Button(onClick = click, enabled = enabled, modifier = modifier.heightIn(min = 54.dp),
-        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp), shape = rehearsalPanel,
-        colors = ButtonDefaults.buttonColors(containerColor = if (primary) rehearsalAmber else rehearsalTrack,
-            contentColor = if (primary) rehearsalInk else rehearsalCream,
-            disabledContainerColor = rehearsalTrack.copy(alpha = .45f), disabledContentColor = rehearsalMint.copy(alpha = .65f))) {
-        Text(label, color = when {
-            !enabled -> rehearsalMint.copy(alpha = .65f)
-            primary -> rehearsalInk
-            else -> rehearsalCream
-        }, style = if (primary) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium)
+private fun NodeButton(label: String, icon: Glyph, enabled: Boolean, click: () -> Unit) {
+    OutlinedIconButton(onClick = click, enabled = enabled,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+        AppIcon(icon, Modifier.size(20.dp), if (enabled) FarmColors.OliveDark else FarmColors.Quiet)
     }
 }
 
@@ -349,32 +359,55 @@ private fun RehearsalDetails(
     dismiss: () -> Unit, taskDetails: (Long) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = rehearsalCream) {
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = FarmColors.Surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
             when (selection) {
                 is RehearsalSelection.Task -> {
                     val task = timeline.tasksById.getValue(selection.id)
-                    Text(timeline.dishLabel(task.dishId), style = MaterialTheme.typography.titleMedium)
-                    Text(task.title, style = MaterialTheme.typography.headlineSmall)
-                    Text("${if (task.active) "人工操作" else "等待"} · ${clockText(task.start.toLong())}–${clockText(task.end.toLong())}")
-                    Text(task.instruction)
-                    if (task.technique.isNotBlank()) Text("关键技巧  ${task.technique}")
-                    if (task.completion.isNotBlank()) Text("完成标准  ${task.completion}")
-                    Text("前置步骤", fontWeight = FontWeight.Bold)
-                    if (task.dependencies.isEmpty()) Text("此步骤可以独立开始。")
-                    task.dependencies.forEach { id ->
-                        TextButton(onClick = { taskDetails(id) }) { Text(timeline.tasksById.getValue(id).title) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        RehearsalActionArt(task, Modifier.size(92.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(task.title, style = MaterialTheme.typography.headlineSmall)
+                            Text(timeline.dishLabel(task.dishId), color = FarmColors.Quiet, style = MaterialTheme.typography.bodyMedium)
+                            Text("${if (task.active) "操作" else "等待"} · ${clockText(task.start.toLong())}–${clockText(task.end.toLong())}",
+                                color = FarmColors.Quiet, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
-                    Text("此刻同时进行", fontWeight = FontWeight.Bold)
+                    Text(task.instruction, style = MaterialTheme.typography.bodyLarge)
+                    if (task.completion.isNotBlank()) Text("完成判断：${task.completion}", style = MaterialTheme.typography.bodyMedium)
+                    if (task.resources.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("占用", style = MaterialTheme.typography.bodyMedium)
+                            task.resources.forEach { resource ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    KitchenAsset(resource.name, Modifier.size(46.dp))
+                                    Text(resource.label, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    Text("任务依赖", style = MaterialTheme.typography.titleLarge)
+                    RehearsalDependencyStrip(timeline, task, taskDetails)
+                    if (task.technique.isNotBlank()) {
+                        var expanded by remember(task.id) { mutableStateOf(false) }
+                        FarmExpandable("操作技巧", Glyph.List, expanded, { expanded = !expanded }) {
+                            Text(task.technique, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     val parallel = (listOfNotNull(frame.active) + frame.waiting).filter { it.id != task.id }
-                    if (parallel.isEmpty()) Text("此刻没有其他步骤。")
-                    parallel.forEach { step ->
-                        TextButton(onClick = { taskDetails(step.id) }) { Text("${timeline.dishLabel(step.dishId)} · ${step.title}") }
+                    if (parallel.isNotEmpty()) {
+                        Text("同时进行", style = MaterialTheme.typography.titleMedium)
+                        parallel.forEach { step ->
+                            RehearsalTaskRow(timeline, step, taskDetails)
+                        }
                     }
                 }
                 is RehearsalSelection.Dish -> {
                     Text(timeline.dishLabel(selection.id), style = MaterialTheme.typography.headlineSmall)
+                    val dish = timeline.dishesById.getValue(selection.id)
+                    FarmDishArt(dish.assetKey, timeline.dishLabel(selection.id), Modifier.size(140.dp).align(Alignment.CenterHorizontally))
                     Text(frame.dishes.getValue(selection.id).label)
                     timeline.plan.tasks.filter { it.dishId == selection.id }.forEach { task ->
                         TextButton(onClick = { taskDetails(task.id) }) { Text("${task.order}. ${task.title}") }
@@ -398,7 +431,37 @@ private fun RehearsalDetails(
                     }
                 }
             }
-            OutlinedButton(onClick = dismiss) { Text("关闭详情") }
+            FarmButton("关闭详情", dismiss, primary = false)
+        }
+    }
+}
+
+@Composable
+private fun RehearsalDependencyStrip(timeline: RehearsalTimeline, task: RehearsalTask, select: (Long) -> Unit) {
+    val previous = task.dependencies.map(timeline.tasksById::getValue)
+    val next = timeline.plan.tasks.filter { task.id in it.dependencies }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        DependencyGroup("前置步骤", previous, task.id, select)
+        AppIcon(Glyph.Next, Modifier.size(20.dp), FarmColors.Quiet)
+        DependencyGroup("当前动作", listOf(task), task.id, select)
+        AppIcon(Glyph.Next, Modifier.size(20.dp), FarmColors.Quiet)
+        DependencyGroup("下一步", next, task.id, select)
+    }
+}
+
+@Composable
+private fun DependencyGroup(label: String, tasks: List<RehearsalTask>, selected: Long, select: (Long) -> Unit) {
+    Column(Modifier.width(128.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+        if (tasks.isEmpty()) Text(if (label == "前置步骤") "可直接开始" else "本菜完成", style = MaterialTheme.typography.bodyMedium)
+        tasks.forEach { step ->
+            FarmPanel(Modifier.fillMaxWidth().clickable { select(step.id) }, selected = step.id == selected, padding = 8.dp) {
+                RehearsalActionArt(step, Modifier.size(56.dp).align(Alignment.CenterHorizontally))
+                Text(step.title, style = compactActionTextStyle(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }

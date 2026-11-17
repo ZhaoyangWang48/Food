@@ -7,11 +7,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.util.UUID
 
@@ -31,56 +32,91 @@ import java.util.UUID
     var occasion by rememberSaveable{mutableStateOf("")}
     var serveAt by rememberSaveable{mutableStateOf("")}
     var budget by rememberSaveable{mutableStateOf("")}
-    LaunchedEffect(Unit){try{recipes=LocalApi.arrayRequest("/recipes").objects()}catch(e:Exception){error=readableError(e)}}
+    var hydratedDraft by rememberSaveable { mutableLongStateOf(0L) }
+    var reviewEdited by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit){try{recipes=LocalApi.arrayRequest("/recipes").objects()}catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}}
     LaunchedEffect(draftId){if(draftId>0)try{do{
         draft=LocalApi.objectRequest("GET","/meals/${meal.id}/ai/drafts/$draftId")
         if(draft?.str("status")=="RUNNING")delay(2000)
-    }while(draft?.str("status")=="RUNNING")}catch(e:Exception){error=readableError(e)}}
-    LaunchedEffect(draft?.str("status")){draft?.optJSONObject("result")?.let{result->if(draft?.str("workflow")=="SCENARIO"){occasion=result.str("occasion");serveAt=result.str("serveAt");budget=result.str("budgetAmount")}}}
+    }while(draft?.str("status")=="RUNNING")}catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}}
+    LaunchedEffect(draftId, draft?.str("status")) {
+        val loaded = draft ?: return@LaunchedEffect
+        val result = loaded.optJSONObject("result") ?: return@LaunchedEffect
+        if (loaded.str("workflow") == "SCENARIO" && hydratedDraft != draftId) {
+            occasion = result.str("occasion")
+            serveAt = result.str("serveAt")
+            budget = result.str("budgetAmount")
+            hydratedDraft = draftId
+        }
+    }
     fun request(){if(busy)return;busy=true;error=null
         if(operationKey.isBlank()){operationKey=UUID.randomUUID().toString();prefs.edit().putString(prefix+"key",operationKey).putString(prefix+"text",prompt).putInt(prefix+"workflow",workflow).apply()}
         scope.launch{try{
             val submitted=LocalApi.objectRequest("POST","/meals/${meal.id}/ai/${if(workflow==0)"scenario-drafts"else"menu-drafts"}",JSONObject().put("operationKey",operationKey).put("text",prompt))
             draft=submitted;draftId=submitted.getLong("id");prefs.edit().putLong(prefix+"id",draftId).apply()
-        }catch(e:Exception){error=readableError(e)}finally{busy=false}}
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}finally{busy=false}}
     }
-    PageColumn {
-        Text(meal.title,style=MaterialTheme.typography.headlineLarge)
-        Text("建议先审阅，再由你确认采用。手动编辑始终可用。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-        if(operationKey.isBlank())Segments(listOf("辅助填写场景","菜单建议"),workflow,{workflow=it})
+    val suggestion = draft
+    val markDirty = LocalEditorDirty.current
+    val editing = reviewEdited || (operationKey.isBlank() && prompt.isNotBlank())
+    LaunchedEffect(editing) { markDirty(editing) }
+    FarmPage(footer = if (meal.status != "DRAFT") null else when {
+        suggestion == null -> { {
+            FarmButton(if (operationKey.isBlank()) "生成建议" else "恢复原请求", ::request,
+                busy = busy, enabled = prompt.isNotBlank() && (workflow != 1 || meal.restrictionsConfirmed), icon = Glyph.Chef)
+        } }
+        suggestion.str("status") == "READY" -> { {
+            FarmButton("确认采用建议", { vm.action("建议已采用", onSuccess = {
+                draft = JSONObject(suggestion.toString()).put("status", "APPLIED")
+                reviewEdited = false
+            }) {
+                val scenario = suggestion.str("workflow") == "SCENARIO"
+                val body = JSONObject().put("expectedVersion", meal.version)
+                if (scenario) {
+                    require(occasion.isNotBlank()) { "请填写场景" }
+                    body.put("occasion", occasion).put("serveAt", serveAt.ifBlank { null } ?: JSONObject.NULL)
+                        .put("budgetAmount", nonNegativeNumber(budget, "预算") ?: JSONObject.NULL)
+                }
+                LocalApi.objectRequest("POST", "/meals/${meal.id}/ai/drafts/$draftId/${if (scenario) "apply-scenario" else "apply-menu"}", body)
+            } }, busy = vm.state.submitting, enabled = suggestion.optLong("mealVersion") == meal.version, icon = Glyph.Check)
+        } }
+        else -> null
+    }) {
+        if(suggestion==null) Box(Modifier.fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) { Artwork(Art.Prep,Modifier.size(156.dp)) }
+        Text(if(suggestion==null) "今天想怎么安排？" else "核对本餐建议",style=MaterialTheme.typography.headlineSmall)
+        Text("${meal.title} · 建议确认后才会应用",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
+        if(operationKey.isBlank()) {
+            Segments(listOf("辅助填写场景","菜单建议"),workflow,{workflow=it})
+            if (prompt.isBlank()) FarmRow("沿用本餐场合", Glyph.Home, { prompt = meal.occasion }, meal.occasion)
+        }
         InputField("本餐要求",prompt,{prompt=it},multiline=true,enabled=operationKey.isBlank())
         (error?:vm.state.error)?.let{Notice(it)}
         if(meal.status!="DRAFT")Notice("仅准备中的聚餐可以应用场景与菜单建议。")
-        else if(draft==null)ActionButton(if(operationKey.isBlank())"请求辅助建议"else"恢复原请求",::request,busy=busy,enabled=workflow!=1||meal.restrictionsConfirmed)
+        else if (workflow == 1 && !meal.restrictionsConfirmed) Notice("核对本餐人员与限制后，即可生成菜单建议。")
         draft?.let{d->
             val state=d.str("status")
-            SoftSurface(Modifier.fillMaxWidth()){
+            FarmPanel(Modifier.fillMaxWidth()){
                 Text(when(state){"READY"->"建议待审阅";"RUNNING"->"正在处理";else->statusLabel(state)},style=MaterialTheme.typography.titleLarge)
-                if(state=="RUNNING")CircularProgressIndicator(Modifier.size(24.dp),color=FoodColors.Secondary)
+                if(state=="RUNNING")CircularProgressIndicator(Modifier.size(24.dp),color=FarmColors.Olive)
                 if(d.str("errorCode").isNotBlank())Text(when(d.str("errorCode")){"INTERRUPTED"->"处理已中断，可查看原请求状态后重新发起。";"AI_DISABLED"->"当前服务未开启辅助模型，可继续手动填写。";else->"建议未能生成，请查询状态或继续手动填写。"})
                 if(state=="READY"&&d.optLong("mealVersion")!=meal.version)Notice("本餐已变化，这份建议已过期。请重新审阅新的建议。")
                 d.optJSONObject("result")?.let{result->
                     if(d.str("workflow")=="SCENARIO"){
                         Text("原场景：${meal.occasion}",style=MaterialTheme.typography.bodyMedium)
-                        InputField("建议场景",occasion,{occasion=it})
+                        InputField("建议场景",occasion,{occasion=it; reviewEdited = true},enabled=state=="READY")
                         Text("原开饭时间：${displayTime(meal.serveAt)}",style=MaterialTheme.typography.bodyMedium)
-                        DateTimeField(serveAt){serveAt=it}
+                        if (state=="READY") DateTimeField(serveAt){serveAt=it; reviewEdited = true}
+                        else Text(displayTime(serveAt), color = FarmColors.Quiet)
                         Text("原预算：${meal.budget?:"未设置"}",style=MaterialTheme.typography.bodyMedium)
-                        InputField("建议预算（元，可不填）",budget,{budget=it},numeric=true)
+                        InputField("建议预算（元，可不填）",budget,{budget=it; reviewEdited = true},numeric=true,enabled=state=="READY")
                     }else result.list("recommendations").forEach{item->
                         Text(recipes.find{it.getLong("id")==item.optLong("recipeId")}?.str("name")?:"菜谱资料待刷新",style=MaterialTheme.typography.titleMedium)
                         Text("${numberText(item.str("servings"))} 份 · ${item.str("reason")}",style=MaterialTheme.typography.bodyMedium)
                     }
                     result.textList("needsConfirmation").forEach{Text(it,style=MaterialTheme.typography.bodyMedium)}
                 }
-                if(state=="READY"&&meal.status=="DRAFT")ActionButton("确认采用建议",{vm.action("建议已采用",onSuccess={draft=JSONObject(d.toString()).put("status","APPLIED")}){
-                    val scenario=d.str("workflow")=="SCENARIO"
-                    val body=JSONObject().put("expectedVersion",meal.version)
-                    if(scenario){require(occasion.isNotBlank()){ "请填写场景" };body.put("occasion",occasion).put("serveAt",serveAt.ifBlank{null}?:JSONObject.NULL).put("budgetAmount",nonNegativeNumber(budget,"预算")?:JSONObject.NULL)}
-                    LocalApi.objectRequest("POST","/meals/${meal.id}/ai/drafts/$draftId/${if(scenario)"apply-scenario"else"apply-menu"}",body)
-                }},busy=vm.state.submitting,enabled=d.optLong("mealVersion")==meal.version)
-                if(state!="RUNNING")ActionButton("填写新的要求",{operationKey="";draftId=0;draft=null;prefs.edit().remove(prefix+"key").remove(prefix+"id").remove(prefix+"text").apply()},primary=false)
-                ActionButton("查询正式状态",{scope.launch{try{draft=LocalApi.objectRequest("GET","/meals/${meal.id}/ai/drafts/$draftId");error=null}catch(e:Exception){error=readableError(e)}}},primary=false)
+                if(state!="RUNNING")FarmButton("填写新的要求",{operationKey="";prompt="";draftId=0;draft=null;reviewEdited=false;prefs.edit().remove(prefix+"key").remove(prefix+"id").remove(prefix+"text").apply()},primary=false)
+                FarmButton("刷新建议状态",{scope.launch{try{draft=LocalApi.objectRequest("GET","/meals/${meal.id}/ai/drafts/$draftId");error=null}catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}}},primary=false)
             }
         }
     }

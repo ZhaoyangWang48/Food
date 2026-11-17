@@ -247,6 +247,7 @@ class AgentWorkflows(
 
     @Transactional
     fun applyScenario(mealId: Long, draftId: Long, input: ScenarioConfirmation): MealView {
+        meals.lockFoodCatalog()
         val draft = get(mealId, draftId)
         require(draft.workflow == "SCENARIO" && draft.status == "READY") { "只能确认待处理的场景草稿" }
         if (draft.mealVersion != input.expectedVersion) throw Conflict("AI 草稿已过期，请重新生成")
@@ -257,6 +258,7 @@ class AgentWorkflows(
 
     @Transactional
     fun applyMenu(mealId: Long, draftId: Long, input: MenuConfirmation): MealView {
+        meals.lockFoodCatalog()
         val draft = get(mealId, draftId)
         require(draft.workflow == "MENU" && draft.status == "READY") { "只能确认待处理的菜单草稿" }
         if (draft.mealVersion != input.expectedVersion) throw Conflict("AI 草稿已过期，请重新生成")
@@ -297,7 +299,7 @@ class AgentWorkflows(
         }, mealId).flatten()
         return jdbc.query("""SELECT r.id,r.name,r.category,r.flavor_tags,r.difficulty,
             COALESCE(GROUP_CONCAT(CONCAT_WS('|',ri.display_name,i.name,i.aliases) SEPARATOR '|'),'') AS ingredient_names
-            FROM recipes r LEFT JOIN recipe_ingredients ri ON ri.recipe_id=r.id
+            FROM recipes r LEFT JOIN recipe_ingredients ri ON ri.recipe_id=r.id AND ri.used_in_recipe=TRUE
             LEFT JOIN ingredients i ON i.id=ri.ingredient_id WHERE r.status='USABLE'
             GROUP BY r.id,r.name,r.category,r.flavor_tags,r.difficulty ORDER BY r.id""", { rs, _ ->
             Candidate(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6))

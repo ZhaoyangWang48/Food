@@ -38,6 +38,11 @@ class FeedbackIntegrationTests @Autowired constructor(
         feedback.saveDish(meal.id, itemId, DishFeedbackInput(4, "火候难把握", 45, "下次少盐"))
         feedback.savePerson(meal.id, itemId, participants.first(), PersonFeedbackInput("LIKE", "喜欢清淡版"))
         val record = feedback.detail(meal.id)
+        val summary = feedback.summaries().single { it.meal.id == meal.id }
+        assertEquals(record.meal.title, summary.meal.title)
+        assertEquals(record.menu.size, summary.menuCount)
+        assertEquals(record.meal.items, summary.meal.items)
+        assertEquals(record.cooking.mapNotNull { it.completedAt }.maxOrNull(), summary.completedAt)
         assertEquals(2, record.participants.size)
         assertEquals(itemId, record.menu.single().id)
         assertEquals(4, record.dishFeedback.single().satisfaction)

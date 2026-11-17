@@ -133,10 +133,34 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
     fun estimate(recipePortions: Map<Long, BigDecimal>, regionCode: String, channel: String): MenuCostEstimate {
         validateContext(regionCode, channel)
         require(recipePortions.size <= 30 && recipePortions.values.all { it > BigDecimal.ZERO && it <= BigDecimal(100) }) { "菜品份量应大于0且不超过100" }
+        return estimateWithInputs(recipePortions, regionCode, channel, estimateInputs(regionCode, channel))
+    }
+
+    private data class EstimateInputs(val prices: Map<Long, PriceItem>, val balances: Map<Long, BigDecimal>)
+
+    private fun estimateInputs(regionCode: String, channel: String) = EstimateInputs(
+        priceList(regionCode, channel).items.associateBy { it.ingredientId },
+        jdbc.query("SELECT ingredient_id,quantity FROM inventory_balances", { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2) }).toMap(),
+    )
+
+    /** Share a single price and inventory snapshot across candidate scores. */
+    @Transactional(readOnly = true)
+    internal fun candidateUsageCosts(recipePortions: Map<Long, BigDecimal>, regionCode: String, channel: String): Map<Long, BigDecimal?> {
+        validateContext(regionCode, channel)
+        require(recipePortions.values.all { it > BigDecimal.ZERO && it <= BigDecimal(100) }) { "菜品份量应大于0且不超过100" }
+        if (recipePortions.isEmpty()) return emptyMap()
+        val inputs = estimateInputs(regionCode, channel)
+        return recipePortions.mapValues { (id, portions) ->
+            val estimate = estimateWithInputs(mapOf(id to portions), regionCode, channel, inputs)
+            estimate.knownUsageCost.takeIf { estimate.missingIngredientIds.isEmpty() }
+        }
+    }
+
+    private fun estimateWithInputs(recipePortions: Map<Long, BigDecimal>, regionCode: String, channel: String, inputs: EstimateInputs): MenuCostEstimate {
         val quantities = linkedMapOf<Long, BigDecimal>()
         val unmapped = linkedSetOf<Long>()
         recipePortions.forEach { (recipeId, servings) ->
-            val rows = jdbc.queryForList("SELECT ri.ingredient_id,ri.quantity,ri.unit,i.base_unit,r.servings FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id=r.id LEFT JOIN ingredients i ON i.id=ri.ingredient_id WHERE r.id=? AND (i.category IS NULL OR i.category<>'调味料')", recipeId)
+            val rows = jdbc.queryForList("SELECT ri.ingredient_id,ri.quantity,ri.unit,i.base_unit,r.servings FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id=r.id LEFT JOIN ingredients i ON i.id=ri.ingredient_id WHERE r.id=? AND ri.used_in_recipe=TRUE AND (i.category IS NULL OR i.category<>'调味料')", recipeId)
             require(rows.isNotEmpty()) { "菜谱 #$recipeId 缺少结构化食材" }
             rows.forEach { row ->
                 val ingredientId = (row["ingredient_id"] as? Number)?.toLong() ?: throw IllegalArgumentException("菜谱食材未关联标准食材")
@@ -145,13 +169,11 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
                 if (converted == null) unmapped += ingredientId else quantities[ingredientId] = (quantities[ingredientId] ?: BigDecimal.ZERO) + converted
             }
         }
-        val prices = priceList(regionCode, channel).items.associateBy { it.ingredientId }
-        val balances = jdbc.query("SELECT ingredient_id,quantity FROM inventory_balances", { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2) }).toMap()
         val lines = (quantities.keys + unmapped).map { id ->
             val q = quantities[id] ?: BigDecimal.ZERO
-            val have = balances[id] ?: BigDecimal.ZERO
+            val have = inputs.balances[id] ?: BigDecimal.ZERO
             val purchase = (q - have).max(BigDecimal.ZERO)
-            val price = prices.getValue(id)
+            val price = inputs.prices.getValue(id)
             val unitPrice = if (id in unmapped) null else price.unitPrice
             IngredientCostLine(id, price.name, q.setScale(3, RoundingMode.HALF_UP), have, purchase.setScale(3, RoundingMode.HALF_UP), price.baseUnit, unitPrice, unitPrice?.multiply(q)?.setScale(2, RoundingMode.HALF_UP), unitPrice?.multiply(purchase)?.setScale(2, RoundingMode.HALF_UP), if (id in unmapped) "UNIT_UNMATCHED" else price.status, price.observedAt, price.sourceName)
         }

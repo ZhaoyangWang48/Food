@@ -67,6 +67,6 @@ data class RecipeTileAction(val label:String,val enabled:Boolean=true,val onClic
         .clickable(enabled=action.enabled,role=Role.Button,onClick=action.onClick)
         .semantics{contentDescription="$name，${action.label}"}
         .padding(horizontal=4.dp,vertical=10.dp),contentAlignment=Alignment.Center){
-        Text(action.label,style=MaterialTheme.typography.labelMedium,color=if(action.enabled)FoodColors.Ink else FoodColors.Secondary,textAlign=TextAlign.Center)
+        Text(action.label,style=compactActionTextStyle(),color=if(action.enabled)FoodColors.Ink else FoodColors.Secondary,textAlign=TextAlign.Center)
     }
 }

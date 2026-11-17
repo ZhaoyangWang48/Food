@@ -22,6 +22,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.displayTime
 import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
+import com.yanxu.android.theme.LocalFarmhouse
 import java.time.LocalDateTime
 
 @Composable fun ChoiceField(label:String,value:String,options:List<Pair<String,String>>,onChange:(String)->Unit){
@@ -31,15 +33,19 @@ import java.time.LocalDateTime
 }
 
 @Composable fun InputField(label:String,value:String,onChange:(String)->Unit,numeric:Boolean=false,multiline:Boolean=false,enabled:Boolean=true) {
+    val farm = LocalFarmhouse.current
     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Text(label,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+        Text(label,style=MaterialTheme.typography.bodyMedium,color=if(farm)FarmColors.Quiet else FoodColors.Secondary)
         OutlinedTextField(value,onChange,Modifier.fillMaxWidth().heightIn(min=56.dp).semantics{contentDescription=label},enabled=enabled,singleLine=!multiline,minLines=if(multiline)2 else 1,
-            shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp),keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text),
-            colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=FoodColors.Deep,focusedContainerColor=FoodColors.Surface,unfocusedBorderColor=FoodColors.Line,focusedBorderColor=FoodColors.Secondary))
+            shape=androidx.compose.foundation.shape.RoundedCornerShape(if(farm)8.dp else 16.dp),keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text),
+            colors=if(farm) OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor=FarmColors.Surface,focusedContainerColor=FarmColors.Surface,
+                unfocusedBorderColor=FarmColors.Border,focusedBorderColor=FarmColors.Olive,
+            ) else OutlinedTextFieldDefaults.colors(unfocusedContainerColor=FoodColors.Deep,focusedContainerColor=FoodColors.Surface,unfocusedBorderColor=FoodColors.Line,focusedBorderColor=FoodColors.Secondary))
     }
 }
 @Composable fun CheckRow(label:String,checked:Boolean,onChange:(Boolean)->Unit,description:String?=null,enabled:Boolean=true) {
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange=onChange),verticalAlignment=Alignment.CenterVertically){Checkbox(checked,null,enabled=enabled);Column(Modifier.weight(1f)){Text(label);if(description!=null)Text(description,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)}}
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange=onChange),verticalAlignment=Alignment.CenterVertically){Checkbox(checked,null,enabled=enabled);Column(Modifier.weight(1f)){Text(label,style=if(LocalFarmhouse.current) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge);if(description!=null)Text(description,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)}}
 }
 @Composable fun RoundCheck(checked:Boolean,onChange:((Boolean)->Unit)?,label:String){
     Box(Modifier.size(48.dp).clip(CircleShape).then(if(onChange!=null)Modifier.toggleable(value=checked,role=Role.Checkbox,onValueChange=onChange)else Modifier).semantics{contentDescription=label;stateDescription=if(checked)"已勾选"else"未勾选"},contentAlignment=Alignment.Center){

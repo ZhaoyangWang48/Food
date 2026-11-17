@@ -1,7 +1,7 @@
 package com.yanxu.android.ui.cooking
 
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -22,7 +22,7 @@ class DualKitchenSceneTest {
         .put("id", id).put("displayName", name).put("avatarKey", avatar).put("state", "ACTIVE")
     private fun task(id: Long, dish: String, state: String, equipment: String?, active: Boolean, itemId: Long = id) = JSONObject()
         .put("id", id).put("menuItemId", itemId).put("dishName", dish).put("state", state).put("equipmentType", equipment)
-        .put("activeCook", active).put("shortTitle", "测试步骤")
+        .put("activeCook", active).put("shortTitle", "测试步骤").put("version", 1)
 
     @Test fun stationsAndCompletedDishesFollowActualState() {
         val members = listOf(member(1, "小王", "avatar.adult.masculine"), member(2, "小李", "avatar.adult.feminine"))

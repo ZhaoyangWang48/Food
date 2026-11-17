@@ -62,7 +62,7 @@ object PixelAssetRegistry {
         "action.wait" to "等待/焖/静置",
     )
     // UI-only symbols do not create catalog ingredients or alter the shared 56-asset contract.
-    private val uiOnlyKeys = setOf("restriction.chili")
+    private val uiOnlyKeys = setOf("restriction.chili", "furniture.round_table.v2", "furniture.chair.v2", "furniture.plate.v2", "furniture.chopsticks.v2")
     fun path(key: String?): String? = key?.takeIf { it in labels || it in uiOnlyKeys }?.let { "pixel_v1/$it.png" }
     fun kitchen(resource: String): String? = when(resource.uppercase()) {
         "炒锅", "WOK" -> "kitchen.wok"

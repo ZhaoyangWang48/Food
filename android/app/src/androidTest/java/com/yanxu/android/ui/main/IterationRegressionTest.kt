@@ -129,13 +129,13 @@ class IterationRegressionTest {
         ui.onNodeWithContentDescription("待购番茄，买到了，立即入库").performClick()
         ui.waitUntil(5000){repository.commands.size==1&&ui.onAllNodesWithText("当前食材已备齐").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithText("记录购买").assertDoesNotExist()
-        ui.onNodeWithText("已买到").performClick()
+        ui.onNodeWithText("已购买").performClick()
         ui.onNodeWithText("待购番茄").assertIsDisplayed()
         ui.onNodeWithText("旧购青菜").performScrollTo().performClick()
         ui.onNodeWithContentDescription("累计已购数量（克）").assertIsNotEnabled()
         ui.onNodeWithContentDescription("实际单价（元/克，可稍后补）").assertIsEnabled()
-        ui.onNodeWithText("取消这项购买").assertDoesNotExist()
-        ui.onNodeWithText("收起，保留输入").performScrollTo().performClick()
+        ui.onNodeWithText("撤销购买").assertDoesNotExist()
+        ui.onNodeWithContentDescription("收起购买信息").performScrollTo().performClick()
         ui.onNodeWithContentDescription("待购番茄，取消购买").performScrollTo().performClick()
         ui.waitUntil(5000){repository.commands.size==2&&repository.purchase.lines.any{it.id==40L}}
         ui.onNodeWithText("待购买").performScrollTo().performClick()
@@ -164,7 +164,7 @@ class IterationRegressionTest {
         restore.emulateSavedInstanceStateRestore()
         ui.onNodeWithText("重试原操作").performScrollTo().performClick()
         ui.waitUntil(5000){repository.commands.size==2&&ui.onAllNodesWithText("重试原操作").fetchSemanticsNodes().isEmpty()}
-        ui.onNodeWithText("已买到").performScrollTo().performClick()
+        ui.onNodeWithText("已购买").performScrollTo().performClick()
         ui.onNodeWithText("断网番茄").assertIsDisplayed()
         ui.runOnIdle{
             Assert.assertEquals(repository.commands[0],repository.commands[1])
