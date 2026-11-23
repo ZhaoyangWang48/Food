@@ -27,11 +27,11 @@ private fun ScheduleData.isFeasible() = solver in setOf("OPTIMAL", "FEASIBLE")
 
 @Composable
 fun ScheduleScreen(
-    vm: FoodViewModel, preview: (Long) -> Unit, openPlan: () -> Unit, dual: () -> Unit, enter: () -> Unit,
+    vm: FoodViewModel, preview: (Long) -> Unit, openPlan: () -> Unit, dual: () -> Unit, editKitchen: () -> Unit, enter: () -> Unit,
 ) {
     val state = vm.state
     val meal = state.meal ?: return
-    val active = state.schedule?.takeIf { it.state == "ACTIVE" }
+    val active = state.schedule?.takeIf { it.state == "ACTIVE" && !it.kitchenChanged }
     var mode by rememberSaveable(meal.id) { mutableStateOf<String?>(null) }
     var proposalId by rememberSaveable(meal.id) { mutableStateOf<Long?>(null) }
     var proposal by remember(meal.id) { mutableStateOf<ScheduleData?>(null) }
@@ -90,13 +90,12 @@ fun ScheduleScreen(
         if (mode == null || state.submitting || arranging) return
         arranging = true
         vm.action("做饭安排已确认") {
-            val reusable = proposal?.takeIf { it.isFeasible() && it.mode == choice.name && it.mealVersion == meal.version }
-            val generated = reusable ?: vm.repository.propose(meal, choice.name)
+            val generated = vm.repository.propose(meal, choice.name)
             proposal = generated
             proposalId = generated.planId
             proposalError = null
             showSteps = false
-            if (!generated.isFeasible()) throw IllegalStateException("暂时排不开这一餐。可以换种安排，或调整菜单和厨具。")
+            if (!generated.isFeasible()) throw IllegalStateException(generated.blockedReason.ifBlank { "暂时排不开这一餐。可以换种安排，或调整菜单和厨具。" })
             vm.repository.adopt(generated)
             proposal = null
             proposalId = null
@@ -121,6 +120,7 @@ fun ScheduleScreen(
         if (meal.cookingMode == "DUAL") {
             return@FarmPage
         }
+        if (state.schedule?.kitchenChanged == true) Notice("厨具数量已变化，请按当前厨房重新安排。")
         if (!canPropose) Notice("请先确认菜单并备齐食材，再制定排程。")
         val shown = candidate ?: active
         if (shown != null) {
@@ -146,7 +146,7 @@ fun ScheduleScreen(
                 when {
                     candidate.mealVersion != meal.version -> Notice("提案已过期，请重新生成并核对。")
                     !candidate.isFeasible() -> Text(
-                        if (candidate.solver == "INFEASIBLE") "请检查菜谱依赖与厨具数量。" else "尚未找到可采用的计划，可以重新生成。",
+                        if (candidate.solver == "INFEASIBLE") candidate.blockedReason.ifBlank { "请检查菜谱依赖与厨具数量。" } else "尚未找到可采用的计划，可以重新生成。",
                         color = FarmColors.Quiet,
                     )
                     meal.status == "COOKING" -> Text("本次只调整未开始的步骤。", color = FarmColors.Quiet)
@@ -169,6 +169,9 @@ fun ScheduleScreen(
         proposalError?.let { message ->
             if (proposalId != null) Notice(message) { retry++ } else Notice(message)
         }
+        if (canPropose && (candidate?.solver == "INFEASIBLE" || state.error?.contains("厨房设备") == true)) {
+            FarmRow("调整厨具数量", Glyph.Kitchen, editKitchen, enabled = !state.submitting)
+        }
         if (canPropose) {
             if (strategy != null) Text("安排方式：" + strategy.label, style = MaterialTheme.typography.bodyLarge)
             if (strategy != null || active != null) FarmRow(
@@ -177,9 +180,10 @@ fun ScheduleScreen(
             )
         }
         if (meal.status == "READY" || shown != null) {
-            FarmExpandable("更多安排", Glyph.List, showOptions, { showOptions = !showOptions }) {
-                if (meal.status == "READY") FarmRow("开启双人厨房", Glyph.People, dual, enabled = !state.submitting)
-                if (active != null && mode != null) FarmRow("进入做饭空间", Glyph.Kitchen, enter, enabled = !state.submitting)
+            FarmRow("更多安排", Glyph.List, { showOptions = true })
+            if (showOptions) FarmOptionsDialog("更多安排", { showOptions = false }) {
+                if (meal.status == "READY") FarmRow("开启双人厨房", Glyph.People, { showOptions = false; dual() }, enabled = !state.submitting)
+                if (active != null && mode != null) FarmRow("进入做饭空间", Glyph.Kitchen, { showOptions = false; enter() }, enabled = !state.submitting)
             }
         }
     }

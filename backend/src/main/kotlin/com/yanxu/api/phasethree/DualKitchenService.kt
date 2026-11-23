@@ -82,13 +82,7 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         val meal = lockMeal(mealId)
         require(meal.status == "READY") { "请先备齐食材，再开启双人厨房" }
         if (meal.mode == "DUAL") {
-            val memberId = memberFor(mealId, input.identity.deviceSecret)
-            val s = session(mealId, true)
-            require(jdbc.queryForObject("SELECT role FROM kitchen_members WHERE id=?", String::class.java, memberId) == "HOST") { "只有发起人可生成加入码" }
-            require(jdbc.queryForObject("SELECT COUNT(*) FROM kitchen_members WHERE session_id=? AND role='GUEST'", Int::class.java, s.id) == 0) { "厨房已有搭档" }
-            val (code, expires) = issueCode(s.id)
-            notify(mealId, s.id)
-            return KitchenCreateResult(view(mealId, memberId), code, expires)
+            return renewInvite(mealId, input.identity.deviceSecret)
         }
         if (meal.version != input.expectedMealVersion) throw Conflict("聚餐已变化，请刷新后再开启", "MEAL_VERSION_CONFLICT")
         val now = clock.instant().toEpochMilli()
@@ -102,6 +96,18 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         notify(mealId, s)
         return KitchenCreateResult(view(mealId, member), code, expires)
     }
+    @Transactional
+    fun renewInvite(mealId: Long, secret: String?): KitchenCreateResult {
+        lockMeal(mealId)
+        val room = session(mealId, true)
+        val member = memberFor(mealId, secret)
+        requireHost(member)
+        require(room.state == "LOBBY" && memberIds(room.id).size == 1) { "只有等待搭档时可以生成邀请码" }
+        val (code, expiry) = issueCode(room.id)
+        notify(mealId, room.id)
+        return KitchenCreateResult(view(mealId, member), code, expiry)
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun join(input: JoinKitchenInput): KitchenView {
         validateIdentity(input.identity)
@@ -197,6 +203,47 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         jdbc.update("UPDATE kitchen_sessions SET state='PROPOSED',proposed_plan_id=?,structure_revision=structure_revision+1 WHERE id=?", planId, s.id)
         record(s.id, member, input.operationKey, hash, "PLAN_PROPOSED")
         notify(mealId, s.id)
+        return view(mealId, member)
+    }
+
+    /** Refresh timings with the same owners. A pre-start two-person plan needs fresh confirmations. */
+    @Transactional
+    fun refreshEquipmentPlan(mealId: Long, secret: String?, input: KitchenRevisionInput): KitchenView {
+        val meal = lockMeal(mealId)
+        val member = memberFor(mealId, secret)
+        requireHost(member)
+        val room = session(mealId, true)
+        val hash = digest("REFRESH_EQUIPMENT|${input.expectedStructureRevision}")
+        if (alreadyDone(room.id, member, input.operationKey, hash)) return view(mealId, member)
+        checkStructure(room, input.expectedStructureRevision)
+        require(room.state in setOf("PROPOSED", "CONFIRMED", "COOKING")) { "当前没有可重排的双人计划" }
+        val previous = requireNotNull(room.proposal) { "请先生成分工计划" }
+        val members = memberIds(room.id)
+        val owners = assignments(previous)
+        val prior = cooking.dualProjection(mealId, previous, owners, member)
+        require(prior.kitchenChanged) { "厨具未发生变化，请刷新当前计划" }
+        val next = cooking.proposeDual(mealId, requireNotNull(prior.mode), members, owners).schedule
+        require(next.solverStatus in setOf("OPTIMAL", "FEASIBLE")) {
+            next.blockedReason ?: "当前厨具无法完成这份菜单，请检查厨房配置。"
+        }
+        val plan = requireNotNull(next.planId)
+        jdbc.update("""INSERT INTO kitchen_assignments(session_id,plan_id,task_id,suggested_member_id,member_id,actual_member_id)
+            SELECT session_id,?,task_id,suggested_member_id,member_id,actual_member_id FROM kitchen_assignments
+            WHERE session_id=? AND plan_id=?""", plan, room.id, previous)
+        val nextState = when {
+            meal.status == "COOKING" -> "COOKING"
+            members.size == 1 -> "CONFIRMED"
+            else -> "PROPOSED"
+        }
+        if (nextState != "PROPOSED") cooking.adopt(mealId, plan, AdoptScheduleInput(meal.version))
+        jdbc.update("DELETE FROM kitchen_confirmations WHERE session_id=?", room.id)
+        // Owners and task IDs are unchanged, so outstanding handoffs follow the refreshed plan.
+        jdbc.update("""UPDATE kitchen_handoffs SET plan_id=?,structure_revision=?,version=version+1
+            WHERE session_id=? AND plan_id=? AND state='PENDING'""", plan, room.structure + 1, room.id, previous)
+        jdbc.update("UPDATE kitchen_sessions SET state=?,proposed_plan_id=?,structure_revision=structure_revision+1 WHERE id=?",
+            nextState, plan, room.id)
+        record(room.id, member, input.operationKey, hash, "EQUIPMENT_REPLANNED")
+        notify(mealId, room.id)
         return view(mealId, member)
     }
 
@@ -470,7 +517,11 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         val members = jdbc.query("SELECT id,role,display_name,avatar_key,state FROM kitchen_members WHERE session_id=? ORDER BY id",
             { rs, _ -> KitchenMemberView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), events.memberConnected(mealId, rs.getLong(1))) }, s.id)
         val activePlan = jdbc.queryForObject("SELECT active_plan_id FROM meals WHERE id=?", Long::class.java, mealId)
-        val selectedPlan = if (s.state == "PROPOSED") s.proposal else activePlan
+        val selectedPlan = when (s.state) {
+            "LOBBY" -> null
+            "PROPOSED" -> s.proposal
+            else -> activePlan
+        }
         val assignmentViews = selectedPlan?.let { plan -> jdbc.query("SELECT task_id,suggested_member_id,member_id,actual_member_id FROM kitchen_assignments WHERE plan_id=? ORDER BY task_id",
             { rs, _ -> KitchenAssignmentView(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4).takeUnless { rs.wasNull() }) }, plan) }.orEmpty()
         val owners = assignmentViews.associate { it.taskId to it.memberId }

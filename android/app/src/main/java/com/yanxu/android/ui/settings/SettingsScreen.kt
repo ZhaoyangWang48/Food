@@ -24,27 +24,35 @@ import org.json.JSONArray
 
 /** The root lists destinations; forms and diagnostic output live on their own pages. */
 @Composable fun SettingsScreen(vm:FoodViewModel,accountName:String="本地账号",onLogout:()->Unit={},onExpired:()->Unit={},onNavigate:(String)->Unit={},onMarket:()->Unit={}){
-    FarmPage {
-        SettingsGroup("账号") {
+    val sections = listOf("常用资料", "管理", "设置", "账号")
+    var section by rememberSaveable { mutableStateOf("常用资料") }
+    FarmPage(header = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            sections.forEach { label ->
+                FarmChoice(if (label == "常用资料") "资料" else label, label == section, { section = label }, Modifier.weight(1f))
+            }
+        }
+    }) {
+        if (section == "账号") SettingsGroup("账号") {
             FarmRow("当前账号：$accountName", Glyph.People, onExpired, "会话无效时重新验证")
             HorizontalDivider(color=FarmColors.Border)
             FarmRow("退出登录", Glyph.Info, onLogout, "清除本机登录状态")
         }
-        SettingsGroup("常用资料") {
+        if (section == "常用资料") SettingsGroup("常用资料") {
             FarmRow("人员档案", Glyph.People, { onNavigate("profiles") })
             HorizontalDivider(color=FarmColors.Border)
             FarmRow("我的厨房", Glyph.Kitchen, { onNavigate("kitchen") })
             HorizontalDivider(color=FarmColors.Border)
             FarmRow("食材库存", Glyph.Box, { onNavigate("inventory") })
         }
-        SettingsGroup("管理") {
+        if (section == "管理") SettingsGroup("管理") {
             FarmRow("菜谱管理", Glyph.Book, { onNavigate("recipes") })
             HorizontalDivider(color=FarmColors.Border)
             FarmRow("标准食材", Glyph.Leaf, { onNavigate("ingredients") })
             HorizontalDivider(color=FarmColors.Border)
             FarmRow("食材行情", Glyph.Basket, onMarket)
         }
-        SettingsGroup("设置") {
+        if (section == "设置") SettingsGroup("设置") {
             FarmRow("用餐偏好", Glyph.Home, { onNavigate("preferences") })
             HorizontalDivider(color=FarmColors.Border)
             FarmRow("交互设置", Glyph.Settings, { onNavigate("interactionSettings") })

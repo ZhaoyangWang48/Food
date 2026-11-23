@@ -126,13 +126,13 @@ val LocalEditorSave = staticCompositionLocalOf<((() -> Unit)?) -> Unit> { {} }
                                 "shopping"->ShoppingScreen(vm){go(Detail("schedule",route.mealId))}
                                 "schedule"->ScheduleScreen(vm,
                                     preview={go(Detail("rehearsalProposal",vm.state.meal?.id,it))},
-                                    openPlan={go(Detail("plan",route.mealId))},dual={go(Detail("dual",route.mealId ?: vm.state.meal?.id))}){go(Detail("cooking",route.mealId))}
+                                    openPlan={go(Detail("plan",route.mealId))},editKitchen={go(Detail("kitchen"))},dual={go(Detail("dual",route.mealId ?: vm.state.meal?.id))}){go(Detail("cooking",route.mealId))}
                                 "cooking"->if(vm.state.meal?.cookingMode=="DUAL"){
                                     FarmHeader("双人厨房", ::back)
-                                    DualKitchenScreen(vm,route.mealId ?: vm.state.meal?.id){id->go(Detail("history", id))}
+                                    DualKitchenScreen(vm,route.mealId ?: vm.state.meal?.id, editKitchen={go(Detail("kitchen"))}){id->go(Detail("history", id))}
                                 }else CookingSpace(vm,{leaveCooking()},{go(Detail(it,route.mealId))})
-                                "dual"->DualKitchenScreen(vm,route.mealId){id->go(Detail("history", id))}
-                                "dualJoin"->DualKitchenScreen(vm,null){id->go(Detail("history", id))}
+                                "dual"->DualKitchenScreen(vm,route.mealId, editKitchen={go(Detail("kitchen"))}){id->go(Detail("history", id))}
+                                "dualJoin"->DualKitchenScreen(vm,null, editKitchen={go(Detail("kitchen"))}){id->go(Detail("history", id))}
                                 "plan"->PlanScreen(vm){go(Detail("rehearsalActive",vm.state.meal?.id,it))}
                                 "rehearsalProposal","rehearsalActive"->{
                                     val mealId=route.mealId

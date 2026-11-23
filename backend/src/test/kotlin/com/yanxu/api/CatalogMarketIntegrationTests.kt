@@ -161,10 +161,26 @@ class CatalogMarketIntegrationTests @Autowired constructor(
     }
     @Test fun detailedRecipesAreLatestFamiliesAndOldVersionStaysAddressable() {
         val catalog=controller.listRecipes().filter { it.catalogOrigin in setOf("BUILTIN","SHOWCASE") && it.status==RecipeStatus.USABLE }
-        assertEquals(32,catalog.size)
-        assertEquals(32,catalog.map { it.familyId }.toSet().size)
-        assertEquals(204,catalog.sumOf { it.steps.size })
-        catalog.forEach { recipe ->
+        val everyday = catalog.filter { it.sourceNote == "宴序双人份家常菜谱" }
+        val detailed = catalog - everyday.toSet()
+        assertEquals(40, catalog.size)
+        assertEquals(40, catalog.map { it.familyId }.distinct().size)
+        assertEquals(8, everyday.size)
+        assertEquals(24, everyday.sumOf { it.steps.size })
+        everyday.forEach { recipe ->
+            assertEquals(recipe.catalogKey!!.replaceFirst("recipe.", "dish."), recipe.assetKey)
+            assertTrue(recipe.ingredients.all { it.ingredientId != null && it.quantity > BigDecimal.ZERO }, recipe.name)
+            recipe.steps.forEachIndexed { index, step ->
+                assertEquals(index + 1, step.stepOrder)
+                assertEquals(if (index == 0) emptyList() else listOf(index), step.dependsOnOrders)
+                assertTrue(step.durationSeconds > 0 && !step.shortTitle.isNullOrBlank())
+                assertFalse(step.technique.isNullOrBlank())
+                assertFalse(step.completionCriteria.isNullOrBlank())
+                assertFalse(step.troubleshooting.isNullOrBlank())
+            }
+        }
+        assertEquals(204,detailed.sumOf { it.steps.size })
+        detailed.forEach { recipe ->
             assertTrue(recipe.steps.size>=6,recipe.name)
             recipe.steps.forEach { step ->
                 assertFalse(step.shortTitle.isNullOrBlank(),recipe.name)
@@ -196,7 +212,7 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         controller.archiveRecipe(firstPersonalVersion.id)
 
         val history = controller.listRecipeVersions(draft.id)
-        assertEquals(listOf(draft.id, firstPersonalVersion.id, published.id, tomato.id), history.map { it.id })
+        assertEquals(listOf(draft.id, published.id, tomato.id, original.id), history.map { it.id })
         assertEquals(listOf(RecipeStatus.DRAFT, RecipeStatus.ARCHIVED, RecipeStatus.USABLE, RecipeStatus.USABLE), history.map { it.status })
         assertEquals(history, controller.listRecipeVersions(original.id))
         assertTrue(controller.listRecipeVersions(other.id).none { row -> history.any { it.id == row.id } })

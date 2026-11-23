@@ -84,6 +84,86 @@
       }
     },
     {
+      "assetKey": "dish.pumpkin_millet",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "南瓜小米粥",
+      "binding": {
+        "sourceRecipeName": "南瓜小米粥",
+        "catalogKey": "recipe.pumpkin_millet"
+      }
+    },
+    {
+      "assetKey": "dish.ginger_pumpkin",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "姜香蒸南瓜",
+      "binding": {
+        "sourceRecipeName": "姜香蒸南瓜",
+        "catalogKey": "recipe.ginger_pumpkin"
+      }
+    },
+    {
+      "assetKey": "dish.cucumber_peanut",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "花生拌黄瓜",
+      "binding": {
+        "sourceRecipeName": "花生拌黄瓜",
+        "catalogKey": "recipe.cucumber_peanut"
+      }
+    },
+    {
+      "assetKey": "dish.tomato_tofu_soup",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "番茄豆腐汤",
+      "binding": {
+        "sourceRecipeName": "番茄豆腐汤",
+        "catalogKey": "recipe.tomato_tofu_soup"
+      }
+    },
+    {
+      "assetKey": "dish.pepper_egg",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "青椒炒鸡蛋",
+      "binding": {
+        "sourceRecipeName": "青椒炒鸡蛋",
+        "catalogKey": "recipe.pepper_egg"
+      }
+    },
+    {
+      "assetKey": "dish.mushroom_rice",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "香菇胡萝卜焖饭",
+      "binding": {
+        "sourceRecipeName": "香菇胡萝卜焖饭",
+        "catalogKey": "recipe.mushroom_rice"
+      }
+    },
+    {
+      "assetKey": "dish.cucumber_vinegar",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "醋拌黄瓜片",
+      "binding": {
+        "sourceRecipeName": "醋拌黄瓜片",
+        "catalogKey": "recipe.cucumber_vinegar"
+      }
+    },
+    {
+      "assetKey": "dish.roast_potato",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "黑胡椒烤土豆",
+      "binding": {
+        "sourceRecipeName": "黑胡椒烤土豆",
+        "catalogKey": "recipe.roast_potato"
+      }
+    },
+    {
       "assetKey": "ingredient.tomato",
       "assetVersion": 1,
       "category": "ingredient",

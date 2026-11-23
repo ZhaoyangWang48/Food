@@ -20,10 +20,19 @@ class BudgetPriceIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate,
 ) {
     @Test fun budgetPricesCoverExistingIngredientsWithoutInventingMarketDates() {
-        val items = market.priceList("110000", "FARMERS_RETAIL").items
-        assertTrue(items.size >= 45)
-        assertTrue(items.all { it.unitPrice != null && it.unitPrice > BigDecimal.ZERO })
-        assertTrue(items.all { it.status == "BUDGET" && it.observedAt == null && it.sourceUrl == null })
+        val unpricedName = "无预算基线-${UUID.randomUUID()}"
+        jdbc.update("INSERT INTO ingredients(name, category, base_unit) VALUES (?,'蔬果','克')", unpricedName)
+        val items = market.priceList("999999", "FARMERS_RETAIL").items
+        val baselineIds = jdbc.queryForList("SELECT ingredient_id FROM ingredient_budget_prices", Long::class.java).toSet()
+        val budgeted = items.filter { it.ingredientId in baselineIds }
+        assertTrue(budgeted.size >= 45)
+        assertEquals(baselineIds, budgeted.map { it.ingredientId }.toSet())
+        assertTrue(budgeted.all { it.unitPrice != null && it.unitPrice > BigDecimal.ZERO })
+        assertTrue(budgeted.all { it.status == "BUDGET" && it.observedAt == null && it.sourceUrl == null })
+        val unpriced = items.single { it.name == unpricedName }
+        assertEquals("MISSING", unpriced.status)
+        assertNull(unpriced.unitPrice)
+        assertNull(unpriced.observedAt)
     }
 
     @Test fun matchingQuoteTakesPriorityAndOtherRegionsKeepTheirBudgetBasis() {

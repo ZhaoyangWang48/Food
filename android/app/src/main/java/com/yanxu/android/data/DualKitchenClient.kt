@@ -22,12 +22,22 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
     var pending by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     var inviteCode by mutableStateOf<String?>(null); private set
+    private var inviteExpiryElapsed = 0L
+    fun inviteTimeRemaining() = (inviteExpiryElapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+    private fun acceptInvite(result: JSONObject) {
+        val kitchen = result.getJSONObject("kitchen")
+        val validity = (result.getLong("expiresAtEpochMillis") - kitchen.getLong("serverNowEpochMillis")).coerceAtLeast(0L)
+        inviteExpiryElapsed = SystemClock.elapsedRealtime() + validity
+        inviteCode = result.getString("inviteCode")
+        apply(kitchen)
+    }
     var fetchedAt by mutableStateOf(0L); private set
     private var socket: WebSocket? = null
     private var socketGeneration = 0
     init { pending = mealId?.let { KitchenSecrets.load("pending:$it") != null } == true }
     fun secret() = mealId?.let { KitchenSecrets.secretFor(it) }
     private fun apply(value: JSONObject) {
+        if (value.optLong("mealId") != mealId) return
         val current = room
         if (current == null || value.optLong("revision") >= current.optLong("revision")) { room = value; fetchedAt = SystemClock.elapsedRealtime() }
     }
@@ -44,9 +54,15 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
     fun refresh() {
         val id = mealId ?: return; val token = secret() ?: return
         scope.launch {
-            try { apply(LocalApi.objectRequest("GET", "/meals/$id/kitchen/recovery", secret = token)); if (!stickyFailure) error = null }
+            try {
+                val value = LocalApi.objectRequest("GET", "/meals/$id/kitchen/recovery", secret = token)
+                if (mealId == id) {
+                    apply(value)
+                    if (!stickyFailure) error = null
+                }
+            }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { showFailure(e) }
+            catch (e: Exception) { if (mealId == id) showFailure(e) }
         }
     }
     fun create(id: Long, mealVersion: Long, name: String, avatar: String) {
@@ -57,9 +73,24 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
                 val token = KitchenSecrets.secretFor(id) ?: KitchenSecrets.newSecret().also { KitchenSecrets.saveMember(id, it) }
                 val identity = JSONObject().put("displayName", name).put("avatarKey", avatar).put("deviceSecret", token)
                 val result = LocalApi.objectRequest("POST", "/meals/$id/kitchen", JSONObject().put("expectedMealVersion", mealVersion).put("identity", identity))
-                mealId = id; inviteCode = result.getString("inviteCode"); apply(result.getJSONObject("kitchen"))
+                mealId = id; acceptInvite(result)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { showFailure(e, sticky = true) }
+            finally { busy = false }
+        }
+    }
+    fun renewInvite() {
+        val id = mealId ?: return
+        val token = secret() ?: return
+        if (busy || pending) return
+        busy = true
+        clearFailure()
+        scope.launch {
+            try {
+                val result = LocalApi.objectRequest("POST", "/meals/$id/kitchen/invite", JSONObject(), token)
+                acceptInvite(result)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { inviteCode = null; showFailure(e, sticky = true) }
             finally { busy = false }
         }
     }

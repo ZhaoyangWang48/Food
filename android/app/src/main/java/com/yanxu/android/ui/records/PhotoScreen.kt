@@ -102,20 +102,21 @@ import kotlinx.coroutines.sync.withPermit
         if (modified && canSave) registerSave { saveLatest() }
         onDispose { if (modified && canSave) registerSave(null) }
     }
-    FarmPage {
+    FarmPage(header = {
         Text(meal.title,style=MaterialTheme.typography.headlineSmall,
             maxLines=2,overflow=TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FarmChoice("照片记录", tab == 0, { tab = 0 }, Modifier.weight(1f))
             FarmChoice("营养参考", tab == 1, { tab = 1 }, Modifier.weight(1f))
         }
+    }) {
         (error?:vm.state.error)?.let{Notice(it){refresh++}}
         if(loading)BusyState()
         if(tab==0){
             key(meal.id) {
                 val uploaded = vm.cameraUpload?.takeIf { it.mealId == meal.id }
                 MealCameraCapture(
-                    enabled = !loading && error == null && !modified,
+                    enabled = !modified,
                     busy = vm.state.submitting,
                     uploadError = vm.state.error,
                     uploadedUri = uploaded?.uri,

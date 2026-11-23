@@ -77,6 +77,11 @@ class CookingProgressIntegrationTests @Autowired constructor(
         try {
             val f = fixture(listOf(Step(1, equipment = "WOK")))
             assertTrue(meals.getMeal(f.mealId).capabilities.canStartCooking)
+            jdbc.update("UPDATE kitchen_configs SET stove_burners=2 WHERE workspace_id=?", identity.workspaceId)
+            assertTrue(cooking.active(f.mealId).kitchenChanged)
+            assertFalse(meals.getMeal(f.mealId).capabilities.canStartCooking)
+            val replacement = cooking.propose(f.mealId, ProposeScheduleInput(meals.getMeal(f.mealId).version, "SIMPLE"))
+            assertFalse(cooking.adopt(f.mealId, replacement.planId!!, AdoptScheduleInput(replacement.mealVersion)).kitchenChanged)
             val opened = start(f)
             assertEquals("START_MEAL", opened.action)
             assertEquals("COOKING", meals.getMeal(f.mealId).status)

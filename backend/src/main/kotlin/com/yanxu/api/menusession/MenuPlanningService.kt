@@ -236,7 +236,8 @@ class MenuPlanningService(
                     val existing = state.items.firstOrNull { it.recipeId == input.recipeId } ?: throw IllegalArgumentException("菜单中没有这道菜")
                     require(!existing.locked) { "先解锁这道菜，再替换" }
                     require(planning.context(state, meal).restrictionProblems.isEmpty()) { "全桌存在无法识别的限制，请先核对后再替换" }
-                    val candidates = planning.available(state, meal).filter { candidate -> state.items.none { it.recipeId == candidate.id } }
+                    val eligible = if (input.replacementRecipeId == null) planning.recommendations(state, meal) else planning.available(state, meal)
+                    val candidates = eligible.filter { candidate -> state.items.none { it.recipeId == candidate.id } }
                     val replacement = if (input.replacementRecipeId != null) candidates.firstOrNull { it.id == input.replacementRecipeId } else {
                         val role = state.cards.firstOrNull { it.recipeId == existing.recipeId }?.role
                         candidates.firstOrNull { it.role == role } ?: candidates.firstOrNull()

@@ -100,7 +100,7 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
     }
     @DeleteMapping("/profiles/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) fun archiveProfile(@PathVariable id: Long) { (profiles.findByIdAndWorkspaceId(id, WorkspaceRequestContext.workspaceId()) ?: throw missing("档案", id)).also { it.archived = true }.let(profiles::save) }
 
-    @GetMapping("/kitchens") fun listKitchens(): List<KitchenResponse> = kitchens.findAllByWorkspaceId(WorkspaceRequestContext.workspaceId()).map { it.toResponse() }
+    @GetMapping("/kitchens") fun listKitchens(): List<KitchenResponse> = kitchens.findAllByWorkspaceId(WorkspaceRequestContext.workspaceId()).sortedBy { it.id }.map { it.toResponse() }
     @PostMapping("/kitchens") @ResponseStatus(HttpStatus.CREATED) fun createKitchen(@Valid @RequestBody request: KitchenRequest): KitchenResponse { val workspaceId=WorkspaceRequestContext.workspaceId(); if (kitchens.countByWorkspaceId(workspaceId) > 0) throw Conflict("只能保留一套默认厨房，请修改现有配置"); return kitchens.save(KitchenConfig().applyRequest(request).apply { this.workspaceId=workspaceId }).toResponse() }
     @PutMapping("/kitchens/{id}") fun updateKitchen(@PathVariable id: Long, @Valid @RequestBody request: KitchenRequest): KitchenResponse = (kitchens.findByIdAndWorkspaceId(id, WorkspaceRequestContext.workspaceId()) ?: throw missing("厨房配置", id)).also { checkVersion(it.version, request.expectedVersion) }.applyRequest(request).let(kitchens::saveAndFlush).toResponse()
 

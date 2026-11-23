@@ -71,6 +71,13 @@ internal class CookingRuntimeRules(
         tasks.map { if (it.id == taskId) it.copy(state = "COMPLETED") else it }, kitchen, mealStatus, planState, planKitchen, offsets, owners, memberId,
     ).candidate()
 
+    fun missingEquipmentReason(): String? {
+        val unfinished = tasks.filter { it.state != "COMPLETED" } + openGroups.values.flatten()
+        val missing = unfinished.flatMap { equipmentDemand(it.equipmentType) }.toSet()
+            .filter { limits.getValue(it) == 0 }.map(::resourceLabel)
+        return if (missing.isEmpty()) null else "本餐缺少${missing.joinToString("、")}，请调整厨具数量或菜单。"
+    }
+
     fun blockedSummary(): String? {
         if (tasks.isNotEmpty() && tasks.all { it.state == "COMPLETED" }) return "本餐所有步骤已完成"
         if (mealStatus != "COOKING" || planState != "ACTIVE") return "请先开始本餐并采用排程"

@@ -228,9 +228,9 @@ internal fun DualAvatar(member: JSONObject, modifier: Modifier) {
 @Composable
 internal fun DualEnrollmentArt(avatar: String, joining: Boolean) {
     Column(Modifier.fillMaxWidth().honeyWood().clip(RoundedCornerShape(8.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.height(156.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            PixelAsset(avatar, "我的头像", Modifier.size(126.dp))
-            PixelAsset("avatar.adult.feminine", "搭档示意", Modifier.size(126.dp))
+        Row(Modifier.height(88.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            PixelAsset(avatar, "我的头像", Modifier.size(80.dp))
+            PixelAsset("avatar.adult.feminine", "搭档示意", Modifier.size(80.dp))
         }
         DualCounterEdge()
     }

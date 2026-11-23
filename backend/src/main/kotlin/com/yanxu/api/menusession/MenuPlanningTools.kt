@@ -43,6 +43,7 @@ internal data class PlanningContext(
 class MenuPlanningTools(
     private val jdbc: JdbcTemplate, private val restrictions: RestrictionEvaluator,
     private val prices: MarketPriceService, private val scheduler: CpSatScheduler, private val foodCatalog: FoodCatalogService,
+    private val planningAi: PlanningAiProvider? = null,
 ) {
     fun initialAnswers(meal: MealView): MenuAnswers {
         val place = prices.mealContext(meal.id)
@@ -60,19 +61,19 @@ class MenuPlanningTools(
                 r.getString(8).orEmpty().split(',').mapNotNull(String::toIntOrNull), "NOT_STARTED")
         }).groupBy({ it.first }, { it.second })
         val selectedClause = if (selected.isEmpty()) "" else " OR id IN (${selected.joinToString(",") { "?" }})"
-        val all = jdbc.query("SELECT id,COALESCE(parent_recipe_id,id),version_number,record_version,name,category,cuisine,flavor_tags,difficulty,servings,catalog_origin,asset_key,catalog_key,status FROM recipes WHERE status='USABLE'$selectedClause ORDER BY version_number DESC,id DESC", { r, _ ->
+        val all = jdbc.query("SELECT id,COALESCE(parent_recipe_id,id),version_number,record_version,name,category,cuisine,flavor_tags,difficulty,servings,catalog_origin,asset_key,catalog_key,status FROM recipes WHERE (catalog_origin='BUILTIN' OR workspace_id=(SELECT workspace_id FROM meals WHERE id=?)) AND (status='USABLE'$selectedClause) ORDER BY version_number DESC,id DESC", { r, _ ->
             val id = r.getLong(1)
             PlanningRecipe(id, r.getLong(2), r.getInt(3), r.getLong(4), r.getString(5), r.getString(6), r.getString(7),
                 r.getString(8).orEmpty().split('|').filter(String::isNotBlank), r.getString(9), r.getBigDecimal(10), ingredients[id].orEmpty(), steps[id].orEmpty(), r.getString(12), r.getString(13), r.getString(14)) to r.getString(11)
-        }, *selected.toTypedArray()).filter { it.second != "TEST_FIXTURE" || it.first.id in selected }.map { it.first }
+        }, meal.id, *selected.toTypedArray()).filter { it.second != "TEST_FIXTURE" || it.first.id in selected }.map { it.first }
         val latest = all.filter { it.status == "USABLE" }.distinctBy { it.familyId }.filter { FeaturedRecipes.includes(state.recipeScope, it.catalogKey) }
         val recipes = (latest + all.filter { it.id in selected }).distinctBy { it.id }
         val evaluation = restrictions.evaluate(recipes.map { it.id }, meal.participants, meal.id)
         val blocked = evaluation.conflicts.map { it.recipeId }.toSet()
         val unknown = evaluation.unresolvedDetails.mapNotNull { it.recipeId }.toSet()
-        val kitchen = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens,version FROM kitchen_configs ORDER BY id LIMIT 1", { r, _ ->
+        val kitchen = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens,version FROM kitchen_configs WHERE workspace_id=(SELECT workspace_id FROM meals WHERE id=?) ORDER BY id LIMIT 1", { r, _ ->
             KitchenCapacity(r.getInt(1), r.getInt(2), r.getInt(3), r.getInt(4), r.getInt(5)) to r.getLong(6)
-        }).firstOrNull()
+        }, meal.id).firstOrNull()
         val preferences = meal.participants.flatMap { it.cuisinePreferences + it.flavorPreferences }.distinct()
         val selectedFamilies = recipes.filter { it.id in state.items.map { item -> item.recipeId } }.associate { it.familyId to it.id }
         val usable = latest.filter { it.id !in blocked && it.id !in unknown && it.steps.isNotEmpty() && it.ingredients.isNotEmpty() && it.ingredients.all { ingredient -> ingredient.id != null } && unavailableEquipment(it, kitchen?.first).isEmpty() && (it.familyId !in selectedFamilies || selectedFamilies[it.familyId] == it.id) }
@@ -84,6 +85,30 @@ class MenuPlanningTools(
     }
 
     internal fun available(state: MenuSessionState, meal: MealView): List<PlanningRecipe> = ranked(state, context(state, meal))
+
+    internal fun recommendations(state: MenuSessionState, meal: MealView): List<PlanningRecipe> =
+        recommendations(state, context(state, meal), meal.targetDishCount)
+
+    private fun recommendations(state: MenuSessionState, ctx: PlanningContext, mealTarget: Int?): List<PlanningRecipe> {
+        val eligible = ranked(state, ctx)
+        val provider = planningAi ?: return eligible
+        val recommended = advisedRecipes(eligible, state, state.answers.targetDishCount ?: mealTarget, provider::recommend)
+        return (recommended + eligible).distinctBy { it.id }
+    }
+
+    private fun advisedRecipes(
+        eligible: List<PlanningRecipe>, state: MenuSessionState, target: Int?,
+        advise: (DishPlanningRequest) -> List<Long>,
+    ): List<PlanningRecipe> {
+        if (eligible.isEmpty()) return emptyList()
+        val request = DishPlanningRequest(
+            eligible.map { DishCandidate(it.id, it.name, it.role, it.steps.sumOf { step -> step.durationSeconds }) },
+            state.answers.occasion, state.answers.style, target, state.items.filter { it.locked }.map { it.recipeId }.toSet(),
+        )
+        val ids = planningAdvice(emptyList()) { advise(request) }
+        val byId = eligible.associateBy { it.id }
+        return ids.distinct().mapNotNull(byId::get)
+    }
 
     internal fun care(state: MenuSessionState, meal: MealView, recipeId: Long?): CareContent {
         val people = MenuCareProjection.identified(meal)
@@ -175,7 +200,6 @@ class MenuPlanningTools(
 
     internal fun suggest(state: MenuSessionState, meal: MealView): MenuSessionState {
         val ctx = context(state, meal)
-        val ranked = ranked(state, ctx)
         val locked = preservedItems(state, ctx)
         val count = meal.participants.size.takeIf { it > 0 } ?: 2
         val occasion = state.answers.occasion
@@ -185,10 +209,19 @@ class MenuPlanningTools(
         if (listOf("少一道", "精简").any(state.lastText::contains)) target = (target - 1).coerceAtLeast(1)
         if (state.lastText.contains("丰盛")) target = (target + 1).coerceAtMost(12)
         target = maxOf(target, locked.size).coerceAtMost(12)
+        val ranked = ranked(state, ctx)
         val chosen = locked.toMutableList()
         val portions = BigDecimal(count)
         val priorities = if (listOf("蔬菜", "清淡").any(state.lastText::contains)) listOf("配菜", "配菜", "主菜", "主食", "汤品") else listOf("主菜", "配菜", "主食", "汤品")
         fun add(recipe: PlanningRecipe) { chosen += MenuDraftItem(recipe.id, portions, false, recipeReason(recipe, state, ctx)) }
+        planningAi?.let { provider ->
+            val availableSlots = (target - chosen.size).coerceAtLeast(0)
+            if (availableSlots > 0) {
+                advisedRecipes(ranked, state, target, provider::selectDishes)
+                    .filter { recipe -> chosen.none { it.recipeId == recipe.id } }
+                    .take(availableSlots).forEach(::add)
+            }
+        }
         val wantedRoles = mutableMapOf<String, Int>()
         val recipeRoles = ctx.recipes.associate { it.id to it.role }
         priorities.forEach { role ->
@@ -202,7 +235,7 @@ class MenuPlanningTools(
     }
 
     internal fun suggestionSummary(state: MenuSessionState, meal: MealView): String =
-        "规则初案：按${meal.participants.size}位参与人员、${state.answers.occasion}和${state.answers.style}组合 ${state.items.size} 道菜；锁定菜与份量保留，菜数可继续调整。"
+        "菜单初案：按${meal.participants.size}位参与人员、${state.answers.occasion}和${state.answers.style}组合 ${state.items.size} 道菜；锁定菜与份量保留，菜数可继续调整。"
 
     private fun recipeReason(recipe: PlanningRecipe, state: MenuSessionState, ctx: PlanningContext): String {
         val parts = mutableListOf("作为${recipe.role}补充菜单结构")
@@ -282,7 +315,7 @@ class MenuPlanningTools(
             cost.missingIngredientIds.size, basis, state.answers.budgetAmount, budgetExceeded, result?.status ?: "NOT_EVALUATED",
             result?.finishSeconds, active, meal.participants.size, state.answers.availableMinutes, timeExceeded, missingPurchase, quotedPurchase)
         val signature = digest(ctx.recipes.sortedBy { it.id }.joinToString("|") { "${it.id}:${it.version}:${it.recordVersion}" })
-        val candidates = ranked(state, ctx).take(50).map { recipe -> recipe.card(
+        val candidates = recommendations(state, ctx, meal.targetDishCount).take(50).map { recipe -> recipe.card(
             state.items.firstOrNull { it.recipeId == recipe.id } ?: MenuDraftItem(recipe.id, BigDecimal(meal.participants.size.takeIf { it > 0 } ?: 2), reason = if (ctx.restrictionProblems.isEmpty()) "按人员限制与厨房设备自动筛选" else "按已识别条件筛选；尚未识别的限制仍需补充")).copy(warnings = ctx.softWarnings.filter { it.recipeId == recipe.id }) }
         return state.copy(cards = cards, candidates = candidates, review = review,
             context = MenuContextSnapshot(ctx.kitchenVersion, signature, basis, foodCatalog.catalogVersion()))

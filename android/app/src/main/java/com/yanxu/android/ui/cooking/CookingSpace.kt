@@ -76,6 +76,7 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
     val footer: (@Composable () -> Unit)? = when {
         completed -> { { FarmButton("查看餐后记录", { navigate("history") }, icon = Glyph.Book) } }
         activePlan == null -> { { FarmButton("制定排程计划", { navigate("schedule") }, icon = Glyph.Clock) } }
+        activePlan.kitchenChanged && (ready || task?.state != "RUNNING") -> { { FarmButton("按当前厨具重新安排", { navigate("schedule") }, icon = Glyph.Clock) } }
         ready -> { { FarmButton("开始做饭", { perform("START_MEAL") }, Modifier.testTag("cook-start"), enabled = !blocked, busy = busy, icon = Glyph.Arrow) } }
         task != null -> { {
             val running = task.state == "RUNNING"

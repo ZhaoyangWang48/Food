@@ -70,13 +70,31 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
         )
     }
     FarmPage(
+        header = if (meal != null && next != null) ({
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(meal.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(next.status, style = MaterialTheme.typography.labelMedium, color = FarmColors.OliveDark)
+            }
+            Text(mealSummary(meal), style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+        }) else null,
         footer = if (starting) null else ({
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column {
                 FarmButton(mainAction, openMain, icon = next?.icon ?: Glyph.Plus, large = true)
-                if (meal != null || hasOpenMeals) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { navigate(Detail("create")) }) { Text("新建聚餐") }
-                        if (meal != null) TextButton(onClick = { navigate(Detail("meals")) }) { Text("全部聚餐") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (meal != null) {
+                        TextButton(onClick = { more = true }) { Text("更多本餐操作") }
+                        if (meal.status == "READY" || meal.cookingMode == "DUAL") {
+                            TextButton(onClick = { navigate(Detail("dual", meal.id)) }) {
+                                Text(if (meal.cookingMode == "DUAL") "进入双人厨房" else "邀请搭档做饭")
+                            }
+                        } else {
+                            TextButton(onClick = { navigate(Detail("meals")) }) { Text("全部聚餐") }
+                        }
+                    } else {
+                        if (hasOpenMeals) TextButton(onClick = { navigate(Detail("create")) }) { Text("新建聚餐") }
+                        TextButton(onClick = { navigate(Detail("history")) }) { Text("历史聚餐") }
+                        TextButton(onClick = { navigate(Detail("dualJoin")) }) { Text("加入双人厨房") }
                     }
                 }
             }
@@ -87,18 +105,10 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
             BusyState()
         } else if (meal == null || next == null) {
             EmptyDiningTable()
-            Text(
-                if (hasOpenMeals) "选择要继续准备的一餐" else "还没有聚餐",
-                Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
-            )
-            FarmRow("历史聚餐", Glyph.Book, { navigate(Detail("history")) })
-            if (state.meals.isNotEmpty()) FarmRow("全部聚餐", Glyph.List, { navigate(Detail("meals")) })
-            FarmRow("加入双人厨房", Glyph.People, { navigate(Detail("dualJoin")) })
+            Text(if (hasOpenMeals) "选择要继续准备的一餐" else "还没有聚餐",
+                Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            if (state.meals.isNotEmpty() && !hasOpenMeals) FarmRow("全部聚餐", Glyph.List, { navigate(Detail("meals")) })
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(meal.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(mealSummary(meal), style = MaterialTheme.typography.bodyLarge, color = FarmColors.Quiet)
-            }
             val people = remember(meal.participants) { meal.participants.map { it.snapshotJson() } }
             if (validDiningKeys(people.map(::diningParticipantKey))) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -110,23 +120,19 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
             } else {
                 Notice("人员座位暂不可用，请重新读取本餐资料。", vm::refresh)
             }
-            FarmPanel(Modifier.align(Alignment.CenterHorizontally), selected = true, padding = 8.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppIcon(next.icon, Modifier.size(20.dp), FarmColors.OliveDark)
-                    Text(next.status, style = MaterialTheme.typography.labelLarge, color = FarmColors.OliveDark)
-                }
-            }
-            if (visibleDishes.isNotEmpty()) FarmRow("本餐菜单", Glyph.Chef, { navigate(Detail(if (meal.canEditArrangement()) "menu" else "manualMenu", meal.id)) })
-            if (meal.canEditArrangement()) FarmRow("编辑本餐", Glyph.Edit, { navigate(Detail("editMeal", meal.id)) })
-            FarmRow(if (more) "收起本餐操作" else "更多本餐操作", Glyph.List, { more = !more })
-            if (more) {
-                FarmRow("本餐人员", Glyph.People, { navigate(Detail("editPeople", meal.id)) })
-                if (meal.status == "DRAFT") FarmRow("AI 辅助填写", Glyph.Chef, { navigate(Detail("ai", meal.id)) })
-                FarmRow("照片与营养", Glyph.Camera, { navigate(Detail("photos", meal.id)) })
-                FarmRow("历史聚餐", Glyph.Book, { navigate(Detail("history")) })
-                FarmRow("加入双人厨房", Glyph.People, { navigate(Detail("dualJoin")) })
-            }
         }
+    }
+    if (meal != null && more) FarmOptionsDialog("本餐操作", { more = false }) {
+        fun open(page: String, id: Long? = meal.id) { more = false; navigate(Detail(page, id)) }
+        FarmRow("新建聚餐", Glyph.Plus, { open("create", null) })
+        FarmRow("全部聚餐", Glyph.List, { open("meals", null) })
+        if (visibleDishes.isNotEmpty()) FarmRow("本餐菜单", Glyph.Chef, { open(if (meal.canEditArrangement()) "menu" else "manualMenu") })
+        if (meal.canEditArrangement()) FarmRow("编辑本餐", Glyph.Edit, { open("editMeal") })
+        FarmRow("本餐人员", Glyph.People, { open("editPeople") })
+        if (meal.status == "DRAFT") FarmRow("AI 辅助填写", Glyph.Chef, { open("ai") })
+        FarmRow("照片与营养", Glyph.Camera, { open("photos") })
+        FarmRow("历史聚餐", Glyph.Book, { open("history", null) })
+        FarmRow("加入双人厨房", Glyph.People, { open("dualJoin", null) })
     }
 }
 @Composable

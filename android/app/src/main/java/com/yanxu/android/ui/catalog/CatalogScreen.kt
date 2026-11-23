@@ -74,6 +74,7 @@ private fun KitchenCatalog(vm: FoodViewModel) {
     var discard by remember { mutableStateOf(false) }
     val current = load.rows?.firstOrNull()
     val data = draftJson?.let(::JSONObject) ?: current ?: JSONObject().put("name", "默认厨房")
+        .put("stoveBurners", 2).put("woks", 1).put("steamers", 1).put("riceCookers", 1).put("ovens", 0)
     val ready = load.rows != null
     val canCreate = ready && current == null
     val dirty = draftJson != null
@@ -110,10 +111,10 @@ private fun KitchenCatalog(vm: FoodViewModel) {
                     if (index > 0) HorizontalDivider(color = FarmColors.Border)
                     val count = data.optInt(device.field)
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        PixelAsset(device.assetKey, device.label, Modifier.size(76.dp), trimTransparent = true) { AppIcon(Glyph.Kitchen, Modifier.fillMaxSize(), FarmColors.Quiet) }
+                        PixelAsset(device.assetKey, device.label, Modifier.size(48.dp), trimTransparent = true) { AppIcon(Glyph.Kitchen, Modifier.fillMaxSize(), FarmColors.Quiet) }
                         Text(device.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         FarmStepper(device.label, count.toString(),
                             if (count > 0 && !vm.state.submitting) ({ update(device.field, count - 1) }) else null,
@@ -122,7 +123,8 @@ private fun KitchenCatalog(vm: FoodViewModel) {
                     }
                 }
             }
-            FarmExpandable("厨房名称与备注", Glyph.Info, advanced, { advanced = !advanced }, data.str("name")) {
+            FarmRow("厨房名称与备注", Glyph.Info, { advanced = true }, data.str("name"))
+            if (advanced) FarmOptionsDialog("厨房名称与备注", { advanced = false }) {
                 InputField("厨房名称", data.str("name"), { update("name", it) }, enabled = !vm.state.submitting)
                 InputField("说明", data.str("notes"), { update("notes", it) }, multiline = true, enabled = !vm.state.submitting)
             }

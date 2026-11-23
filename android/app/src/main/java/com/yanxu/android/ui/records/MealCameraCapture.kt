@@ -66,7 +66,11 @@ internal fun MealCameraCapture(
         attemptedUpload = false
     }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+    val contract = remember { object : ActivityResultContracts.TakePicture() {
+        override fun createIntent(context: Context, input: Uri) =
+            super.createIntent(context, input).setClass(context, MealCaptureActivity::class.java)
+    } }
+    val camera = rememberLauncherForActivityResult(contract) { taken ->
         if (taken) awaitingCamera = false else discard()
     }
     fun takePhoto() {

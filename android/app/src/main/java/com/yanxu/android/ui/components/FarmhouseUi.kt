@@ -87,13 +87,25 @@ fun FarmHeader(title: String, onBack: (() -> Unit)? = null, decorate: Boolean = 
 }
 
 @Composable
+fun FarmOptionsDialog(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }, confirmButton = { TextButton(onClick = close) { Text("完成") } }, containerColor = FarmColors.Surface)
+}
+
+@Composable
 fun FarmPage(
     modifier: Modifier = Modifier,
     state: ScrollState = rememberScrollState(),
+    header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (header != null) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) { header() }
+        }
         Column(
             Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth()
                 .verticalScroll(state).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -275,9 +287,7 @@ fun FarmPersonCard(
 
 @Composable
 fun FarmDishArt(assetKey: String?, name: String, modifier: Modifier = Modifier) {
-    PixelAsset(assetKey, name, modifier) {
-        Artwork(Art.Cloche, Modifier.fillMaxSize())
-    }
+    RecipePhoto(name, modifier, assetKey)
 }
 
 @Composable

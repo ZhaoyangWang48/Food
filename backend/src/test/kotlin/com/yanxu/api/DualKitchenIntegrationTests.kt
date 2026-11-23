@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DualKitchenIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService, private val kitchens: DualKitchenService, private val feedback: FeedbackService,
+    private val accounts: com.yanxu.api.ops.OperationsAccounts, private val workspaces: com.yanxu.api.ops.PersonalWorkspaces,
 ) {
     @LocalServerPort private var port: Int = 0
     private fun key() = UUID.randomUUID().toString()
@@ -37,7 +38,7 @@ class DualKitchenIntegrationTests @Autowired constructor(
         val ingredient = jdbc.queryForObject("SELECT id FROM ingredients WHERE name=?", Long::class.java, "双人专项食材 $token")!!
         val recipes = (0..1).map { dish ->
             val name = "双人专项菜 $dish $token"
-            jdbc.update("INSERT INTO recipes(name,category,cuisine,flavor_tags,difficulty,servings,status,catalog_origin) VALUES(?,'热菜','家常','','初级',1,'USABLE','TEST_FIXTURE')", name)
+            jdbc.update("INSERT INTO recipes(name,category,cuisine,flavor_tags,difficulty,servings,status,catalog_origin,workspace_id) VALUES(?,'热菜','家常','','初级',1,'USABLE','TEST_FIXTURE',?)", name, com.yanxu.api.ops.WorkspaceRequestContext.workspaceId())
             val id = jdbc.queryForObject("SELECT id FROM recipes WHERE name=?", Long::class.java, name)!!
             jdbc.update("INSERT INTO recipe_ingredients(recipe_id,ingredient_id,display_name,quantity,unit,optional_item) VALUES(?,?,?,1,'克',FALSE)", id, ingredient, "双人专项食材 $token")
             val count = if (dish == 0) 2 else 1
@@ -56,6 +57,17 @@ class DualKitchenIntegrationTests @Autowired constructor(
         val joined = if (joinGuest) kitchens.join(JoinKitchenInput(created.inviteCode, guest)) else created.kitchen
         if (joinGuest) assertEquals(joined.myMemberId, kitchens.join(JoinKitchenInput(created.inviteCode, guest)).myMemberId)
         return Fixture(meal.id, hostSecret, guestSecret, created.kitchen.myMemberId, if(joinGuest) joined.myMemberId else -1, joined, ingredient, created.inviteCode)
+    }
+
+    @Test fun refreshedInviteReplacesOldCodeAndAdmitsOnePartner() {
+        val f = fixture(joinGuest = false)
+        val replacement = kitchens.renewInvite(f.mealId, f.hostSecret)
+        assertNotEquals(f.inviteCode, replacement.inviteCode)
+        val guest = KitchenIdentityInput("搭档", "avatar.adult.neutral", f.guestSecret)
+        assertThrows(NoSuchElementException::class.java) { kitchens.join(JoinKitchenInput(f.inviteCode, guest)) }
+        val joined = kitchens.join(JoinKitchenInput(replacement.inviteCode, guest))
+        assertEquals(2, joined.members.size)
+        assertThrows(IllegalArgumentException::class.java) { kitchens.renewInvite(f.mealId, f.hostSecret) }
     }
 
     @Test fun concurrentJoinClaimsOnlyOneGuestSeat() {
@@ -100,6 +112,56 @@ class DualKitchenIntegrationTests @Autowired constructor(
         assertEquals("COOKING", kitchens.start(f.mealId, f.hostSecret, start).state)
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM inventory_allocations WHERE meal_id=?", Int::class.java, f.mealId))
         return started
+    }
+
+    @Test fun changedBurnersCanRefreshConfirmedAndRunningPlansWithoutLosingAssignmentsOrStock() {
+        val account = accounts.register("replan-" + key().take(12), "kitchen-regression-password")
+        val identity = workspaces.requireWorkspace(account.token)
+        com.yanxu.api.ops.WorkspaceRequestContext.install(identity)
+        try {
+            jdbc.update("INSERT INTO kitchen_configs(name,stove_burners,woks,steamers,rice_cookers,ovens,workspace_id) VALUES('家中厨房',2,1,1,1,0,?)", identity.workspaceId)
+            val f = fixture()
+            fun confirmAndAdopt(room: KitchenView): KitchenView {
+                kitchens.confirm(f.mealId, f.hostSecret, KitchenRevisionInput(key(), room.structureRevision))
+                kitchens.confirm(f.mealId, f.guestSecret, KitchenRevisionInput(key(), room.structureRevision))
+                return kitchens.adopt(f.mealId, f.hostSecret, KitchenRevisionInput(key(), room.structureRevision))
+            }
+            val proposed = kitchens.propose(f.mealId, f.hostSecret, KitchenProposalInput(key(), f.room.structureRevision))
+            val confirmed = confirmAndAdopt(proposed)
+            jdbc.update("UPDATE kitchen_configs SET stove_burners=1 WHERE workspace_id=?", identity.workspaceId)
+            val retry = KitchenRevisionInput(key(), confirmed.structureRevision)
+            val refreshed = kitchens.refreshEquipmentPlan(f.mealId, f.hostSecret, retry)
+            assertEquals("PROPOSED", refreshed.state)
+            assertTrue(refreshed.confirmations.isEmpty())
+            assertEquals(confirmed.assignments, refreshed.assignments)
+            assertEquals(refreshed.proposedPlanId, kitchens.refreshEquipmentPlan(f.mealId, f.hostSecret, retry).proposedPlanId)
+            val adopted = confirmAndAdopt(refreshed)
+            val cooking = kitchens.start(f.mealId, f.hostSecret, KitchenStartInput(key(), adopted.structureRevision))
+            val step = cooking.schedule!!.currentAction!!.task
+            val running = kitchens.taskAction(f.mealId, step.id, f.hostSecret, KitchenTaskInput(key(), cooking.structureRevision, step.version), false)
+            jdbc.update("UPDATE kitchen_configs SET stove_burners=2 WHERE workspace_id=?", identity.workspaceId)
+            val replanned = kitchens.refreshEquipmentPlan(f.mealId, f.hostSecret, KitchenRevisionInput(key(), running.structureRevision))
+            assertEquals("COOKING", replanned.state)
+            assertFalse(replanned.schedule!!.kitchenChanged)
+            assertEquals("RUNNING", replanned.schedule.tasks.single { it.id == step.id }.state)
+            assertEquals(running.assignments, replanned.assignments)
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM inventory_allocations WHERE meal_id=?", Int::class.java, f.mealId))
+        } finally { com.yanxu.api.ops.WorkspaceRequestContext.install(null) }
+    }
+
+    @Test fun partnerTakingOverStartsFromTheMealsOriginalStock() {
+        val f = fixture()
+        val left = kitchens.leave(f.mealId, f.hostSecret, KitchenStartInput(key(), f.room.structureRevision))
+        val partner = accounts.register("partner-" + key().take(12), "kitchen-regression-password")
+        val workspace = workspaces.requireWorkspace(partner.token)
+        com.yanxu.api.ops.WorkspaceRequestContext.install(workspace)
+        try {
+            val adopted = kitchens.takeover(f.mealId, f.guestSecret, KitchenTakeoverInput(key(), left.structureRevision, emptyMap()))
+            val started = kitchens.start(f.mealId, f.guestSecret, KitchenStartInput(key(), adopted.structureRevision))
+            assertEquals("COOKING", started.state)
+            assertEquals(workspace.workspaceId, com.yanxu.api.ops.WorkspaceRequestContext.workspaceId())
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE source_type='COOKING' AND source_id=? AND workspace_id=1", Int::class.java, f.mealId))
+        } finally { com.yanxu.api.ops.WorkspaceRequestContext.install(null) }
     }
 
     @Test fun taskProjectionKeepsSameNamedMenuItemsDistinct() {
@@ -220,6 +282,11 @@ class DualKitchenIntegrationTests @Autowired constructor(
 
     @Test fun dualMealRejectsAnonymousReadAndLegacyMutationWhileMemberCanRead() {
         val f = fixture()
+        val hostAccount = accounts.register("host-" + key().take(12), "kitchen-regression-password")
+        val guestAccount = accounts.register("guest-" + key().take(12), "kitchen-regression-password")
+        val workspace = workspaces.requireWorkspace(hostAccount.token)
+        jdbc.update("UPDATE meals SET workspace_id=? WHERE id=?", workspace.workspaceId, f.mealId)
+        jdbc.update("INSERT INTO kitchen_configs(name,stove_burners,woks,steamers,rice_cookers,ovens,workspace_id) VALUES('房主厨房',2,1,1,1,0,?)", workspace.workspaceId)
         val http = HttpClient.newHttpClient()
         fun request(path: String, secret: String? = null, post: Boolean = false, kitchenSecret: String? = null): Int {
             val builder = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/api/v1/meals/${f.mealId}/$path"))
@@ -230,10 +297,11 @@ class DualKitchenIntegrationTests @Autowired constructor(
         }
         assertEquals(401, request("kitchen"))
         assertEquals(401, request("kitchen", secret()))
-        assertEquals(200, request("kitchen", kitchenSecret = f.hostSecret))
+        assertEquals(401, request("kitchen", kitchenSecret = f.hostSecret))
+        assertEquals(200, request("kitchen", hostAccount.token, kitchenSecret = f.hostSecret))
         assertEquals(401, request("schedule"))
-        assertEquals(409, request("cooking/start", post = true, kitchenSecret = f.hostSecret))
-        assertEquals(409, request("start", post = true, kitchenSecret = f.hostSecret))
+        assertEquals(409, request("cooking/start", secret = hostAccount.token, post = true, kitchenSecret = f.hostSecret))
+        assertEquals(409, request("start", secret = hostAccount.token, post = true, kitchenSecret = f.hostSecret))
         fun websocket(secret: String?, kitchenSecret: String? = null): String = Socket("127.0.0.1", port).use { socket ->
             socket.soTimeout = 5000
             val auth = if (secret == null) "" else "Authorization: Bearer $secret\r\n"
@@ -244,6 +312,6 @@ class DualKitchenIntegrationTests @Autowired constructor(
         }
         assertTrue(websocket(null).contains("401"))
         assertTrue(websocket(secret()).contains("401"))
-        assertTrue(websocket(null, f.guestSecret).contains("101"))
+        assertTrue(websocket(guestAccount.token, f.guestSecret).contains("101"))
     }
 }

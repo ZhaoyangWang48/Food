@@ -124,16 +124,9 @@ fun RecipeDetailsContent(
         }
     }
     val sourceNote = recipe.str("sourceNote")
-    val sampleNote = recipePhotoSampleNote(name)
-    val credit = recipePhotoCredit(name)
-    val source = recipePhotoSource(name)
-    val uriHandler = LocalUriHandler.current
-    if (sourceNote.isNotBlank() || sampleNote != null || credit != null || source != null) {
-        FarmExpandable("菜谱与图片来源", Glyph.Info, sourceOpen, { sourceOpen = !sourceOpen }) {
-            if (sourceNote.isNotBlank()) Text(sourceNote, color = FarmColors.Quiet)
-            sampleNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet) }
-            credit?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet) }
-            source?.let { url -> TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("图片来源与许可") } }
+    if (sourceNote.isNotBlank()) {
+        FarmExpandable("菜谱来源", Glyph.Info, sourceOpen, { sourceOpen = !sourceOpen }) {
+            Text(sourceNote, color = FarmColors.Quiet)
         }
     }
 }

@@ -37,7 +37,9 @@ import java.time.LocalDateTime
     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text(label,style=MaterialTheme.typography.bodyMedium,color=if(farm)FarmColors.Quiet else FoodColors.Secondary)
         OutlinedTextField(value,onChange,Modifier.fillMaxWidth().heightIn(min=56.dp).semantics{contentDescription=label},enabled=enabled,singleLine=!multiline,minLines=if(multiline)2 else 1,
-            shape=androidx.compose.foundation.shape.RoundedCornerShape(if(farm)8.dp else 16.dp),keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text),
+            shape=androidx.compose.foundation.shape.RoundedCornerShape(if(farm)8.dp else 16.dp),keyboardOptions=if (numeric) KeyboardOptions(keyboardType=KeyboardType.Decimal) else KeyboardOptions(
+                keyboardType=KeyboardType.Text, hintLocales=androidx.compose.ui.text.intl.LocaleList("zh-CN")
+            ),
             colors=if(farm) OutlinedTextFieldDefaults.colors(
                 unfocusedContainerColor=FarmColors.Surface,focusedContainerColor=FarmColors.Surface,
                 unfocusedBorderColor=FarmColors.Border,focusedBorderColor=FarmColors.Olive,

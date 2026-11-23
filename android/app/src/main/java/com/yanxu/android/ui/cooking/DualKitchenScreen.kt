@@ -38,7 +38,7 @@ private val avatars = listOf(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, openHistory: (Long) -> Unit) {
+fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, editKitchen: (() -> Unit)? = null, openHistory: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -67,7 +67,9 @@ fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, openHistory: (Lon
     }
     DisposableEffect(client) { onDispose { client.close() } }
     LaunchedEffect(room?.optLong("mealId")) {
-        room?.optLong("mealId")?.takeIf { it > 0 }?.let { if (vm.state.meal?.id != it) vm.select(it) else vm.refresh() }
+        val roomMealId = room?.optLong("mealId") ?: return@LaunchedEffect
+        if (vm.state.meal?.id == roomMealId) vm.refresh()
+        else if (vm.state.meals.any { it.id == roomMealId }) vm.select(roomMealId)
     }
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         if (room == null) {
@@ -76,7 +78,7 @@ fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, openHistory: (Lon
                 client.joinAnother()
             }
         } else {
-            KitchenRoom(room, client, selectedMeal, joining) { openHistory(room.getLong("mealId")) }
+            KitchenRoom(room, client, selectedMeal, joining, editKitchen) { openHistory(room.getLong("mealId")) }
         }
     }
 }
@@ -118,7 +120,7 @@ private fun KitchenEnrollment(
                 busy = client.busy, icon = Glyph.People,
             )
             hostCanCreate && meal != null -> FarmButton(
-                "开启并生成加入码", { client.create(meal.id, meal.version, name.trim(), avatar) },
+                "生成邀请码并开启厨房", { client.create(meal.id, meal.version, name.trim(), avatar) },
                 Modifier.testTag("dual-create"), enabled = !blocked && name.isNotBlank(), busy = client.busy, icon = Glyph.Kitchen,
             )
             else -> Unit
@@ -150,7 +152,8 @@ private fun KitchenEnrollment(
                     numeric = true, enabled = !blocked && !pendingJoin,
                 )
                 if (pendingJoin && joining) Text("上次加入的结果待核对。", color = FarmColors.Quiet)
-                FarmExpandable("称呼和头像设置", Glyph.Person, settings, { settings = !settings }) {
+                FarmRow("称呼和头像设置", Glyph.Person, { settings = true })
+                if (settings) FarmOptionsDialog("称呼和头像设置", { settings = false }) {
                     if (profileError) Text("人员档案暂不可用，可以手动填写。", color = FarmColors.Quiet)
                     if (profiles.isNotEmpty() && !blocked && !pendingJoin) {
                         ChoiceField("使用已有人员", chosenProfile, listOf("" to "临时填写") + profiles.map {
@@ -172,8 +175,16 @@ private fun KitchenEnrollment(
 }
 @Composable
 private fun KitchenRoom(
-    room: JSONObject, client: DualKitchenClient, meal: MealData?, allowJoinAnother: Boolean, openHistory: () -> Unit,
+    room: JSONObject, client: DualKitchenClient, meal: MealData?, allowJoinAnother: Boolean, editKitchen: (() -> Unit)?, openHistory: () -> Unit,
 ) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var inviteExpired by remember(client.inviteCode) { mutableStateOf(client.inviteTimeRemaining() == 0L) }
+    LaunchedEffect(client.inviteCode) {
+        if (client.inviteCode != null) {
+            delay(client.inviteTimeRemaining())
+            inviteExpired = true
+        }
+    }
     val members = room.list("members")
     val me = room.optLong("myMemberId")
     val mine = members.firstOrNull { it.optLong("id") == me }
@@ -198,6 +209,7 @@ private fun KitchenRoom(
         id to key
     }.toMap()
     val feasible = schedule?.str("solverStatus") in setOf("FEASIBLE", "OPTIMAL")
+    val kitchenChanged = schedule?.optBoolean("kitchenChanged") == true && state in setOf("PROPOSED", "CONFIRMED", "COOKING")
     val auto = state == "LOBBY" && activeMember && host && other != null &&
         room.optLong("proposedPlanId", 0L) <= 0 && assignments.isEmpty()
     var attemptedRevision by rememberSaveable(room.optLong("sessionId")) { mutableLongStateOf(-1L) }
@@ -229,8 +241,8 @@ private fun KitchenRoom(
     LaunchedEffect(auto, blocked, revision) {
         if (auto && !blocked && attemptedRevision != revision && client.error == null) automaticProposal()
     }
-    LaunchedEffect(state, confirmations, blocked, startRequested, client.error, revision) {
-        if (client.error != null || state !in setOf("PROPOSED", "CONFIRMED") || !activeMember) startRequested = false
+    LaunchedEffect(state, confirmations, blocked, startRequested, client.error, revision, kitchenChanged) {
+        if (kitchenChanged || client.error != null || state !in setOf("PROPOSED", "CONFIRMED") || !activeMember) startRequested = false
         if (startRequested && host && !blocked && client.error == null &&
             (state == "CONFIRMED" || (state == "PROPOSED" && confirmations.size == 2))) {
             startRequested = false
@@ -280,10 +292,16 @@ private fun KitchenRoom(
             state == "COMPLETED" -> FarmButton("查看餐后记录", openHistory, Modifier.testTag("dual-history"), icon = Glyph.Book)
             client.pending && !client.busy -> FarmButton("核对并恢复操作", client::recover, icon = Glyph.Refresh)
             sharedOpen -> FarmButton("返回我的任务", { sharedOpen = false }, Modifier.testTag("dual-return-tasks"), icon = Glyph.Back)
+            state == "LOBBY" && host && other == null -> FarmButton(
+                if (client.inviteCode == null) "生成邀请码" else "重新生成邀请码", client::renewInvite,
+                Modifier.testTag("dual-renew-invite"), enabled = !blocked, busy = client.busy, icon = Glyph.Refresh)
             state == "LOBBY" && auto -> FarmButton(
                 if (attemptedRevision == revision) "重试自动分工" else "生成自动分工",
                 ::automaticProposal, enabled = !blocked, busy = client.busy, icon = Glyph.Refresh,
             )
+            kitchenChanged && !currentEnding -> FarmButton(
+                if (host) "按当前厨具重排" else "等待发起人重排", { startRequested = false; action("refresh-equipment") },
+                Modifier.testTag("dual-refresh-equipment"), enabled = host && activeMember && !blocked, icon = Glyph.Clock)
             state == "PROPOSED" && activeMember && me !in confirmations ->
                 FarmButton(if (host) "开始做饭" else "确认我的分工", {
                     startRequested = host
@@ -316,6 +334,10 @@ private fun KitchenRoom(
         meal?.let { Text(it.title, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet,
             maxLines = 1, overflow = TextOverflow.Ellipsis) }
         client.error?.let { Notice(it, client::refresh) }
+        if (kitchenChanged) Notice(if (host) "厨具数量已变化，请按当前厨房重新安排。" else "厨具数量已变化，等待发起人重新安排。")
+        if (host && editKitchen != null && (kitchenChanged || schedule?.str("solverStatus") == "INFEASIBLE" || client.error?.contains("厨房") == true)) {
+            FarmRow("调整厨具数量", Glyph.Kitchen, editKitchen, enabled = !blocked)
+        }
         if (client.pending) Notice("上次操作的结果待确认，已保留原请求。")
         if (!client.connected && state != "COMPLETED") DualConnectionNotice(
             mine = true, waiting = null, pending = client.pending,
@@ -340,13 +362,17 @@ private fun KitchenRoom(
                     Text("正在等待发起人安排分工。", color = FarmColors.Quiet)
                 } else if (host) {
                     FarmPanel(Modifier.fillMaxWidth(), selected = true) {
-                        client.inviteCode?.let {
-                            Text("加入码 $it", Modifier.testTag("dual-invite-code"), style = MaterialTheme.typography.headlineMedium)
+                        client.inviteCode?.let { code ->
+                            if (inviteExpired) Text("邀请码已过期，请重新生成。")
+                            else {
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text("邀请码 $code", Modifier.testTag("dual-invite-code"), style = MaterialTheme.typography.headlineMedium)
+                                }
+                                TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }) { Text("复制邀请码") }
+                            }
                         }
                         Text("搭档可在另一台设备输入六位加入码，有效期 15 分钟。")
-                        FarmButton("生成加入码", {
-                            if (meal != null && mine != null) client.create(room.optLong("mealId"), meal.version, mine.str("displayName"), mine.str("avatarKey"))
-                        }, enabled = !blocked && meal != null, busy = client.busy, primary = false, icon = Glyph.Refresh)
+
                     }
                 }
             }
@@ -364,7 +390,7 @@ private fun KitchenRoom(
                 )
                 Text(when {
                     state == "CONFIRMED" -> "双方已确认，由发起人开始做饭。"
-                    !feasible -> "当前分工暂不可采用。可以检查厨具或调整负责人。"
+                    !feasible -> schedule?.str("blockedReason").orEmpty().ifBlank { "当前分工暂不可采用。可以检查厨具或调整负责人。" }
                     confirmations.size == 2 -> "两位成员已确认。发起人开始做饭时采用计划并扣减库存。"
                     me in confirmations -> "我的分工已确认，等待搭档。"
                     else -> "确认当前分工后，由发起人开始做饭。"
@@ -611,6 +637,14 @@ internal fun latestAcceptedByPartner(handoffs: List<JSONObject>, tasks: List<JSO
 
 @Composable
 private fun TakeoverPanel(room: JSONObject, tasks: List<JSONObject>, assignments: Map<Long, Long>, me: Long, client: DualKitchenClient) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var inviteExpired by remember(client.inviteCode) { mutableStateOf(client.inviteTimeRemaining() == 0L) }
+    LaunchedEffect(client.inviteCode) {
+        if (client.inviteCode != null) {
+            delay(client.inviteTimeRemaining())
+            inviteExpired = true
+        }
+    }
     val members = room.list("members")
     if (members.firstOrNull { it.optLong("id") == me }?.str("state") != "ACTIVE") return
     val departed = members.firstOrNull { it.str("state") == "LEFT" } ?: return

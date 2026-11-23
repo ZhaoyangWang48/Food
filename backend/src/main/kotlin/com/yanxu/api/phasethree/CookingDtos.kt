@@ -35,7 +35,7 @@ data class ScheduleView(
     val currentAction: CookingActionView? = null, val nextAction: CookingActionView? = null,
     val parallelWaiting: List<CookingActionView> = emptyList(), val blockedReason: String? = null,
     val serverNow: OffsetDateTime? = null, val serverNowEpochMillis: Long? = null,
-    val completedTaskCount: Int = 0, val totalTaskCount: Int = 0,
+    val completedTaskCount: Int = 0, val totalTaskCount: Int = 0, val kitchenChanged: Boolean = false,
 )
 data class CookingOperationReceipt(
     val operationKey: String, val action: String, val completedTaskId: Long?, val startedTaskId: Long?,

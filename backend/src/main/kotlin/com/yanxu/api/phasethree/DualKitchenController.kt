@@ -24,6 +24,10 @@ class DualKitchenController(private val kitchens: DualKitchenService) {
     @PostMapping("/meals/{mealId}/kitchen") @ResponseStatus(HttpStatus.CREATED)
     fun create(@PathVariable mealId: Long, @RequestBody input: CreateKitchenInput) = kitchens.create(mealId, input)
 
+    @PostMapping("/meals/{mealId}/kitchen/invite")
+    fun renewInvite(@PathVariable mealId: Long, @RequestHeader("X-Yanxu-Kitchen-Secret", required = false) auth: String?) =
+        kitchens.renewInvite(mealId, secret(auth))
+
     @PostMapping("/kitchens/join")
     fun join(@RequestBody input: JoinKitchenInput, request: HttpServletRequest): KitchenView {
         checkJoinRate(request.remoteAddr ?: "local")
@@ -43,6 +47,10 @@ class DualKitchenController(private val kitchens: DualKitchenService) {
     @PostMapping("/meals/{mealId}/kitchen/proposals")
     fun propose(@PathVariable mealId: Long, @RequestHeader("X-Yanxu-Kitchen-Secret", required = false) auth: String?, @RequestBody input: KitchenProposalInput) =
         kitchens.propose(mealId, secret(auth), input)
+
+    @PostMapping("/meals/{mealId}/kitchen/refresh-equipment")
+    fun refreshEquipment(@PathVariable mealId: Long, @RequestHeader("X-Yanxu-Kitchen-Secret", required = false) auth: String?, @RequestBody input: KitchenRevisionInput) =
+        kitchens.refreshEquipmentPlan(mealId, secret(auth), input)
 
     @PostMapping("/meals/{mealId}/kitchen/confirm")
     fun confirm(@PathVariable mealId: Long, @RequestHeader("X-Yanxu-Kitchen-Secret", required = false) auth: String?, @RequestBody input: KitchenRevisionInput) =

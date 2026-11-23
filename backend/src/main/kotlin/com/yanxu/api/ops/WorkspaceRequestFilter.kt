@@ -10,9 +10,16 @@ import org.springframework.web.filter.OncePerRequestFilter
 
 /** Request identity is installed only after the account session is verified. */
 object WorkspaceRequestContext {
-    private val current = ThreadLocal<WorkspaceIdentity?>()
-    fun workspaceId(): Long = current.get()?.workspaceId ?: 1L // direct service tests exercise the demo workspace
-    internal fun install(identity: WorkspaceIdentity?) { if (identity == null) current.remove() else current.set(identity) }
+    private val current = ThreadLocal<Long?>()
+    fun workspaceId(): Long = current.get() ?: 1L // direct service tests exercise the demo workspace
+    private fun setWorkspace(id: Long?) { if (id == null) current.remove() else current.set(id) }
+    internal fun install(identity: WorkspaceIdentity?) = setWorkspace(identity?.workspaceId)
+
+    internal fun <T> withMealInventory(workspaceId: Long, action: () -> T): T {
+        val original = current.get()
+        setWorkspace(workspaceId)
+        return try { action() } finally { setWorkspace(original) }
+    }
 }
 
 @Component
@@ -50,7 +57,7 @@ class WorkspaceRequestFilter(
             return
         }
         val mealId = Regex("^/api/v1/meals/([0-9]+)(?:/|$)").find(path)?.groupValues?.get(1)?.toLongOrNull()
-        if (mealId != null && !path.contains("/kitchen")) {
+        if (mealId != null && (!path.contains("/kitchen") || (request.method == "POST" && path.endsWith("/kitchen")))) {
             val owned = jdbc.query(
                 "SELECT 1 FROM meals WHERE id=? AND workspace_id=?",
                 { _, _ -> true }, mealId, identity.workspaceId,

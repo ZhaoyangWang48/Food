@@ -12,12 +12,12 @@ data class CookingTask(val id:Long,val dish:String,val order:Int,val instruction
     val title:String get()=shortTitle.ifBlank{instruction}
 }
 data class CookingAction(val task:CookingTask,val action:String,val label:String,val canExecute:Boolean,val reason:String="")
-data class ScheduleData(val mealId:Long,val mealVersion:Long,val planId:Long?,val version:Int?,val mode:String,val solver:String,val state:String,val finishSeconds:Int?,val suggestedStart:String,val finishAt:String,val lateness:Long?,val tasks:List<CookingTask>,val currentAction:CookingAction?=null,val nextAction:CookingAction?=null,val parallelWaiting:List<CookingAction> = emptyList(),val blockedReason:String="",val serverNowEpochMillis:Long?=null,val completedTaskCount:Int=0,val totalTaskCount:Int=0)
+data class ScheduleData(val mealId:Long,val mealVersion:Long,val planId:Long?,val version:Int?,val mode:String,val solver:String,val state:String,val finishSeconds:Int?,val suggestedStart:String,val finishAt:String,val lateness:Long?,val tasks:List<CookingTask>,val currentAction:CookingAction?=null,val nextAction:CookingAction?=null,val parallelWaiting:List<CookingAction> = emptyList(),val blockedReason:String="",val serverNowEpochMillis:Long?=null,val completedTaskCount:Int=0,val totalTaskCount:Int=0,val kitchenChanged:Boolean=false)
 
 fun stageOf(meal:MealData,plan:ScheduleData?):Int=when {
     meal.status=="COMPLETED"->5
     meal.status=="COOKING"->4
-    meal.status=="READY"->if(plan?.state=="ACTIVE")4 else 3
+    meal.status=="READY"->if(plan?.state=="ACTIVE" && !plan.kitchenChanged)4 else 3
     meal.status=="SHOPPING"->2
     meal.participants.isEmpty()->0
     else->1

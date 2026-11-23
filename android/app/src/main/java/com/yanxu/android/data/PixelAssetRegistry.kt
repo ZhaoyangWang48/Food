@@ -12,6 +12,14 @@ object PixelAssetRegistry {
         "dish.cucumber_wood_ear" to "黄瓜拌木耳",
         "dish.roasted_pumpkin" to "烤南瓜",
         "dish.white_rice" to "白米饭",
+        "dish.pumpkin_millet" to "南瓜小米粥",
+        "dish.ginger_pumpkin" to "姜香蒸南瓜",
+        "dish.cucumber_peanut" to "花生拌黄瓜",
+        "dish.tomato_tofu_soup" to "番茄豆腐汤",
+        "dish.pepper_egg" to "青椒炒鸡蛋",
+        "dish.mushroom_rice" to "香菇胡萝卜焖饭",
+        "dish.cucumber_vinegar" to "醋拌黄瓜片",
+        "dish.roast_potato" to "黑胡椒烤土豆",
         "ingredient.tomato" to "番茄",
         "ingredient.egg" to "鸡蛋",
         "ingredient.chicken_breast" to "鸡胸肉",
@@ -61,7 +69,7 @@ object PixelAssetRegistry {
         "action.bake" to "烤",
         "action.wait" to "等待/焖/静置",
     )
-    // UI-only symbols do not create catalog ingredients or alter the shared 56-asset contract.
+    // UI-only symbols do not create catalog ingredients or alter the shared asset contract.
     private val uiOnlyKeys = setOf("restriction.chili", "furniture.round_table.v2", "furniture.chair.v2", "furniture.plate.v2", "furniture.chopsticks.v2")
     fun path(key: String?): String? = key?.takeIf { it in labels || it in uiOnlyKeys }?.let { "pixel_v1/$it.png" }
     fun kitchen(resource: String): String? = when(resource.uppercase()) {

@@ -1,9 +1,10 @@
 package com.yanxu.api.phasethree
 
+import com.yanxu.api.ops.WorkspaceRequestContext
+
 import com.yanxu.api.phasetwo.Conflict
 import com.yanxu.api.phasetwo.MealService
 import com.yanxu.api.phasetwo.StartCookingInput
-import com.yanxu.api.ops.WorkspaceRequestContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
@@ -53,7 +54,7 @@ class CookingService(
         }
         val now = clock.instant()
         if (rows.any { it.state == "RUNNING" && it.remaining(now) == 0 }) throw Conflict("有进行中的步骤已到检查时间，请先确认后再调整计划")
-        val kitchen = loadKitchen()
+        val kitchen = loadKitchen(mealId)
         val result = scheduler.solve(rows.map { it.toScheduleTask(now) }, kitchen, mode.uppercase(), owners)
         val nextVersion = jdbc.queryForObject("SELECT COALESCE(MAX(plan_version),0)+1 FROM schedule_plans WHERE meal_id=?", Int::class.java, mealId)!!
         val planId = insert("INSERT INTO schedule_plans(meal_id,plan_version,based_on_meal_version,mode,solver_status,plan_state,estimated_finish_seconds,kitchen_snapshot,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -67,7 +68,7 @@ class CookingService(
     internal fun dualProjection(mealId: Long, planId: Long?, owners: Map<Long, Long>, memberId: Long): ScheduleView = view(mealId, planId, owners, memberId)
 
     internal fun dualEquipment(mealId: Long): List<KitchenEquipmentView> {
-        val kitchen = loadKitchen()
+        val kitchen = loadKitchen(mealId)
         val limits = linkedMapOf("BURNER" to kitchen.burners, "WOK" to kitchen.woks, "STEAMER" to kitchen.steamers, "RICE_COOKER" to kitchen.riceCookers, "OVEN" to kitchen.ovens)
         val tasks = loadTasks(mealId)
         val groups = tasks.filter { it.groupKey != null }.groupBy { it.groupKey!! }
@@ -85,8 +86,11 @@ class CookingService(
         val meal = lockMeal(mealId)
         require(meal.status == "READY" && meal.activePlanId != null) { "请先采用双人计划" }
         val plan = loadPlan(mealId, meal.activePlanId)
-        require(plan?.state == "ACTIVE" && plan.kitchenSnapshot == loadKitchen().snapshot()) { "厨房或计划已变化，请重新确认" }
-        meals.startCooking(mealId, StartCookingInput(operationKey))
+        require(plan?.state == "ACTIVE" && plan.kitchenSnapshot == loadKitchen(mealId).snapshot()) { "厨房或计划已变化，请重新确认" }
+        // A partner may have taken over as host. The meal still consumes its original household stock.
+        WorkspaceRequestContext.withMealInventory(meal.workspaceId) {
+            meals.startCooking(mealId, StartCookingInput(operationKey))
+        }
         jdbc.update("UPDATE meals SET schedule_anchor_at=? WHERE id=?", wall(clock.instant()), mealId)
     }
 
@@ -95,7 +99,7 @@ class CookingService(
         val meal = lockMeal(mealId)
         val rows = loadTasks(mealId)
         val task = task(rows, taskId, expectedVersion)
-        val runtime = CookingRuntimeRules(rows, loadKitchen(), meal.status, loadPlan(mealId, meal.activePlanId)?.state,
+        val runtime = CookingRuntimeRules(rows, loadKitchen(mealId), meal.status, loadPlan(mealId, meal.activePlanId)?.state,
             loadPlan(mealId, meal.activePlanId)?.kitchenSnapshot, loadOffsets(meal.activePlanId), owners, memberId)
         val blocked = runtime.startBlockedReason(task)
         require(blocked == null) { blocked!! }
@@ -108,7 +112,7 @@ class CookingService(
         val rows = loadTasks(mealId)
         val selected = task(rows, taskId, expectedVersion)
         val plan = loadPlan(mealId, meal.activePlanId)
-        return CookingRuntimeRules(rows, loadKitchen(), meal.status, plan?.state, plan?.kitchenSnapshot,
+        return CookingRuntimeRules(rows, loadKitchen(mealId), meal.status, plan?.state, plan?.kitchenSnapshot,
             loadOffsets(meal.activePlanId), owners, memberId).startBlockedReason(selected)
     }
 
@@ -144,7 +148,7 @@ class CookingService(
         require(meal.status == "READY" || meal.status == "COOKING") { "只有备妥或正在制作的聚餐可排程" }
         checkMealVersion(meal, input.expectedMealVersion)
         if (meal.status == "READY") snapshotTasks(mealId)
-        val kitchen = loadKitchen()
+        val kitchen = loadKitchen(mealId)
         val rows = loadTasks(mealId)
         require(rows.isNotEmpty()) { "菜单中没有可排程步骤" }
         val now = clock.instant()
@@ -168,7 +172,7 @@ class CookingService(
         if (plan.mealVersion != meal.version) throw Conflict("该方案基于旧版聚餐，请重新排程")
         require(plan.solverStatus in setOf("OPTIMAL", "FEASIBLE")) { "无可行排程，不能采用" }
         require(plan.state == "PROPOSED") { "该排程方案不能重复采用" }
-        if (plan.kitchenSnapshot != loadKitchen().snapshot()) throw Conflict("厨房设备已变化，请重新排程")
+        if (plan.kitchenSnapshot != loadKitchen(mealId).snapshot()) throw Conflict("厨房设备已变化，请重新排程")
         val now = wall(clock.instant())
         jdbc.update("UPDATE schedule_plans SET plan_state='SUPERSEDED' WHERE meal_id=? AND plan_state='ACTIVE'", mealId)
         jdbc.update("UPDATE schedule_plans SET plan_state='ACTIVE',adopted_at=? WHERE id=?", now, planId)
@@ -200,7 +204,7 @@ class CookingService(
         require(meal.status == "READY" && meal.activePlanId != null) { "请先备妥本餐并采用排程" }
         val plan = loadPlan(mealId, meal.activePlanId)
         val tasks = loadTasks(mealId)
-        val rules = rules(meal.copy(status = "COOKING"), plan, tasks, loadOffsets(meal.activePlanId))
+        val rules = rules(mealId, meal.copy(status = "COOKING"), plan, tasks, loadOffsets(meal.activePlanId))
         val first = rules.candidate() ?: throw Conflict(rules.blockedSummary() ?: "当前没有可以开始的步骤，请重新排程")
         meals.startCooking(mealId, StartCookingInput(input.operationKey))
         val now = clock.instant()
@@ -218,7 +222,7 @@ class CookingService(
         input.expectedMealVersion?.let { checkMealVersion(meal, it) }
         val tasks = loadTasks(mealId)
         val task = task(tasks, taskId, input.expectedVersion)
-        val blocked = rules(meal, loadPlan(mealId, meal.activePlanId), tasks, loadOffsets(meal.activePlanId)).startBlockedReason(task)
+        val blocked = rules(mealId, meal, loadPlan(mealId, meal.activePlanId), tasks, loadOffsets(meal.activePlanId)).startBlockedReason(task)
         require(blocked == null) { blocked!! }
         markStarted(task.id, clock.instant())
         jdbc.update("UPDATE meals SET version=version+1 WHERE id=?", mealId)
@@ -255,7 +259,7 @@ class CookingService(
         val now = clock.instant()
         markCompleted(task.id, now)
         val updatedTasks = loadTasks(mealId)
-        val runtime = rules(meal, loadPlan(mealId, meal.activePlanId), updatedTasks, loadOffsets(meal.activePlanId))
+        val runtime = rules(mealId, meal, loadPlan(mealId, meal.activePlanId), updatedTasks, loadOffsets(meal.activePlanId))
         val next = if (input.startNext) runtime.candidate() else null
         next?.let { markStarted(it.id, now) }
         updateMealAfterCompletion(mealId)
@@ -323,7 +327,8 @@ class CookingService(
         val offsets = loadOffsets(planId)
         val now = clock.instant()
         val rows = loadTasks(mealId)
-        val runtime = if (owners == null) rules(meal, plan, rows, offsets) else CookingRuntimeRules(rows, loadKitchen(), meal.status, plan?.state, plan?.kitchenSnapshot, offsets, owners, memberId)
+        val kitchen = if (plan == null && rows.isEmpty()) KitchenCapacity(0, 0, 0, 0, 0) else loadKitchen(mealId)
+        val runtime = CookingRuntimeRules(rows, kitchen, meal.status, plan?.state, plan?.kitchenSnapshot, offsets, owners, memberId)
         val tasks = rows.map { task ->
             val offset = offsets[task.id]
             val blocked = runtime.startBlockedReason(task)
@@ -355,17 +360,22 @@ class CookingService(
             CookingActionView(byId.getValue(it.id), "START", "接下来", false, "当前步骤实际完成后，系统会再次检查依赖与厨具占用")
         }
         val waiting = if (executableContext) running.filter { !it.activeCook && it.id != current?.task?.id }.map(::runningAction) else emptyList()
-        val blocked = if (current == null || current.action == "WAIT") runtime.blockedSummary() else null
+        val blocked = when {
+            plan?.solverStatus == "INFEASIBLE" -> runtime.missingEquipmentReason() ?: "当前步骤依赖与厨具无法排出可行的计划。"
+            current == null || current.action == "WAIT" -> runtime.blockedSummary()
+            else -> null
+        }
         val localNow = wall(now)
         val suggestedStart = if (meal.status == "READY" && meal.serveAt != null && plan?.finishSeconds != null) meal.serveAt.minusSeconds(plan.finishSeconds.toLong()) else null
         val estimatedFinish = if (meal.status == "COOKING" && plan?.finishSeconds != null) (if (plan.state == "PROPOSED") localNow else meal.anchorAt)?.plusSeconds(plan.finishSeconds.toLong()) else null
         val lateness = if (estimatedFinish != null && meal.serveAt != null) Duration.between(meal.serveAt, estimatedFinish).seconds.coerceAtLeast(0) else null
         return ScheduleView(mealId, meal.version, planId, plan?.version, plan?.mode, plan?.solverStatus, plan?.state, plan?.finishSeconds,
             meal.anchorAt, meal.serveAt, suggestedStart, estimatedFinish, lateness, plan?.kitchenSnapshot, tasks,
-            current, next, waiting, blocked, now.atZone(COOKING_ZONE).toOffsetDateTime(), now.toEpochMilli(), tasks.count { it.state == "COMPLETED" }, tasks.size)
+            current, next, waiting, blocked, now.atZone(COOKING_ZONE).toOffsetDateTime(), now.toEpochMilli(), tasks.count { it.state == "COMPLETED" }, tasks.size,
+            kitchenChanged = plan != null && plan.kitchenSnapshot != kitchen.snapshot())
     }
 
-    private fun rules(meal: MealRow, plan: Plan?, tasks: List<CookingTaskSnapshot>, offsets: Map<Long, Pair<Int, Int>>) = CookingRuntimeRules(tasks, loadKitchen(), meal.status, plan?.state, plan?.kitchenSnapshot, offsets)
+    private fun rules(mealId: Long, meal: MealRow, plan: Plan?, tasks: List<CookingTaskSnapshot>, offsets: Map<Long, Pair<Int, Int>>) = CookingRuntimeRules(tasks, loadKitchen(mealId), meal.status, plan?.state, plan?.kitchenSnapshot, offsets)
     private fun loadPlan(mealId: Long, planId: Long?): Plan? = planId?.let { id -> jdbc.query("SELECT plan_version,mode,solver_status,plan_state,estimated_finish_seconds,kitchen_snapshot FROM schedule_plans WHERE id=? AND meal_id=?", { rs, _ -> Plan(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5).takeUnless { rs.wasNull() }, rs.getString(6)) }, id, mealId).firstOrNull() }
     private fun loadOffsets(planId: Long?): Map<Long, Pair<Int, Int>> = planId?.let { id -> jdbc.query("SELECT cooking_task_id,start_offset_seconds,end_offset_seconds FROM schedule_plan_tasks WHERE plan_id=?", { rs, _ -> rs.getLong(1) to (rs.getInt(2) to rs.getInt(3)) }, id).toMap() }.orEmpty()
     private fun loadTasks(mealId: Long): List<CookingTaskSnapshot> = jdbc.query("SELECT * FROM cooking_tasks WHERE meal_id=? ORDER BY menu_item_id,step_order", { rs, _ ->
@@ -375,15 +385,15 @@ class CookingService(
             rs.longOrNull("actual_started_epoch_millis"), rs.longOrNull("actual_completed_epoch_millis"), rs.getString("short_title"), rs.getString("heat_level"), rs.getString("technique"),
             rs.getString("completion_criteria"), rs.getString("troubleshooting"), rs.getString("safety_note"), rs.intOrNull("min_duration_seconds"), rs.intOrNull("max_duration_seconds"))
     }, mealId)
-    private fun loadKitchen(): KitchenCapacity = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs WHERE workspace_id=? ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) }, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw IllegalArgumentException("请先配置厨房设备")
+    private fun loadKitchen(mealId: Long): KitchenCapacity = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs WHERE workspace_id=(SELECT workspace_id FROM meals WHERE id=?) ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) }, mealId).firstOrNull() ?: throw IllegalArgumentException("请先配置厨房设备")
     private fun lockMeal(id: Long): MealRow = mealRow(id, true)
     private fun getMeal(id: Long): MealRow = mealRow(id, false)
-    private fun mealRow(id: Long, lock: Boolean): MealRow = jdbc.query("SELECT status,version,active_plan_id,schedule_anchor_at,serve_at FROM meals WHERE id=?${if (lock) " FOR UPDATE" else ""}", { rs, _ -> MealRow(rs.getString(1), rs.getLong(2), rs.getLong(3).takeUnless { rs.wasNull() }, rs.getObject(4, LocalDateTime::class.java), rs.getObject(5, LocalDateTime::class.java)) }, id).firstOrNull() ?: throw NoSuchElementException("聚餐不存在")
+    private fun mealRow(id: Long, lock: Boolean): MealRow = jdbc.query("SELECT status,version,active_plan_id,schedule_anchor_at,serve_at,workspace_id FROM meals WHERE id=?${if (lock) " FOR UPDATE" else ""}", { rs, _ -> MealRow(rs.getString(1), rs.getLong(2), rs.getLong(3).takeUnless { rs.wasNull() }, rs.getObject(4, LocalDateTime::class.java), rs.getObject(5, LocalDateTime::class.java), rs.getLong(6)) }, id).firstOrNull() ?: throw NoSuchElementException("聚餐不存在")
     private fun ResultSet.longOrNull(name: String) = getLong(name).takeUnless { wasNull() }
     private fun ResultSet.intOrNull(name: String) = getInt(name).takeUnless { wasNull() }
     private fun wall(now: Instant): LocalDateTime = LocalDateTime.ofInstant(now, COOKING_ZONE)
     private fun insert(sql: String, vararg values: Any?): Long { val holder = GeneratedKeyHolder(); jdbc.update({ connection -> connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS).apply { values.forEachIndexed { index, value -> setObject(index + 1, value) } } }, holder); return requireNotNull(holder.key).toLong() }
-    private data class MealRow(val status: String, val version: Long, val activePlanId: Long?, val anchorAt: LocalDateTime?, val serveAt: LocalDateTime?)
+    private data class MealRow(val status: String, val version: Long, val activePlanId: Long?, val anchorAt: LocalDateTime?, val serveAt: LocalDateTime?, val workspaceId: Long)
     private data class Plan(val version: Int, val mode: String, val solverStatus: String, val state: String, val finishSeconds: Int?, val kitchenSnapshot: String)
     private data class PlanCheck(val mealVersion: Long, val solverStatus: String, val state: String, val kitchenSnapshot: String)
 }

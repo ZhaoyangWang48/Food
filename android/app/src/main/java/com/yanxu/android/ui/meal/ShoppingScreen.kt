@@ -66,6 +66,11 @@ import java.math.BigDecimal
     val allLines=(batch?.lines.orEmpty()+batch?.purchasedLines.orEmpty()).distinctBy{it.id}
     val orphaned=state.pending.values.filter{pending->allLines.none{it.id==pending.line.id}}
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FarmChoice("待购买", tab == 0, { tab = 0 }, Modifier.weight(1f).testTag("shopping-tab-pending"))
+        FarmChoice("已购买", tab == 1, { tab = 1 }, Modifier.weight(1f).testTag("shopping-tab-purchased"))
+    }
     LazyColumn(Modifier.weight(1f).widthIn(max=640.dp).fillMaxWidth(),contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("hero") {
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -98,10 +103,7 @@ import java.math.BigDecimal
                         Text(if (actualKnown > budget) "已超预算" else "预计超预算", color = FarmColors.Error)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    FarmChoice("待购买", tab==0, {tab=0}, Modifier.weight(1f).testTag("shopping-tab-pending"))
-                    FarmChoice("已购买", tab==1, {tab=1}, Modifier.weight(1f).testTag("shopping-tab-purchased"))
-                }
+
             }
         }
         (state.error?:vm.state.error)?.let{error->item("error"){Notice(error,{purchases.refresh();vm.refresh()})}}

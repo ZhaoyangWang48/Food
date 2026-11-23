@@ -7,6 +7,10 @@ import com.google.ortools.sat.CpSolverStatus
 import com.google.ortools.sat.IntVar
 import com.google.ortools.sat.IntervalVar
 import com.google.ortools.sat.LinearExpr
+import com.yanxu.api.menusession.PlanningAiProvider
+import com.yanxu.api.menusession.TimingRequest
+import com.yanxu.api.menusession.planningAdvice
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 data class KitchenCapacity(val burners: Int, val woks: Int, val steamers: Int, val riceCookers: Int, val ovens: Int)
@@ -21,7 +25,7 @@ data class SolveResult(val status: String, val tasks: List<ScheduledTask>, val f
 
 /** The solver is deliberately independent of persistence and Android presentation. */
 @Component
-class CpSatScheduler {
+class CpSatScheduler @Autowired constructor(private val planningAi: PlanningAiProvider? = null) {
     init { Loader.loadNativeLibraries() }
 
     fun solve(tasks: List<ScheduleTask>, kitchen: KitchenCapacity, mode: String, owners: Map<Long, Long>? = null): SolveResult {
@@ -38,6 +42,13 @@ class CpSatScheduler {
             val interval = model.newIntervalVar(start, LinearExpr.constant(duration), end, "task_${task.id}")
             if (task.state == "RUNNING") model.addEquality(start, 0)
             task.id to Vars(start, end, interval)
+        }
+        val hints = planningAdvice(emptyMap()) { planningAi?.startOffsets(TimingRequest(tasks, kitchen, mode, owners)).orEmpty() }
+        for (task in remaining) {
+            val hint = hints[task.id]?.toLong() ?: continue
+            if (task.state != "RUNNING" && hint in 0..(horizon - task.remainingSeconds.coerceAtLeast(1))) {
+                model.addHint(vars.getValue(task.id).start, hint)
+            }
         }
         if (owners == null) {
             val cook = remaining.filter { it.activeCook }.map { vars.getValue(it.id).interval }
