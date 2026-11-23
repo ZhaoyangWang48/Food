@@ -3,6 +3,7 @@ package com.yanxu.api.phasethree
 import com.yanxu.api.phasetwo.Conflict
 import com.yanxu.api.phasetwo.MealService
 import com.yanxu.api.phasetwo.StartCookingInput
+import com.yanxu.api.ops.WorkspaceRequestContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
@@ -191,6 +192,7 @@ class CookingService(
     /** This outer transaction includes the existing FIFO inventory transaction and the first actual task. */
     @Transactional
     fun startCooking(mealId: Long, input: CookingStartInput): CookingOperationReceipt {
+        meals.lockFoodCatalog()
         val meal = lockMeal(mealId)
         val hash = requestHash("START_MEAL", null, input)
         replay(mealId, input.operationKey, hash)?.let { return it }
@@ -373,7 +375,7 @@ class CookingService(
             rs.longOrNull("actual_started_epoch_millis"), rs.longOrNull("actual_completed_epoch_millis"), rs.getString("short_title"), rs.getString("heat_level"), rs.getString("technique"),
             rs.getString("completion_criteria"), rs.getString("troubleshooting"), rs.getString("safety_note"), rs.intOrNull("min_duration_seconds"), rs.intOrNull("max_duration_seconds"))
     }, mealId)
-    private fun loadKitchen(): KitchenCapacity = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) }).firstOrNull() ?: throw IllegalArgumentException("请先配置厨房设备")
+    private fun loadKitchen(): KitchenCapacity = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs WHERE workspace_id=? ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) }, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw IllegalArgumentException("请先配置厨房设备")
     private fun lockMeal(id: Long): MealRow = mealRow(id, true)
     private fun getMeal(id: Long): MealRow = mealRow(id, false)
     private fun mealRow(id: Long, lock: Boolean): MealRow = jdbc.query("SELECT status,version,active_plan_id,schedule_anchor_at,serve_at FROM meals WHERE id=?${if (lock) " FOR UPDATE" else ""}", { rs, _ -> MealRow(rs.getString(1), rs.getLong(2), rs.getLong(3).takeUnless { rs.wasNull() }, rs.getObject(4, LocalDateTime::class.java), rs.getObject(5, LocalDateTime::class.java)) }, id).firstOrNull() ?: throw NoSuchElementException("聚餐不存在")

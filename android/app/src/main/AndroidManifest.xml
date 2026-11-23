@@ -18,6 +18,13 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.meal-tickets" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/meal_ticket_paths" />
         </provider>
+        <provider
+            android:name=".ui.records.MealCaptureProvider"
+            android:authorities="${applicationId}.meal-captures"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/meal_capture_paths" />
+        </provider>
         <activity android:name=".ui.records.MealTicketActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"

@@ -5,6 +5,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
+import com.yanxu.api.ops.WorkspaceRequestContext
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.*
 import tools.jackson.databind.ObjectMapper
@@ -71,14 +72,23 @@ object PriceAnomalies {
 
 @Service
 class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
-    fun preferences(): UserPreferences = jdbc.queryForObject("SELECT * FROM user_preferences WHERE id=1") { rs, _ -> UserPreferences(rs.getString("region_code"), rs.getString("region_name"), rs.getString("channel"), rs.getString("default_occasion"), rs.getInt("fresh_days"), rs.getInt("stale_days"), rs.getLong("version")) }!!
+    private fun ensurePreferences() {
+        val workspaceId=WorkspaceRequestContext.workspaceId()
+        jdbc.update("""INSERT IGNORE INTO user_preferences(workspace_id,region_code,region_name,channel,default_occasion,fresh_days,stale_days,version)
+            SELECT ?,region_code,region_name,channel,default_occasion,fresh_days,stale_days,0 FROM user_preferences WHERE workspace_id=1
+            """, workspaceId)
+    }
+    fun preferences(): UserPreferences {
+        return jdbc.queryForObject("SELECT * FROM user_preferences WHERE workspace_id=?", { rs, _ -> UserPreferences(rs.getString("region_code"), rs.getString("region_name"), rs.getString("channel"), rs.getString("default_occasion"), rs.getInt("fresh_days"), rs.getInt("stale_days"), rs.getLong("version")) }, WorkspaceRequestContext.workspaceId())!!
+    }
 
     @Transactional
     fun updatePreferences(r: PreferencesRequest): UserPreferences {
         validateContext(r.regionCode, r.channel)
         require(r.regionName.isNotBlank() && r.regionName.length <= 80 && r.defaultOccasion.isNotBlank() && r.defaultOccasion.length <= 80) { "请填写地区名称和常用场合" }
         require(r.freshDays in 1..30 && r.staleDays in r.freshDays..90) { "价格新鲜度范围不正确" }
-        val changed = jdbc.update("UPDATE user_preferences SET region_code=?,region_name=?,channel=?,default_occasion=?,fresh_days=?,stale_days=?,version=version+1 WHERE id=1 AND version=?", r.regionCode, r.regionName.trim(), r.channel, r.defaultOccasion.trim(), r.freshDays, r.staleDays, r.expectedVersion)
+        ensurePreferences()
+        val changed = jdbc.update("UPDATE user_preferences SET region_code=?,region_name=?,channel=?,default_occasion=?,fresh_days=?,stale_days=?,version=version+1 WHERE workspace_id=? AND version=?", r.regionCode, r.regionName.trim(), r.channel, r.defaultOccasion.trim(), r.freshDays, r.staleDays, WorkspaceRequestContext.workspaceId(), r.expectedVersion)
         if (changed != 1) throw Conflict("设置已变化，请刷新后重试")
         return preferences()
     }
@@ -106,20 +116,35 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
         validateContext(regionCode, channel)
         val p = preferences()
         val today = LocalDate.now(marketZone)
-        val sql = """SELECT i.id,i.name,i.base_unit,q.unit_price,q.raw_unit,q.raw_price,q.observed_at,UNIX_TIMESTAMP(q.fetched_at) AS fetched_at_epoch,q.source_name,q.source_url,q.specification,q.quality_note,
-            s.months,s.description,m.mapping_status,m.notes AS mapping_note
+        val sql = """SELECT i.id,i.name,i.base_unit,q.id AS market_quote_id,q.unit_price,q.raw_unit,q.raw_price,q.observed_at,UNIX_TIMESTAMP(q.fetched_at) AS fetched_at_epoch,q.source_name,q.source_url,q.specification,q.quality_note,
+            s.months,s.description,m.mapping_status,m.notes AS mapping_note,
+            b.unit_price AS budget_price,b.source_name AS budget_source,b.notes AS budget_notes
             FROM ingredients i
             LEFT JOIN ingredient_price_quotes q ON q.id=(SELECT qq.id FROM ingredient_price_quotes qq WHERE qq.ingredient_id=i.id AND qq.region_code=? AND qq.channel=? AND qq.superseded=FALSE ORDER BY qq.observed_at DESC,qq.fetched_at DESC,qq.id DESC LIMIT 1)
             LEFT JOIN seasonality_references s ON s.ingredient_id=i.id AND s.region_code=?
             LEFT JOIN price_product_mappings m ON m.ingredient_id=i.id AND m.source_id='BEIJING_FGW'
+            LEFT JOIN ingredient_budget_prices b ON b.ingredient_id=i.id AND b.base_unit=i.base_unit
             ORDER BY i.name"""
         val items = jdbc.query(sql, { rs, _ ->
             val date = rs.getDate("observed_at")?.toLocalDate()
-            val price = rs.getBigDecimal("unit_price")
+            val marketPrice = rs.getBigDecimal("unit_price")
+            val budgetPrice = rs.getBigDecimal("budget_price")
+            val budgetOnly = rs.getObject("market_quote_id") == null && budgetPrice != null
+            val price = if (budgetOnly) budgetPrice else marketPrice
             val days = date?.let { ChronoUnit.DAYS.between(it, today) }
-            val status = if (price == null) "MISSING" else if (days!! <= p.freshDays) "FRESH" else if (days <= p.staleDays) "AGING" else "STALE"
+            val status = if (price == null) "MISSING" else if (budgetOnly) "BUDGET" else if (days!! <= p.freshDays) "FRESH" else if (days <= p.staleDays) "AGING" else "STALE"
             val note = rs.getString("quality_note") ?: if (regionCode != "110000") "该地区暂无可用来源；不会沿用北京行情" else rs.getString("mapping_note") ?: "尚无匹配规格的公开报价，可手动录入有日期的参考价"
-            PriceItem(rs.getLong("id"), rs.getString("name"), rs.getString("base_unit"), status, price, rs.getString("raw_unit") ?: "元/${rs.getString("base_unit")}", rs.getBigDecimal("raw_price"), date, rs.marketTime("fetched_at_epoch"), rs.getString("source_name"), rs.getString("source_url"), rs.getString("specification"), note, rs.getString("months")?.split(",")?.mapNotNull(String::toIntOrNull) ?: emptyList(), rs.getString("description") ?: "暂无已核实的地区季节资料", if (regionCode == "110000") rs.getString("mapping_status") ?: "MISSING_SOURCE" else "MISSING_SOURCE")
+            PriceItem(rs.getLong("id"), rs.getString("name"), rs.getString("base_unit"), status, price,
+                if (budgetOnly) "元/${rs.getString("base_unit")}" else rs.getString("raw_unit") ?: "元/${rs.getString("base_unit")}",
+                if (budgetOnly) budgetPrice else rs.getBigDecimal("raw_price"),
+                if (budgetOnly) null else date, if (budgetOnly) null else rs.marketTime("fetched_at_epoch"),
+                if (budgetOnly) rs.getString("budget_source") else rs.getString("source_name"),
+                if (budgetOnly) null else rs.getString("source_url"),
+                if (budgetOnly) "备餐预算基准" else rs.getString("specification"),
+                if (budgetOnly) rs.getString("budget_notes") else note,
+                rs.getString("months")?.split(",")?.mapNotNull(String::toIntOrNull) ?: emptyList(),
+                rs.getString("description") ?: "暂无已核实的地区季节资料",
+                if (regionCode == "110000") rs.getString("mapping_status") ?: "MISSING_SOURCE" else "MISSING_SOURCE")
         }, regionCode, channel, regionCode)
         return PriceList(regionCode, channel, items, PriceCoverage(items.size, items.count { it.unitPrice != null }, items.count { it.unitPrice == null }), latestRun())
     }
@@ -140,7 +165,7 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
 
     private fun estimateInputs(regionCode: String, channel: String) = EstimateInputs(
         priceList(regionCode, channel).items.associateBy { it.ingredientId },
-        jdbc.query("SELECT ingredient_id,quantity FROM inventory_balances", { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2) }).toMap(),
+        jdbc.query("SELECT ingredient_id,quantity FROM inventory_balances WHERE workspace_id=?", { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2) }, WorkspaceRequestContext.workspaceId()).toMap(),
     )
 
     /** Share a single price and inventory snapshot across candidate scores. */
@@ -188,7 +213,8 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
         require(r.sourceUrl.isBlank() || r.sourceUrl.startsWith("https://") || r.sourceUrl.startsWith("http://")) { "来源链接须为http或https" }
         val hash = sha256(mapper.writeValueAsString(r))
         // One low-frequency import at a time; the lock also serializes identical operation keys.
-        jdbc.queryForObject("SELECT id FROM user_preferences WHERE id=1 FOR UPDATE", Int::class.java)
+        ensurePreferences()
+        jdbc.queryForObject("SELECT id FROM user_preferences WHERE workspace_id=? FOR UPDATE", Int::class.java, WorkspaceRequestContext.workspaceId())
         val previous = jdbc.queryForList("SELECT request_hash,result_json FROM price_import_operations WHERE operation_key=?", r.operationKey).firstOrNull()
         if (previous != null) {
             if (previous["request_hash"] != hash) throw Conflict("同一操作编号不能对应不同报价")

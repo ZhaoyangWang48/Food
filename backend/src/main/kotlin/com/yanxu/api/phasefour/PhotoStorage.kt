@@ -173,10 +173,13 @@ class PhotoService(private val jdbc: JdbcTemplate, private val meals: MealServic
         jdbc.update("DELETE FROM photo_analyses WHERE photo_id=?", photoId)
     }
 
-    private fun findActive(mealId: Long, photoId: Long): Pair<PhotoView, String> = jdbc.query(
+    private fun findActive(mealId: Long, photoId: Long): Pair<PhotoView, String> {
+        meals.getMeal(mealId)
+        return jdbc.query(
         "SELECT id,meal_id,mime_type,byte_size,sha256,status,object_key FROM meal_photos WHERE id=? AND meal_id=? AND status='ACTIVE'",
         { rs, _ -> PhotoView(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4), rs.getString(5), rs.getString(6)) to rs.getString(7) }, photoId, mealId
     ).firstOrNull() ?: throw NoSuchElementException("照片不存在或已删除")
+    }
 
     private fun normalize(raw: ByteArray): Pair<ByteArray, String> {
         val stream = ImageIO.createImageInputStream(ByteArrayInputStream(raw)) ?: throw IllegalArgumentException("无法读取照片")

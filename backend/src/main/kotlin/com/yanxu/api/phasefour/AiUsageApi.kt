@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
 import java.math.RoundingMode
+import com.yanxu.api.ops.WorkspaceRequestContext
 
 data class AiUsageView(val model: String, val recordedRequests: Int, val unmeteredRequests: Int,
     val promptTokens: Long, val completionTokens: Long, val estimatedKnownCostCny: BigDecimal?,
@@ -28,14 +29,15 @@ class AiUsageService(
 ) {
     fun usage(): AiUsageView {
         data class Usage(val count: Int, val missing: Int, val prompt: Long, val completion: Long)
-        val text = jdbc.queryForObject("""SELECT COUNT(*),COALESCE(SUM(CASE WHEN status<>'RUNNING' AND (prompt_tokens IS NULL OR completion_tokens IS NULL) THEN 1 ELSE 0 END),0),
-            COALESCE(SUM(prompt_tokens),0),COALESCE(SUM(completion_tokens),0) FROM ai_agent_drafts WHERE model_name='kimi-k2.6'""", { rs, _ ->
+        val workspaceId=WorkspaceRequestContext.workspaceId()
+        val text = jdbc.queryForObject("""SELECT COUNT(*),COALESCE(SUM(CASE WHEN d.status<>'RUNNING' AND (d.prompt_tokens IS NULL OR d.completion_tokens IS NULL) THEN 1 ELSE 0 END),0),
+            COALESCE(SUM(d.prompt_tokens),0),COALESCE(SUM(d.completion_tokens),0) FROM ai_agent_drafts d JOIN meals m ON m.id=d.meal_id WHERE d.model_name='kimi-k2.6' AND m.workspace_id=?""", { rs, _ ->
             Usage(rs.getInt(1), rs.getInt(2), rs.getLong(3), rs.getLong(4))
-        })!!
-        val photos = jdbc.queryForObject("""SELECT COUNT(*),COALESCE(SUM(CASE WHEN status<>'RUNNING' AND (prompt_tokens IS NULL OR completion_tokens IS NULL) THEN 1 ELSE 0 END),0),
-            COALESCE(SUM(prompt_tokens),0),COALESCE(SUM(completion_tokens),0) FROM photo_analyses WHERE model_name='kimi-k2.6'""", { rs, _ ->
+        }, workspaceId)!!
+        val photos = jdbc.queryForObject("""SELECT COUNT(*),COALESCE(SUM(CASE WHEN p.status<>'RUNNING' AND (p.prompt_tokens IS NULL OR p.completion_tokens IS NULL) THEN 1 ELSE 0 END),0),
+            COALESCE(SUM(p.prompt_tokens),0),COALESCE(SUM(p.completion_tokens),0) FROM photo_analyses p JOIN meals m ON m.id=p.meal_id WHERE p.model_name='kimi-k2.6' AND m.workspace_id=?""", { rs, _ ->
             Usage(rs.getInt(1), rs.getInt(2), rs.getLong(3), rs.getLong(4))
-        })!!
+        }, workspaceId)!!
         val prompt = text.prompt + photos.prompt
         val completion = text.completion + photos.completion
         val cost = BigDecimal(prompt).multiply(inputRate).add(BigDecimal(completion).multiply(outputRate))

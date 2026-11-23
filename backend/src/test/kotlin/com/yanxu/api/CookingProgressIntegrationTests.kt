@@ -31,6 +31,8 @@ class CookingProgressIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService, private val cooking: CookingService,
     private val scheduler: CpSatScheduler, private val events: CookingEvents, private val json: JsonMapper,
     private val transactionManager: PlatformTransactionManager,
+    private val accounts: com.yanxu.api.ops.OperationsAccounts,
+    private val workspaces: com.yanxu.api.ops.PersonalWorkspaces,
 ) {
     private data class Step(val order: Int, val duration: Int = 60, val active: Boolean = true, val dependencies: String = "", val equipment: String? = null, val group: String? = null)
     private data class Fixture(val mealId: Long, val ingredient: Long, val recipeIds: List<Long>)
@@ -44,6 +46,7 @@ class CookingProgressIntegrationTests @Autowired constructor(
             val name = "做饭专项菜 $index $token"
             jdbc.update("INSERT INTO recipes(name,category,cuisine,flavor_tags,difficulty,servings,status,catalog_origin) VALUES(?,'热菜','家常','','初级',1,'USABLE','TEST_FIXTURE')", name)
             val id = jdbc.queryForObject("SELECT id FROM recipes WHERE name=?", Long::class.java, name)!!
+            jdbc.update("UPDATE recipes SET workspace_id=? WHERE id=?", com.yanxu.api.ops.WorkspaceRequestContext.workspaceId(), id)
             jdbc.update("INSERT INTO recipe_ingredients(recipe_id,ingredient_id,display_name,quantity,unit,optional_item) VALUES(?,?,?,1,'克',FALSE)", id, ingredient, ingredientName)
             steps.forEach { step -> jdbc.update("""INSERT INTO recipe_steps(recipe_id,step_order,instruction_text,duration_seconds,active_cook,depends_on_orders,equipment_type,continuous_group,
                 short_title,heat_level,technique,completion_criteria,troubleshooting,safety_note,min_duration_seconds,max_duration_seconds)
@@ -65,6 +68,22 @@ class CookingProgressIntegrationTests @Autowired constructor(
     private fun balance(ingredient: Long) = jdbc.queryForObject("SELECT quantity FROM inventory_balances WHERE ingredient_id=?", BigDecimal::class.java, ingredient)!!
     private fun count(table: String, mealId: Long) = jdbc.queryForObject("SELECT COUNT(*) FROM $table WHERE meal_id=?", Int::class.java, mealId)!!
     private fun movements(ingredient: Long) = jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE ingredient_id=?", Int::class.java, ingredient)!!
+
+    @Test fun personalKitchenIsUsedConsistentlyForPlanningAndStarting() {
+        val session = accounts.register("kitchen-" + key().take(12), "kitchen-regression-password")
+        val identity = workspaces.requireWorkspace(session.token)
+        jdbc.update("INSERT INTO kitchen_configs(name,stove_burners,woks,steamers,rice_cookers,ovens,workspace_id) VALUES('个人厨房',1,1,0,0,0,?)", identity.workspaceId)
+        com.yanxu.api.ops.WorkspaceRequestContext.install(identity)
+        try {
+            val f = fixture(listOf(Step(1, equipment = "WOK")))
+            assertTrue(meals.getMeal(f.mealId).capabilities.canStartCooking)
+            val opened = start(f)
+            assertEquals("START_MEAL", opened.action)
+            assertEquals("COOKING", meals.getMeal(f.mealId).status)
+        } finally {
+            com.yanxu.api.ops.WorkspaceRequestContext.install(null)
+        }
+    }
 
     @Test fun openingAndAdvancingAreAtomicAndReplayTheOriginalReceiptAfterLaterProgress() {
         val f = fixture(listOf(Step(1), Step(2, dependencies = "1")))

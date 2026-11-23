@@ -58,7 +58,7 @@ internal fun FoodLabelEditor(mealId: Long, mealVersion: Long, ingredientId: Long
     var completeness by rememberSaveable(ingredientId) { mutableStateOf("UNKNOWN") }
     var sameProduct by rememberSaveable(ingredientId) { mutableStateOf(false) }
     val context = LocalContext.current
-    val pendingPrefs = remember { context.getSharedPreferences("food-label-operations", 0) }
+    val pendingPrefs = remember { context.getSharedPreferences(ApiEndpoint.scopedName("food-label-operations"), 0) }
     val pendingKey = remember(mealId, ingredientId) { ApiEndpoint.scopedName("label-$mealId-$ingredientId") }
     var pendingBody by rememberSaveable(mealId, ingredientId) { mutableStateOf(pendingPrefs.getString(pendingKey, "").orEmpty()) }
     var busy by remember { mutableStateOf(false) }

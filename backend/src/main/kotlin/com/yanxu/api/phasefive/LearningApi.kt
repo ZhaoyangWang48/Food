@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import com.yanxu.api.ops.WorkspaceRequestContext
 import java.math.BigDecimal
 
 data class CopyHistoryInput(val expectedVersion: Long)
@@ -62,13 +63,13 @@ class LearningService(private val jdbc: JdbcTemplate, private val meals: MealSer
 
     @Transactional(readOnly = true)
     fun duration(recipeId: Long): DurationEstimateView {
-        val exists = jdbc.queryForObject("SELECT COUNT(*) FROM recipes WHERE id=?", Int::class.java, recipeId) ?: 0
+        val exists = jdbc.queryForObject("SELECT COUNT(*) FROM recipes WHERE id=? AND (workspace_id=? OR catalog_origin='BUILTIN')", Int::class.java, recipeId, WorkspaceRequestContext.workspaceId()) ?: 0
         if (exists == 0) throw NoSuchElementException("菜谱不存在")
         val seconds = jdbc.queryForObject("SELECT COALESCE(SUM(duration_seconds),0) FROM recipe_steps WHERE recipe_id=?", Int::class.java, recipeId) ?: 0
         val baseline = (seconds + 59) / 60
         val samples = jdbc.query("""SELECT f.actual_minutes FROM meal_dish_feedback f
-            JOIN meals m ON m.id=f.meal_id WHERE f.recipe_id=? AND m.status='COMPLETED'
-            AND f.actual_minutes BETWEEN 1 AND 720 ORDER BY f.actual_minutes""", { rs, _ -> rs.getInt(1) }, recipeId)
+            JOIN meals m ON m.id=f.meal_id WHERE f.recipe_id=? AND m.workspace_id=? AND m.status='COMPLETED'
+            AND f.actual_minutes BETWEEN 1 AND 720 ORDER BY f.actual_minutes""", { rs, _ -> rs.getInt(1) }, recipeId, WorkspaceRequestContext.workspaceId())
         if (samples.size < 3) return DurationEstimateView(recipeId, samples.size, baseline, null, null)
         val median = if (samples.size % 2 == 1) samples[samples.size / 2] else
             (samples[samples.size / 2 - 1] + samples[samples.size / 2]) / 2
@@ -81,7 +82,7 @@ class LearningService(private val jdbc: JdbcTemplate, private val meals: MealSer
         val rows = jdbc.query("""SELECT r.flavor_tags,f.sentiment FROM person_recipe_feedback f
             JOIN meal_participants p ON p.id=f.meal_participant_id
             JOIN meals m ON m.id=f.meal_id JOIN recipes r ON r.id=f.recipe_id
-            WHERE p.profile_id=? AND m.status='COMPLETED'""", { rs, _ -> rs.getString(1) to rs.getString(2) }, profileId)
+            WHERE p.profile_id=? AND m.workspace_id=? AND m.status='COMPLETED'""", { rs, _ -> rs.getString(1) to rs.getString(2) }, profileId, WorkspaceRequestContext.workspaceId())
         val counts = mutableMapOf<String, Pair<Int, Int>>()
         rows.forEach { (tags, sentiment) ->
             tags.split('|').map(String::trim).filter(String::isNotBlank).distinct().forEach { flavor ->
@@ -111,14 +112,14 @@ class LearningService(private val jdbc: JdbcTemplate, private val meals: MealSer
         require(suggestions(profileId).any { it.flavor == flavor && it.sentiment == "LIKE" }) { "该口味没有足够的喜欢反馈，不能确认" }
         val updated = (row.first.split('|').map(String::trim).filter(String::isNotBlank) + flavor).distinct()
         require(updated.joinToString("|").length <= 500) { "偏好字段长度超出限制" }
-        val changed = jdbc.update("UPDATE person_profiles SET flavor_preferences=?,version=version+1 WHERE id=? AND version=? AND archived=FALSE",
-            updated.joinToString("|"), profileId, input.expectedVersion)
+        val changed = jdbc.update("UPDATE person_profiles SET flavor_preferences=?,version=version+1 WHERE id=? AND workspace_id=? AND version=? AND archived=FALSE",
+            updated.joinToString("|"), profileId, WorkspaceRequestContext.workspaceId(), input.expectedVersion)
         if (changed != 1) throw Conflict("档案版本已变化，请刷新后重试")
         return ConfirmedFlavorView(profileId, updated, input.expectedVersion + 1)
     }
 
     private fun profile(id: Long): Pair<String, Long> = jdbc.query(
-        "SELECT flavor_preferences,version FROM person_profiles WHERE id=? AND archived=FALSE",
-        { rs, _ -> rs.getString(1) to rs.getLong(2) }, id
+        "SELECT flavor_preferences,version FROM person_profiles WHERE id=? AND workspace_id=? AND archived=FALSE",
+        { rs, _ -> rs.getString(1) to rs.getLong(2) }, id, WorkspaceRequestContext.workspaceId()
     ).firstOrNull() ?: throw NoSuchElementException("档案不存在或已归档")
 }

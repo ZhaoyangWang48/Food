@@ -178,6 +178,7 @@ private fun MarketPriceRow(item: JSONObject, assetKey: String?, expanded: Boolea
     val unit = item.str("displayUnit").ifBlank { item.str("baseUnit") }.removePrefix("元").trimStart('／', '/', ' ')
     val date = item.str("observedAt").take(10)
     val freshness = when (item.str("status")) {
+        "BUDGET" -> "备餐估价"
         "AGING" -> "行情较旧"
         "STALE" -> "过期参考"
         "MISSING" -> if (price.isNotBlank()) "来源规格价" else "待补充"

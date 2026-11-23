@@ -38,6 +38,8 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun LocalNetworkGate(){
     val context=LocalContext.current
+    var showServerSettings by remember { mutableStateOf(false) }
+    var serverAddress by remember { mutableStateOf(com.yanxu.android.data.ApiEndpoint.restBaseUrl.removeSuffix("/api/v1")) }
     var granted by remember{mutableStateOf(Build.VERSION.SDK_INT<37||context.checkSelfPermission(LOCAL_NETWORK_PERMISSION)==PackageManager.PERMISSION_GRANTED)}
     val owner=LocalLifecycleOwner.current
     DisposableEffect(owner){
@@ -48,7 +50,13 @@ class MainActivity:ComponentActivity(){
         onDispose{owner.lifecycle.removeObserver(observer)}
     }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted=it}
-    if(granted)MainNavigation()
+    if(granted)com.yanxu.android.ui.account.AccountGate(
+        onServerSettings = { showServerSettings = true },
+    ) { session, logout, expired ->
+        com.yanxu.android.data.ApiEndpoint.setAccountScope(session.account.id)
+        com.yanxu.android.data.LocalApi.setAccountSession(session.token)
+        key(session.endpoint,session.account.id) { MainNavigation(session.account.username, logout, expired) }
+    }
     else PageColumn(Modifier.safeDrawingPadding()){
         Text("连接本地服务",style=MaterialTheme.typography.headlineLarge)
         SoftSurface(Modifier.fillMaxWidth()){
@@ -57,5 +65,16 @@ class MainActivity:ComponentActivity(){
             ActionButton("打开应用权限设置",{context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${context.packageName}")))},primary=false)
             Text("若此前拒绝过权限，请在应用权限中允许‘附近的设备’，返回后会自动重新检查。")
         }
+    if (showServerSettings) AlertDialog(
+        onDismissRequest = { showServerSettings = false },
+        title = { Text("连接设置") },
+        text = { OutlinedTextField(serverAddress, { serverAddress = it }, label = { Text("宴序服务地址") }, singleLine = true) },
+        confirmButton = { TextButton(onClick = {
+            runCatching { com.yanxu.android.data.ApiEndpoint.saveForNextLaunch(context, serverAddress) }
+                .onSuccess { showServerSettings = false; android.widget.Toast.makeText(context, "服务地址已保存，请重新打开应用。", android.widget.Toast.LENGTH_LONG).show() }
+                .onFailure { android.widget.Toast.makeText(context, it.message ?: "地址无效", android.widget.Toast.LENGTH_LONG).show() }
+        }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = { showServerSettings = false }) { Text("取消") } },
+    )
     }
 }

@@ -1,5 +1,6 @@
 package com.yanxu.android.ui.main
 import android.app.Application
+import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -7,9 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.yanxu.android.data.*
 import kotlinx.coroutines.*
 
+internal data class CameraUpload(val mealId: Long, val uri: Uri, val photoId: Long)
 data class FoodState(val loading:Boolean=true,val meals:List<MealData> = emptyList(),val meal:MealData?=null,val shopping:ShoppingData?=null,val schedule:ScheduleData?=null,val fetchedAt:Long=0,val error:String?=null,val submitting:Boolean=false,val receipt:String?=null)
 class FoodViewModel @JvmOverloads constructor(app:Application,val repository:FoodRepository=FoodRepository()):AndroidViewModel(app) {
-    private val prefs=app.getSharedPreferences("food-ui",0)
+    private val prefs=app.getSharedPreferences(ApiEndpoint.scopedName("food-ui"),0)
     private val endpointInitialized=ApiEndpoint.initialize(app)
     private val selectedKey=ApiEndpoint.scopedName("current-meal")
     var state by mutableStateOf(FoodState());private set
@@ -20,6 +22,20 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
     private var selectionRevision=0L
     private val cookingControllers=mutableMapOf<Long,CookingOperationController>()
     fun cookingActions(mealId:Long)=cookingControllers.getOrPut(mealId){CookingOperationController(mealId,repository,prefs,viewModelScope){refreshCooking(mealId)}}
+
+    internal var cameraUpload by mutableStateOf<CameraUpload?>(null)
+        private set
+
+    internal fun uploadCapturedPhoto(mealId: Long, uri: Uri) {
+        action("照片已上传", refreshBeforeSuccess = false) {
+            val photoId = LocalApi.uploadPhoto(getApplication(), mealId, uri).getLong("id")
+            cameraUpload = CameraUpload(mealId, uri, photoId)
+        }
+    }
+
+    internal fun acknowledgeCameraUpload(upload: CameraUpload) {
+        if (cameraUpload == upload) cameraUpload = null
+    }
 
     private val reads=RefreshQueue(viewModelScope){load()}
     init{KitchenSecrets.configure(app);refresh()}

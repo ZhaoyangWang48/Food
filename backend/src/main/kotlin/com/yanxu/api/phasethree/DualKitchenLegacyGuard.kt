@@ -23,8 +23,7 @@ class DualKitchenLegacyGuard(private val jdbc: JdbcTemplate, private val kitchen
             response.sendError(HttpServletResponse.SC_CONFLICT, "双人厨房请使用协作操作入口")
             return
         }
-        val header = request.getHeader("Authorization")
-        val secret = header?.takeIf { it.startsWith("Bearer ") }?.substring(7)
+        val secret = request.getHeader("X-Yanxu-Kitchen-Secret")
         try { kitchens.memberFor(mealId, secret) } catch (_: Exception) {
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "请先恢复厨房成员身份")
             return

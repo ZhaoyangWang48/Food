@@ -25,8 +25,8 @@ object KitchenSecrets {
             generateKey()
         }
     }
-    private fun prefix() = if (ApiEndpoint.isDefault) ApiEndpoint.restBaseUrl.hashCode().toString() else "server-${ApiEndpoint.scope}"
-    private fun prefs() = app.getSharedPreferences("dual-kitchen-secure", Context.MODE_PRIVATE)
+    private fun prefix() = "${ApiEndpoint.restBaseUrl}|${ApiEndpoint.scopedName("account")}"
+    private fun prefs() = app.getSharedPreferences(ApiEndpoint.scopedName("dual-kitchen-secure"), Context.MODE_PRIVATE)
     fun newSecret(): String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     @Synchronized fun save(name: String, value: String) {
         check(::app.isInitialized) { "厨房身份存储尚未初始化" }

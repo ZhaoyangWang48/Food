@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import com.yanxu.api.ops.WorkspaceRequestContext
 
 data class DishFeedbackInput(val satisfaction: Int? = null, val difficultyNote: String? = null, val actualMinutes: Int? = null, val notes: String? = null)
 data class PersonFeedbackInput(val sentiment: String, val reason: String? = null)
@@ -47,14 +48,14 @@ class FeedbackController(private val feedback: FeedbackService) {
 @Service
 class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealService) {
     @Transactional(readOnly = true)
-    fun history(): List<HistoryView> = jdbc.query("SELECT id FROM meals WHERE status='COMPLETED' ORDER BY id DESC", { rs, _ -> rs.getLong(1) }).map(::detail)
+    fun history(): List<HistoryView> = jdbc.query("SELECT id FROM meals WHERE status='COMPLETED' AND workspace_id=? ORDER BY id DESC", { rs, _ -> rs.getLong(1) }, WorkspaceRequestContext.workspaceId()).map(::detail)
 
     @Transactional(readOnly = true)
     fun summaries(): List<HistorySummaryView> {
         val completedAt = jdbc.query("""SELECT t.meal_id,MAX(t.actual_completed_at) FROM cooking_tasks t
-            JOIN meals m ON m.id=t.meal_id WHERE m.status='COMPLETED' GROUP BY t.meal_id""", { rs, _ ->
+            JOIN meals m ON m.id=t.meal_id WHERE m.status='COMPLETED' AND m.workspace_id=? GROUP BY t.meal_id""", { rs, _ ->
             rs.getLong(1) to rs.getTimestamp(2)?.toLocalDateTime()
-        }).toMap()
+        }, WorkspaceRequestContext.workspaceId()).toMap()
         return meals.listMealSummaries().filter { it.status == "COMPLETED" }.map { meal ->
             HistorySummaryView(meal, completedAt[meal.id], meal.items.size)
         }
@@ -87,10 +88,10 @@ class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealSer
             CookingSnapshot(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getTimestamp(7)?.toLocalDateTime(), rs.getTimestamp(8)?.toLocalDateTime())
         }, mealId)
         val inventory = jdbc.query("""SELECT i.name,m.delta_quantity,m.unit,m.source_type FROM inventory_movements m
-            JOIN ingredients i ON i.id=m.ingredient_id WHERE (m.source_type='COOKING' AND m.source_id=?)
+            JOIN ingredients i ON i.id=m.ingredient_id WHERE m.workspace_id=? AND ((m.source_type='COOKING' AND m.source_id=?)
             OR (m.source_type='PURCHASE' AND m.source_id IN
-                (SELECT pl.id FROM purchase_lines pl JOIN purchase_batches pb ON pb.id=pl.batch_id WHERE pb.meal_id=?))
-            ORDER BY m.id""", { rs, _ -> InventorySnapshot(rs.getString(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4)) }, mealId, mealId)
+                (SELECT pl.id FROM purchase_lines pl JOIN purchase_batches pb ON pb.id=pl.batch_id WHERE pb.meal_id=?)) )
+            ORDER BY m.id""", { rs, _ -> InventorySnapshot(rs.getString(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4)) }, WorkspaceRequestContext.workspaceId(), mealId, mealId)
         val schedules = jdbc.query("SELECT plan_version,mode,solver_status,plan_state,estimated_finish_seconds FROM schedule_plans WHERE meal_id=? ORDER BY plan_version", { rs, _ ->
             ScheduleSnapshot(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5).takeUnless { rs.wasNull() })
         }, mealId)

@@ -25,6 +25,7 @@ import com.yanxu.api.foodcatalog.FoodRequirementOwner
 import com.yanxu.api.foodcatalog.FoodLabelService
 import com.yanxu.api.foodcatalog.FoodLabelInput
 import com.yanxu.api.foodcatalog.FoodLabelView
+import com.yanxu.api.ops.WorkspaceRequestContext
 
 class Conflict(message: String, val code: String? = null, val details: Map<String, Any?> = emptyMap()) : RuntimeException(message)
 
@@ -64,36 +65,37 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
     private val zero = BigDecimal.ZERO
 
     @Transactional(readOnly = true)
-    fun listMeals(): List<MealView> = jdbc.query("SELECT id FROM meals ORDER BY id DESC", { rs, _ -> rs.getLong(1) }).map(::getMeal)
+    fun listMeals(): List<MealView> = jdbc.query("SELECT id FROM meals WHERE workspace_id=? ORDER BY id DESC", { rs, _ -> rs.getLong(1) }, WorkspaceRequestContext.workspaceId()).map(::getMeal)
 
     @Transactional(readOnly = true)
     fun listMealSummaries(): List<MealSummaryView> {
-        val rows = jdbc.query("SELECT id,title,occasion,serve_at,budget_amount,status,version,target_dish_count,cooking_mode FROM meals ORDER BY id DESC", { rs, _ ->
+        val workspaceId = WorkspaceRequestContext.workspaceId()
+        val rows = jdbc.query("SELECT id,title,occasion,serve_at,budget_amount,status,version,target_dish_count,cooking_mode FROM meals WHERE workspace_id=? ORDER BY id DESC", { rs, _ ->
             MealSummaryView(rs.getLong("id"), rs.getString("title"), rs.getString("occasion"), rs.getTimestamp("serve_at")?.toLocalDateTime(),
                 rs.getBigDecimal("budget_amount"), rs.getString("status"), rs.getLong("version"), true, emptyList(), emptyList(),
                 rs.getInt("target_dish_count").takeUnless { rs.wasNull() }, rs.getString("cooking_mode"))
-        })
+        }, workspaceId)
         val people = jdbc.query("""SELECT meal_id,display_name,age_group,participant_key,gender,avatar_mode,avatar_key
-            FROM meal_participants WHERE active=TRUE ORDER BY meal_id,sort_order,id""", { rs, _ ->
+            FROM meal_participants WHERE active=TRUE AND meal_id IN (SELECT id FROM meals WHERE workspace_id=?) ORDER BY meal_id,sort_order,id""", { rs, _ ->
             val age = rs.getString("age_group")
             val gender = Gender.valueOf(rs.getString("gender"))
             val mode = AvatarMode.valueOf(rs.getString("avatar_mode"))
             rs.getLong("meal_id") to ParticipantView(rs.getString("display_name"), age, emptyList(), emptyList(),
                 participantKey = rs.getString("participant_key"), gender = gender, avatarMode = mode,
                 avatarKey = PersonAppearance.resolve(age, gender, mode, rs.getString("avatar_key")))
-        }).groupBy({ it.first }, { it.second })
+        }, workspaceId).groupBy({ it.first }, { it.second })
         val items = jdbc.query("""SELECT mi.meal_id,mi.recipe_id,r.name,mi.servings,mi.locked_item,r.asset_key,mi.id
-            FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id ORDER BY mi.meal_id,mi.id""", { rs, _ ->
+            FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id JOIN meals m ON m.id=mi.meal_id WHERE m.workspace_id=? ORDER BY mi.meal_id,mi.id""", { rs, _ ->
             rs.getLong(1) to MenuItemView(rs.getLong(2), rs.getString(3), rs.getBigDecimal(4), rs.getBoolean(5), rs.getString(6), rs.getLong(7))
-        }).groupBy({ it.first }, { it.second })
+        }, workspaceId).groupBy({ it.first }, { it.second })
         return rows.map { it.copy(participants = people[it.id].orEmpty(), items = items[it.id].orEmpty()) }
     }
 
     @Transactional(readOnly = true)
     fun getMeal(id: Long): MealView {
-        val row = jdbc.query("SELECT id,title,occasion,serve_at,budget_amount,status,version,restrictions_confirmed,target_dish_count,cooking_mode FROM meals WHERE id=?", { rs, _ ->
+        val row = jdbc.query("SELECT id,title,occasion,serve_at,budget_amount,status,version,restrictions_confirmed,target_dish_count,cooking_mode FROM meals WHERE id=? AND workspace_id=?", { rs, _ ->
             MealView(rs.getLong("id"), rs.getString("title"), rs.getString("occasion"), rs.getTimestamp("serve_at")?.toLocalDateTime(), rs.getBigDecimal("budget_amount"), rs.getString("status"), rs.getLong("version"), true, emptyList(), emptyList(), targetDishCount = rs.getInt("target_dish_count").takeUnless { rs.wasNull() }, cookingMode = rs.getString("cooking_mode"))
-        }, id).firstOrNull() ?: throw NoSuchElementException("聚餐 #$id 不存在")
+        }, id, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw NoSuchElementException("聚餐 #$id 不存在")
         val participantRows = jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,profile_id,notes,hometown,cuisine_preferences,flavor_preferences,participant_key,gender,avatar_mode,avatar_key,id FROM meal_participants WHERE meal_id=? AND active=TRUE ORDER BY sort_order,id", { rs, _ ->
             readParticipant(rs) to rs.getLong(14)
         }, id)
@@ -118,7 +120,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         require(input.budgetAmount == null || input.budgetAmount >= zero) { "预算不能为负数" }
         require(input.profileIds.distinct().size == input.profileIds.size) { "参与档案不能重复" }
         require(input.targetDishCount == null || input.targetDishCount in 1..12) { "菜品数量须在1到12之间" }
-        val id = insert("INSERT INTO meals(title,occasion,serve_at,budget_amount,status,restrictions_confirmed,target_dish_count) VALUES(?,?,?,?,?,?,?)", input.title.trim(), input.occasion.trim(), input.serveAt, input.budgetAmount, "DRAFT", true, input.targetDishCount)
+        val id = insert("INSERT INTO meals(title,occasion,serve_at,budget_amount,status,restrictions_confirmed,target_dish_count,workspace_id) VALUES(?,?,?,?,?,?,?,?)", input.title.trim(), input.occasion.trim(), input.serveAt, input.budgetAmount, "DRAFT", true, input.targetDishCount, WorkspaceRequestContext.workspaceId())
         writeParticipants(id, resolveParticipants(id, input.profileIds, input.guests, emptyList(), input.participants))
         market.snapshotDefaults(id)
         return getMeal(id)
@@ -141,11 +143,11 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         return found
     }
 
-    private fun profileSnapshot(profileId: Long): ParticipantView = (jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,notes,hometown,cuisine_preferences,flavor_preferences,gender,avatar_mode,avatar_key FROM person_profiles WHERE id=? AND archived=FALSE", { r, _ ->
+    private fun profileSnapshot(profileId: Long): ParticipantView = (jdbc.query("SELECT display_name,age_group,allergies,dietary_restrictions,notes,hometown,cuisine_preferences,flavor_preferences,gender,avatar_mode,avatar_key FROM person_profiles WHERE id=? AND workspace_id=? AND archived=FALSE", { r, _ ->
         val gender = Gender.valueOf(r.getString(9)); val mode = AvatarMode.valueOf(r.getString(10))
         val dislikes = dislikedIngredients("person_profile_dislikes", "profile_id", profileId)
         ParticipantView(r.getString(1), r.getString(2), split(r.getString(3)), split(r.getString(4)), profileId, r.getString(5).orEmpty(), r.getString(6), split(r.getString(7)), split(r.getString(8)), UUID.randomUUID().toString(), gender, mode, PersonAppearance.resolve(r.getString(2), gender, mode, r.getString(11)), dislikes.map { it.id }, dislikes)
-    }, profileId).firstOrNull() ?: throw NoSuchElementException("档案 #$profileId 不存在")).let { person ->
+    }, profileId, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw NoSuchElementException("档案 #$profileId 不存在")).let { person ->
         val selections = requirementStorage.readProfiles(listOf(profileId))[profileId].orEmpty()
         person.copy(allergySelection = selections["ALLERGY"], dietarySelection = selections["DIETARY_RESTRICTION"])
     }
@@ -334,7 +336,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         val seenFamilies = mutableSetOf<Long>()
         input.items.forEach { item ->
             require(item.servings > zero) { "菜品份量必须大于零" }
-            val recipe = jdbc.query("SELECT status,COALESCE(parent_recipe_id,id) AS family_id FROM recipes WHERE id=?", { rs, _ -> rs.getString(1) to rs.getLong(2) }, item.recipeId).firstOrNull() ?: throw NoSuchElementException("菜谱 #${item.recipeId} 不存在")
+            val recipe = jdbc.query("SELECT status,COALESCE(parent_recipe_id,id) AS family_id FROM recipes WHERE id=? AND (workspace_id=? OR catalog_origin='BUILTIN')", { rs, _ -> rs.getString(1) to rs.getLong(2) }, item.recipeId, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw NoSuchElementException("菜谱 #${item.recipeId} 不存在")
             require(recipe.first == "USABLE") { "只能选择已发布的菜谱 #${item.recipeId}" }
             require(seenFamilies.add(recipe.second)) { "同一道菜的不同版本不能重复加入菜单，请保留一个版本" }
             validateRestrictions(mealId, item.recipeId)
@@ -363,9 +365,9 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
     }
 
     @Transactional(readOnly = true)
-    fun inventory(): List<InventoryView> = jdbc.query("SELECT i.id,i.name,i.category,COALESCE(b.quantity,0),i.base_unit,i.asset_key FROM ingredients i LEFT JOIN inventory_balances b ON b.ingredient_id=i.id ORDER BY i.category,i.name", { rs, _ ->
+    fun inventory(): List<InventoryView> = jdbc.query("SELECT i.id,i.name,i.category,COALESCE(b.quantity,0),i.base_unit,i.asset_key FROM ingredients i LEFT JOIN inventory_balances b ON b.ingredient_id=i.id AND b.workspace_id=? ORDER BY i.category,i.name", { rs, _ ->
         InventoryView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4), rs.getString(5), rs.getString(6))
-    })
+    }, WorkspaceRequestContext.workspaceId())
 
     @Transactional
     fun adjustInventory(input: InventoryAdjustInput): InventoryView {
@@ -375,7 +377,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         require(input.note.isNotBlank()) { "请填写调整原因" }
         val ingredient = jdbc.query("SELECT name,category,base_unit FROM ingredients WHERE id=?", { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getString(3)) }, input.ingredientId).firstOrNull() ?: throw NoSuchElementException("食材 #${input.ingredientId} 不存在")
         val current = ledger.lockIngredients(listOf(input.ingredientId)).getValue(input.ingredientId)
-        val previous = jdbc.query("SELECT delta_quantity,source_type,note FROM inventory_movements WHERE operation_key=? AND ingredient_id=? FOR UPDATE", { rs, _ -> Triple(rs.getBigDecimal(1), rs.getString(2), rs.getString(3)) }, input.operationKey, input.ingredientId).firstOrNull()
+        val previous = jdbc.query("SELECT delta_quantity,source_type,note FROM inventory_movements WHERE operation_key=? AND ingredient_id=? AND workspace_id=? FOR UPDATE", { rs, _ -> Triple(rs.getBigDecimal(1), rs.getString(2), rs.getString(3)) }, input.operationKey, input.ingredientId, WorkspaceRequestContext.workspaceId()).firstOrNull()
         if (previous != null) {
             if (previous.first.compareTo(input.deltaQuantity) != 0 || previous.second != "ADJUSTMENT" || previous.third != input.note.trim()) throw Conflict("操作标识已被用于其他库存调整", "OPERATION_KEY_REUSED")
             return InventoryView(input.ingredientId, ingredient.first, ingredient.second, current, ingredient.third)
@@ -392,10 +394,23 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         val batch = batches.firstOrNull() ?: return ShoppingView(null, "NONE", emptyList(), null, 0, meal.budgetAmount, null, mealVersion = meal.version)
         // A read-only projection follows shared stock without mutating other meals or acquiring their locks.
         val shortages = if (meal.status in editableStates) try { demand(mealId).mapValues { (id, quantity) -> quantity.subtract(balance(id)).max(zero) } } catch (_: IllegalArgumentException) { emptyMap() } else emptyMap()
-        val lines = shoppingLines("pl.batch_id=? AND pl.is_current=TRUE ORDER BY i.category,i.name", batch.first, meal).map { line ->
+        val manualEstimateIds = jdbc.query("SELECT id FROM purchase_lines WHERE batch_id=? AND is_current=TRUE AND estimated_manually=TRUE", { rs, _ -> rs.getLong(1) }, batch.first).toSet()
+        val pendingLines = shoppingLines("pl.batch_id=? AND pl.is_current=TRUE ORDER BY i.category,i.name", batch.first, meal).map { line ->
             val remaining = shortages[line.ingredientId] ?: zero
             line.copy(requestedQuantity = remaining, suggestedPurchaseQuantity = (line.boughtQuantity ?: zero).add(remaining))
         }.filter { it.requestedQuantity > zero }
+        val lines = if (pendingLines.isEmpty()) pendingLines else {
+            val context = market.mealContext(mealId)
+            val quotes = market.priceList(context.regionCode, context.channel).items.associateBy { it.ingredientId }
+            pendingLines.map { line ->
+                val quote = quotes[line.ingredientId]?.takeIf { it.baseUnit == line.unit && it.unitPrice != null }
+                if (line.id in manualEstimateIds) line else line.copy(
+                    estimatedUnitPrice = quote?.unitPrice,
+                    priceSource = quote?.sourceName,
+                    priceUpdatedAt = quote?.observedAt?.atStartOfDay(),
+                )
+            }
+        }
         val projectedStatus = if (lines.isNotEmpty()) "OPEN" else "COMPLETED"
         val purchasedLines = shoppingLines("pb.meal_id=? AND pl.checked_item=TRUE AND pl.bought_quantity>0 ORDER BY pb.id DESC,i.category,i.name", mealId, meal)
         val missingPrices = lines.count { it.estimatedUnitPrice == null }
@@ -550,7 +565,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         require(meal.status == "READY") { "菜单与采购尚未完成" }
         val activePlan = jdbc.query("SELECT active_plan_id FROM meals WHERE id=?", { rs, _ -> rs.getLong(1).takeUnless { rs.wasNull() } }, mealId).firstOrNull()
         require(activePlan != null) { "请先生成并确认烹饪排程" }
-        val kitchen = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) }).firstOrNull() ?: throw IllegalArgumentException("请先配置厨房设备")
+        val kitchen = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs WHERE workspace_id=? ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) }, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw IllegalArgumentException("请先配置厨房设备")
         val plannedKitchen = jdbc.queryForObject("SELECT kitchen_snapshot FROM schedule_plans WHERE id=?", String::class.java, activePlan)
         if (plannedKitchen != kitchen.snapshot()) throw Conflict("厨房设备已变化，请重新排程后开始")
         val reviewedMeal = getMeal(mealId)
@@ -691,7 +706,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             else -> stockReason
         }
         val activePlan = jdbc.query("SELECT sp.kitchen_snapshot FROM meals m JOIN schedule_plans sp ON sp.id=m.active_plan_id AND sp.plan_state='ACTIVE' WHERE m.id=?", { rs, _ -> rs.getString(1) }, meal.id).firstOrNull()
-        val kitchen = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1),rs.getInt(2),rs.getInt(3),rs.getInt(4),rs.getInt(5)) }).firstOrNull()
+        val kitchen = jdbc.query("SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs WHERE workspace_id=? ORDER BY id LIMIT 1", { rs, _ -> KitchenCapacity(rs.getInt(1),rs.getInt(2),rs.getInt(3),rs.getInt(4),rs.getInt(5)) }, WorkspaceRequestContext.workspaceId()).firstOrNull()
         val startReason = when {
             meal.status != "READY" -> if (meal.status == "COOKING") "本餐已经开始制作" else planReason ?: "请先备齐食材"
             planReason != null -> planReason
@@ -769,7 +784,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
     private data class PurchaseEditRow(val ingredientId: Long, val unit: String, val bought: BigDecimal, val price: BigDecimal?, val version: Long, val batchId: Long, val batchStatus: String)
     private data class CurrentShoppingLine(val id: Long, val ingredient: Long, val requested: BigDecimal, val current: Boolean, val bought: BigDecimal, val manualEstimate: Boolean)
 
-    private fun balance(id: Long): BigDecimal = jdbc.query("SELECT quantity FROM inventory_balances WHERE ingredient_id=?", { rs, _ -> rs.getBigDecimal(1) }, id).firstOrNull() ?: zero
+    private fun balance(id: Long): BigDecimal = jdbc.query("SELECT quantity FROM inventory_balances WHERE ingredient_id=? AND workspace_id=?", { rs, _ -> rs.getBigDecimal(1) }, id, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: zero
     private fun lockedMeal(id: Long): LockedMeal = jdbc.query("SELECT status,version,restrictions_confirmed,start_operation_key FROM meals WHERE id=? FOR UPDATE", { rs, _ -> LockedMeal(rs.getString(1), rs.getLong(2), rs.getBoolean(3), rs.getString(4)) }, id).firstOrNull() ?: throw NoSuchElementException("聚餐 #$id 不存在")
     private fun insert(sql: String, vararg values: Any?): Long { val holder = GeneratedKeyHolder(); jdbc.update({ connection -> connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS).apply { values.forEachIndexed { index, value -> setObject(index + 1, value) } } }, holder); return requireNotNull(holder.key).toLong() }
     private fun split(value: String?) = value.orEmpty().split('|').map(String::trim).filter(String::isNotBlank)

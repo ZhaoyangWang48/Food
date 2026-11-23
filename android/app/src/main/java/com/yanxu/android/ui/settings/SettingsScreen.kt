@@ -23,8 +23,13 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 /** The root lists destinations; forms and diagnostic output live on their own pages. */
-@Composable fun SettingsScreen(vm:FoodViewModel,onNavigate:(String)->Unit={},onMarket:()->Unit){
+@Composable fun SettingsScreen(vm:FoodViewModel,accountName:String="本地账号",onLogout:()->Unit={},onExpired:()->Unit={},onNavigate:(String)->Unit={},onMarket:()->Unit={}){
     FarmPage {
+        SettingsGroup("账号") {
+            FarmRow("当前账号：$accountName", Glyph.People, onExpired, "会话无效时重新验证")
+            HorizontalDivider(color=FarmColors.Border)
+            FarmRow("退出登录", Glyph.Info, onLogout, "清除本机登录状态")
+        }
         SettingsGroup("常用资料") {
             FarmRow("人员档案", Glyph.People, { onNavigate("profiles") })
             HorizontalDivider(color=FarmColors.Border)

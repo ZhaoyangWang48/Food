@@ -32,23 +32,29 @@ fun ScheduleScreen(
     val state = vm.state
     val meal = state.meal ?: return
     val active = state.schedule?.takeIf { it.state == "ACTIVE" }
-    var mode by rememberSaveable(meal.id) { mutableStateOf(active?.mode ?: SingleStrategy.SIMPLE.name) }
+    var mode by rememberSaveable(meal.id) { mutableStateOf<String?>(null) }
     var proposalId by rememberSaveable(meal.id) { mutableStateOf<Long?>(null) }
     var proposal by remember(meal.id) { mutableStateOf<ScheduleData?>(null) }
     var proposalError by remember(meal.id) { mutableStateOf<String?>(null) }
     var retry by remember(meal.id) { mutableIntStateOf(0) }
-    var confirm by rememberSaveable(meal.id) { mutableStateOf(false) }
     var showSteps by rememberSaveable(meal.id, proposalId) { mutableStateOf(false) }
-    var showStrategy by rememberSaveable(meal.id) { mutableStateOf(false) }
+    var showStrategy by rememberSaveable(meal.id) { mutableStateOf<String?>(null) }
     var showOptions by rememberSaveable(meal.id) { mutableStateOf(false) }
-    var generatingFrom by remember(meal.id) { mutableStateOf<String?>(null) }
+    var arranging by remember(meal.id) { mutableStateOf(false) }
 
     LaunchedEffect(state.submitting) {
-        if (!state.submitting) generatingFrom = null
+        if (!state.submitting) arranging = false
     }
 
-    LaunchedEffect(meal.id, proposalId, retry) {
+    LaunchedEffect(meal.id, proposalId, retry, active?.planId) {
         val id = proposalId ?: return@LaunchedEffect
+        if (active?.planId == id) {
+            proposal = null
+            proposalId = null
+            proposalError = null
+            mode = null
+            return@LaunchedEffect
+        }
         if (proposal?.planId == id) return@LaunchedEffect
         proposalError = null
         try {
@@ -56,7 +62,6 @@ fun ScheduleScreen(
             if (proposal?.state == "ACTIVE") {
                 proposal = null
                 proposalId = null
-                confirm = false
                 vm.refresh()
             }
         } catch (e: CancellationException) {
@@ -69,43 +74,51 @@ fun ScheduleScreen(
         }
     }
 
-    val strategy = SingleStrategy.entries.find { it.name == mode } ?: SingleStrategy.SIMPLE
-    fun generate(source: String) {
-        if (state.submitting) return
-        generatingFrom = source
-        vm.action("做饭安排已准备好") {
-            val generated = vm.repository.propose(meal, strategy.name)
+    val candidate = proposal
+    val canPropose = meal.cookingMode != "DUAL" && meal.status in setOf("READY", "COOKING")
+    val restoring = proposalId != null && candidate == null && proposalError == null
+    val strategy = SingleStrategy.entries.find { it.name == (mode ?: active?.mode) }
+    var prompted by rememberSaveable(meal.id) { mutableStateOf(false) }
+    LaunchedEffect(meal.id, canPropose, active?.planId, state.loading) {
+        if (canPropose && !state.loading && active == null && mode == null && !prompted) {
+            prompted = true
+            showStrategy = ""
+        }
+    }
+    fun arrange() {
+        val choice = strategy ?: return
+        if (mode == null || state.submitting || arranging) return
+        arranging = true
+        vm.action("做饭安排已确认") {
+            val reusable = proposal?.takeIf { it.isFeasible() && it.mode == choice.name && it.mealVersion == meal.version }
+            val generated = reusable ?: vm.repository.propose(meal, choice.name)
             proposal = generated
             proposalId = generated.planId
             proposalError = null
             showSteps = false
+            if (!generated.isFeasible()) throw IllegalStateException("暂时排不开这一餐。可以换种安排，或调整菜单和厨具。")
+            vm.repository.adopt(generated)
+            proposal = null
+            proposalId = null
+            mode = null
         }
     }
 
-    val candidate = proposal
-    val canPropose = meal.status in setOf("READY", "COOKING")
-    val restoring = proposalId != null && candidate == null && proposalError == null
-    val adoptable = candidate?.isFeasible() == true && candidate.mealVersion == meal.version && candidate.mode == strategy.name
     val footer: (@Composable () -> Unit)? = when {
         meal.cookingMode == "DUAL" -> { { FarmButton("进入双人厨房", dual, icon = Glyph.People) } }
         !canPropose -> null
-        state.submitting && generatingFrom == "footer" -> { { FarmButton("安排这一餐", {}, Modifier.testTag("schedule-generate"), busy = true, icon = Glyph.Clock) } }
-        adoptable -> { { FarmButton("确认采用", { confirm = true }, Modifier.testTag("schedule-adopt"), enabled = !state.submitting, icon = Glyph.Check) } }
-        (candidate ?: active)?.mode?.let { it != strategy.name } == true -> { { FarmButton("请先按新策略重新生成", {}, enabled = false, icon = Glyph.Refresh) } }
-        candidate == null && active != null && active.mode == strategy.name -> { { FarmButton("进入做饭空间", enter, enabled = !state.submitting, icon = Glyph.Arrow) } }
+        active != null && mode == null -> { { FarmButton("进入做饭空间", enter, enabled = !state.submitting, icon = Glyph.Arrow) } }
+        mode == null -> { { FarmButton("选择安排", { showStrategy = "" }, enabled = !state.submitting, icon = Glyph.Clock) } }
         else -> { {
-            FarmButton(
-                if (candidate != null || active != null) "按此策略重新生成" else if (meal.status == "COOKING") "重新安排后续" else "安排这一餐",
-                { generate("footer") }, Modifier.testTag("schedule-generate"),
-                enabled = !restoring && !state.submitting, icon = Glyph.Clock,
-            )
+            FarmButton(if (active == null) "安排这一餐" else "重新安排后续", ::arrange,
+                Modifier.testTag("schedule-generate"), enabled = !restoring && !state.submitting,
+                busy = arranging && state.submitting, icon = Glyph.Clock)
         } }
     }
     FarmPage(footer = footer) {
         Text(meal.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         state.error?.let { Notice(it, vm::refresh) }
         if (meal.cookingMode == "DUAL") {
-            Text("双人任务和交接在共同厨房处理。", color = FarmColors.Quiet)
             return@FarmPage
         }
         if (!canPropose) Notice("请先确认菜单并备齐食材，再制定排程。")
@@ -132,7 +145,6 @@ fun ScheduleScreen(
             if (candidate != null) {
                 when {
                     candidate.mealVersion != meal.version -> Notice("提案已过期，请重新生成并核对。")
-                    candidate.mode != strategy.name -> Text("当前显示的是上一种策略的安排，请按新策略重新生成。", color = FarmColors.Quiet)
                     !candidate.isFeasible() -> Text(
                         if (candidate.solver == "INFEASIBLE") "请检查菜谱依赖与厨具数量。" else "尚未找到可采用的计划，可以重新生成。",
                         color = FarmColors.Quiet,
@@ -150,7 +162,7 @@ fun ScheduleScreen(
                 Artwork(Art.PrepareTools, Modifier.size(144.dp).align(Alignment.CenterHorizontally))
                 Text(if (meal.serveAt.isBlank()) "食材已备齐，来安排做饭" else "开饭目标 ${displayTime(meal.serveAt)}",
                     style = MaterialTheme.typography.titleLarge)
-                Text("${meal.items.size} 道菜 · ${strategy.label}", color = FarmColors.Quiet, style = MaterialTheme.typography.bodyLarge)
+                Text("${meal.items.size} 道菜", color = FarmColors.Quiet, style = MaterialTheme.typography.bodyLarge)
             }
         }
         if (restoring) BusyState()
@@ -158,38 +170,45 @@ fun ScheduleScreen(
             if (proposalId != null) Notice(message) { retry++ } else Notice(message)
         }
         if (canPropose) {
-            FarmExpandable("选择安排", Glyph.Clock, showStrategy, { showStrategy = !showStrategy }, strategy.label) {
-                SingleStrategy.entries.forEach { choice ->
-                    FarmChoice(choice.label, choice == strategy, {
-                        if (!state.submitting && choice != strategy) {
-                            mode = choice.name
-                            proposalError = null
-                        }
-                    }, Modifier.fillMaxWidth())
-                    if (choice == strategy) Text(choice.summary, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
-                }
-                if (candidate == null && active != null && active.mode != strategy.name) {
-                    Text("当前显示的是已采用的安排，请按新策略重新生成。", color = FarmColors.Quiet)
-                }
-                if (active != null || candidate != null) {
-                    FarmButton("按此策略重新生成", { generate("strategy") }, primary = false,
-                        enabled = !state.submitting, busy = state.submitting && generatingFrom == "strategy", icon = Glyph.Refresh)
-                }
-            }
+            if (strategy != null) Text("安排方式：" + strategy.label, style = MaterialTheme.typography.bodyLarge)
+            if (strategy != null || active != null) FarmRow(
+                if (active == null) "更换安排方式" else "重新选择安排方式", Glyph.Clock,
+                { showStrategy = strategy?.name ?: "" }, enabled = !state.submitting,
+            )
         }
         if (meal.status == "READY" || shown != null) {
             FarmExpandable("更多安排", Glyph.List, showOptions, { showOptions = !showOptions }) {
                 if (meal.status == "READY") FarmRow("开启双人厨房", Glyph.People, dual, enabled = !state.submitting)
-                if (active != null && candidate != null) FarmRow("进入做饭空间", Glyph.Kitchen, enter, enabled = !state.submitting)
+                if (active != null && mode != null) FarmRow("进入做饭空间", Glyph.Kitchen, enter, enabled = !state.submitting)
             }
         }
     }
-    if (confirm && candidate != null) {
-        ConfirmDialog(
-            "就按这个安排做？", "确认后按「${strategy.label}」开始准备，已完成的步骤会保留。", "确认采用",
-            state.submitting, { confirm = false },
-            { vm.action("做饭安排已确认", onSuccess = { confirm = false; proposal = null; proposalId = null }) { vm.repository.adopt(candidate) } },
-            error = state.error,
+    if (canPropose && showStrategy != null) {
+        AlertDialog(
+            onDismissRequest = { showStrategy = null },
+            title = { Text("选择安排") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SingleStrategy.entries.forEach { choice ->
+                        FarmChoice(choice.label, showStrategy == choice.name, { showStrategy = choice.name }, Modifier.fillMaxWidth())
+                        if (showStrategy == choice.name) Text(choice.summary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !showStrategy.isNullOrBlank(), onClick = {
+                    val selected = showStrategy
+                    if (candidate?.mode != selected) {
+                        proposal = null
+                        proposalId = null
+                        proposalError = null
+                    }
+                    mode = selected
+                    showStrategy = null
+                }) { Text("选好") }
+            },
+            dismissButton = { TextButton(onClick = { showStrategy = null }) { Text("取消") } },
+            containerColor = FarmColors.Surface,
         )
     }
 }
@@ -222,7 +241,7 @@ private fun RehearsalEntry(meal: MealData, plan: ScheduleData, preview: (Long) -
         else -> null
     }
     if (reason == null) FarmButton("开饭彩排", { preview(id) }, primary = false, enabled = !busy, icon = Glyph.Clock)
-    else Text(reason, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+    else if (plan.state == "PROPOSED" && plan.mealVersion != meal.version) Text("请重新安排后再彩排。", color = FarmColors.Quiet)
 }
 
 @Composable

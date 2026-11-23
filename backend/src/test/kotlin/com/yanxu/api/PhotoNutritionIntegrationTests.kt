@@ -54,6 +54,26 @@ class PhotoNutritionIntegrationTests @Autowired constructor(
     }
 
     @Test
+    fun anotherWorkspaceCannotReadOrDeletePhoto() {
+        val meal = meals.createMeal(MealInput("私有照片隔离", "家庭"))
+        val storage = MemoryPhotos()
+        val photos = PhotoService(jdbc, meals, storage)
+        val bytes = ByteArrayOutputStream().also {
+            ImageIO.write(BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB), "jpg", it)
+        }.toByteArray()
+        val photo = photos.upload(meal.id, MockMultipartFile("file", "private.jpg", "image/jpeg", bytes))
+        com.yanxu.api.ops.WorkspaceRequestContext.install(com.yanxu.api.ops.WorkspaceIdentity(999999, 999999))
+        try {
+            assertThrows(NoSuchElementException::class.java) { photos.download(meal.id, photo.id) }
+            assertThrows(NoSuchElementException::class.java) { photos.delete(meal.id, photo.id) }
+            assertEquals(1, storage.values.size)
+        } finally {
+            com.yanxu.api.ops.WorkspaceRequestContext.install(null)
+        }
+        assertTrue(photos.download(meal.id, photo.id).second.isNotEmpty())
+    }
+
+    @Test
     fun photoAnalysisNeedsHumanConfirmationAndUnknownNutritionStaysUnknown() {
         val recipeId = jdbc.queryForObject("SELECT id FROM recipes WHERE name='蒸南瓜' AND status='USABLE' ORDER BY version_number DESC, id DESC LIMIT 1", Long::class.java)!!
         val ingredientId = jdbc.queryForObject("SELECT id FROM ingredients WHERE name='南瓜'", Long::class.java)!!

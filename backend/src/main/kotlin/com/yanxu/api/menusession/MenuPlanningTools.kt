@@ -257,6 +257,7 @@ class MenuPlanningTools(
         val basis = cost.lines.mapNotNull { line -> line.sourceName?.let { source -> "$source · ${line.observedAt ?: "日期未提供"}" } }.distinct()
         if (cost.missingIngredientIds.isNotEmpty()) warnings += "${cost.missingIngredientIds.size} 项食材缺少匹配地区/渠道的有效参考价；展示的是已知小计"
         val missingPurchase = cost.lines.count { (it.unitPrice == null && it.purchaseQuantity > BigDecimal.ZERO) || it.status == "UNIT_UNMATCHED" }
+        val quotedPurchase = cost.lines.count { it.purchaseQuantity > BigDecimal.ZERO && it.purchaseCost != null }
         val budgetExceeded = state.answers.budgetAmount?.let { budget -> when {
             cost.knownPurchaseCost > budget -> true
             missingPurchase > 0 -> null
@@ -279,7 +280,7 @@ class MenuPlanningTools(
         warnings += "时间为当前菜谱与厨房的准备阶段预估；正式排程在备妥后生成，份量变化不等于烹饪时间线性变化"
         val review = MenuReview(blockers.isEmpty(), blockers.distinct(), warnings.distinct(), cost.knownUsageCost, cost.knownPurchaseCost,
             cost.missingIngredientIds.size, basis, state.answers.budgetAmount, budgetExceeded, result?.status ?: "NOT_EVALUATED",
-            result?.finishSeconds, active, meal.participants.size, state.answers.availableMinutes, timeExceeded, missingPurchase)
+            result?.finishSeconds, active, meal.participants.size, state.answers.availableMinutes, timeExceeded, missingPurchase, quotedPurchase)
         val signature = digest(ctx.recipes.sortedBy { it.id }.joinToString("|") { "${it.id}:${it.version}:${it.recordVersion}" })
         val candidates = ranked(state, ctx).take(50).map { recipe -> recipe.card(
             state.items.firstOrNull { it.recipeId == recipe.id } ?: MenuDraftItem(recipe.id, BigDecimal(meal.participants.size.takeIf { it > 0 } ?: 2), reason = if (ctx.restrictionProblems.isEmpty()) "按人员限制与厨房设备自动筛选" else "按已识别条件筛选；尚未识别的限制仍需补充")).copy(warnings = ctx.softWarnings.filter { it.recipeId == recipe.id }) }

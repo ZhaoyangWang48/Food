@@ -19,9 +19,14 @@ class ApiException(val status:Int,message:String,val code:String?=null):IllegalS
 /** Debug API endpoint is configurable at build time; HTTP is allowed only in debug. */
 object LocalApi {
     private val baseUrl = ApiEndpoint.restBaseUrl
+    @Volatile private var accountToken: String? = null
+    fun setAccountSession(token: String?) { accountToken = token }
+    internal fun accountTokenForSocket(): String? = accountToken
     private val client=OkHttpClient.Builder()
         .connectTimeout(8,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+
+    private val purchaseVisionClient by lazy { client.newBuilder().callTimeout(42, TimeUnit.SECONDS).readTimeout(38, TimeUnit.SECONDS).build() }
 
     suspend fun objectRequest(method: String, path: String, body: JSONObject? = null, secret: String? = null): JSONObject =
         request(method, path, body, secret) as JSONObject
@@ -31,12 +36,12 @@ object LocalApi {
     /** Probe a candidate without credentials and without switching the active transport. */
     suspend fun checkConnection(candidate: String) = withContext(Dispatchers.IO) {
         val url = ApiEndpoint.normalize(candidate)
-        val request = Request.Builder().url("$url/kitchens").header("Accept", "application/json").get().build()
+        val request = Request.Builder().url(url.removeSuffix("/api/v1") + "/api/status").header("Accept", "application/json").get().build()
         recoverInterruptedRead("GET", { client.connectionPool.evictAll() }) {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw ApiException(response.code, "服务返回 HTTP ${response.code}，请检查地址和服务")
                 val text = response.body.string()
-                try { JSONArray(text) } catch (_: Exception) { throw IllegalStateException("地址可以访问，但响应不是宴序服务，请检查端口") }
+                try { JSONObject(text).getString("status") == "ready" } catch (_: Exception) { throw IllegalStateException("地址可以访问，但响应不是宴序服务，请检查端口") }
             }
         }
         Unit
@@ -59,7 +64,8 @@ object LocalApi {
         val body=MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file","meal-photo",bytes.toRequestBody(mime.toMediaType())).build()
         val builder=Request.Builder().url("$baseUrl/meals/$mealId/photos").post(body)
-        KitchenSecrets.secretFor(mealId)?.let{builder.header("Authorization","Bearer $it")}
+        accountToken?.let { builder.header("Authorization", "Bearer $it") }
+        KitchenSecrets.secretFor(mealId)?.let { builder.header("X-Yanxu-Kitchen-Secret", it) }
         val request=builder.build()
         client.newCall(request).execute().use{response->
             val text=response.body.string()
@@ -68,10 +74,39 @@ object LocalApi {
         }
     }
 
+    suspend fun analyzePurchasePhoto(context: Context, mealId: Long, lineId: Long, uri: Uri): JSONObject =
+        withContext(Dispatchers.IO) {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(out.size() + count <= 2 * 1024 * 1024) { "照片超过 2 MB，请重新拍摄。" }
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray()
+            } ?: error("无法读取拍摄的照片")
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("file", "purchase.jpg", bytes.toRequestBody("image/jpeg".toMediaType())).build()
+            val request = Request.Builder()
+                .url(baseUrl + "/meals/" + mealId + "/shopping/lines/" + lineId + "/appearance")
+                .header("Accept", "application/json").post(body)
+            accountToken?.let { request.header("Authorization", "Bearer " + it) }
+            KitchenSecrets.secretFor(mealId)?.let { request.header("X-Yanxu-Kitchen-Secret", it) }
+            purchaseVisionClient.newCall(request.build()).execute().use { response ->
+                val text = response.body.string()
+                if (!response.isSuccessful) throw ApiException(response.code,
+                    serverErrorMessage(text).ifBlank { "采购照片分析暂时不可用，请稍后再试。" })
+                JSONObject(text)
+            }
+        }
+
     /** Private image bytes use the same transport and remain bounded like uploads. */
     suspend fun photoBytes(mealId:Long,photoId:Long):ByteArray = withContext(Dispatchers.IO){
         val builder=Request.Builder().url("$baseUrl/meals/$mealId/photos/$photoId").get()
-        KitchenSecrets.secretFor(mealId)?.let{builder.header("Authorization","Bearer $it")}
+        accountToken?.let { builder.header("Authorization", "Bearer $it") }
+        KitchenSecrets.secretFor(mealId)?.let { builder.header("X-Yanxu-Kitchen-Secret", it) }
         val request=builder.build()
         recoverInterruptedRead("GET", { client.connectionPool.evictAll() }) {
             client.newCall(request).execute().use{response->
@@ -95,10 +130,14 @@ object LocalApi {
         val mealId = Regex("^/meals/([0-9]+)(?:/|$)").find(path)?.groupValues?.get(1)?.toLongOrNull()
         val credential = secret ?: mealId?.let { KitchenSecrets.secretFor(it) }
         val builder=Request.Builder().url(baseUrl+path).header("Accept","application/json").method(method,payload)
-        if(credential!=null)builder.header("Authorization","Bearer $credential")
+        accountToken?.let { builder.header("Authorization", "Bearer $it") }
+        if (secret != null) builder.header("X-Yanxu-Kitchen-Secret", secret)
+        else if (credential != null && mealId != null) builder.header("X-Yanxu-Kitchen-Secret", credential)
         val request=builder.build()
+        val transport = if (method == "POST" && Regex("^/meals/[0-9]+/photos/[0-9]+/analyze$").matches(path))
+            purchaseVisionClient else client
         recoverInterruptedRead(method, { client.connectionPool.evictAll() }) {
-            client.newCall(request).execute().use{response->
+            transport.newCall(request).execute().use{response->
                 val text=response.body.string()
                 if(!response.isSuccessful)throw ApiException(response.code,serverErrorMessage(text).ifBlank{"服务暂时不可用 HTTP ${response.code}"},
                     runCatching{JSONObject(text).str("code").ifBlank{null}}.getOrNull())

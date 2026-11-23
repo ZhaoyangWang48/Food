@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,7 +48,24 @@ class MealTicketActivity:ComponentActivity() {
         ApiEndpoint.initialize(applicationContext)
         KitchenSecrets.configure(applicationContext)
         val mealId=intent.getLongExtra("mealId",-1)
-        setContent{Theme{TicketScreen(mealId){finish()}}}
+        setContent{Theme{FarmPage{BusyState()}}}
+        lifecycleScope.launch {
+            try {
+                val store=AccountSessionStore(applicationContext)
+                val token=store.load() ?: throw ApiException(401,"请先登录宴序账号。")
+                val session=AccountApi().restore(token)
+                ApiEndpoint.setAccountScope(session.account.id)
+                LocalApi.setAccountSession(session.token)
+                setContent{Theme{TicketScreen(mealId){finish()}}}
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                LocalApi.setAccountSession(null)
+                setContent{Theme{FarmPage{
+                    Notice("登录状态已失效，请返回宴序重新登录。")
+                    ActionButton("返回",{finish()},primary=false)
+                }}}
+            }
+        }
     }
     companion object {fun open(context:Context,mealId:Long){context.startActivity(Intent(context,MealTicketActivity::class.java).putExtra("mealId",mealId))}}
 

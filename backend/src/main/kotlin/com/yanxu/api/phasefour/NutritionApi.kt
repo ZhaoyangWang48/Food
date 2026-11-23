@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
 import java.math.RoundingMode
+import com.yanxu.api.ops.WorkspaceRequestContext
 
 data class NutrientInput(
     val sourceSystem: String,
@@ -79,7 +80,7 @@ class NutritionService(private val jdbc: JdbcTemplate) {
 
     @Transactional(readOnly = true)
     fun recipe(recipeId: Long, consumedServings: BigDecimal? = null): RecipeNutritionView {
-        val recipe = jdbc.query("SELECT name,servings FROM recipes WHERE id=?", { rs, _ -> rs.getString(1) to rs.getBigDecimal(2) }, recipeId)
+        val recipe = jdbc.query("SELECT name,servings FROM recipes WHERE id=? AND (workspace_id=? OR catalog_origin='BUILTIN')", { rs, _ -> rs.getString(1) to rs.getBigDecimal(2) }, recipeId, WorkspaceRequestContext.workspaceId())
             .firstOrNull() ?: throw NoSuchElementException("菜谱不存在")
         val servings = consumedServings ?: recipe.second
         require(servings > BigDecimal.ZERO && servings <= BigDecimal(1000)) { "食用份数无效" }

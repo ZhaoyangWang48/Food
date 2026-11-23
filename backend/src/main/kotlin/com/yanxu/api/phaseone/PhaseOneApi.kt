@@ -10,6 +10,7 @@ import com.yanxu.api.foodcatalog.FoodCatalogService
 import com.yanxu.api.foodcatalog.FoodRequirementSelection
 import com.yanxu.api.foodcatalog.FoodRequirementOwner
 import com.yanxu.api.foodcatalog.FoodRequirementStorage
+import com.yanxu.api.ops.WorkspaceRequestContext
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.orm.ObjectOptimisticLockingFailureException
@@ -63,7 +64,7 @@ data class RecipeVersionSummary(val id: Long, val name: String, val versionNumbe
 @RequestMapping("/api/v1")
 class PhaseOneController(private val profiles: PersonProfileRepository, private val kitchens: KitchenConfigRepository, private val ingredients: IngredientRepository, private val recipes: RecipeRepository, private val catalog: FoodCatalogService, private val requirementStorage: FoodRequirementStorage) {
     @GetMapping("/profiles") @Transactional(readOnly = true) fun listProfiles(): List<ProfileResponse> {
-        val people = profiles.findAllByArchivedFalseOrderByDisplayNameAsc()
+        val people = profiles.findAllByWorkspaceIdAndArchivedFalseOrderByDisplayNameAsc(WorkspaceRequestContext.workspaceId())
         val requirements = requirementStorage.readProfiles(people.mapNotNull { it.id })
         return people.map { it.toResponse(requirements[it.id].orEmpty()) }
     }
@@ -71,7 +72,7 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
         catalog.lockRelease()
         val allergy = request.allergySelection?.let { catalog.prepareRequirement("ALLERGY", it) } ?: catalog.prepareLegacy(request.allergies)
         val dietary = request.dietarySelection?.let { catalog.prepareRequirement("DIETARY_RESTRICTION", it) } ?: catalog.prepareLegacy(request.dietaryRestrictions)
-        val person = PersonProfile().applyRequest(request, ingredients).apply { allergies = join(allergy.legacyValues); dietaryRestrictions = join(dietary.legacyValues) }
+        val person = PersonProfile().applyRequest(request, ingredients).apply { workspaceId = WorkspaceRequestContext.workspaceId(); allergies = join(allergy.legacyValues); dietaryRestrictions = join(dietary.legacyValues) }
         profiles.saveAndFlush(person)
         val owner = FoodRequirementOwner.Profile(requireNotNull(person.id))
         requirementStorage.replace(owner, "ALLERGY", allergy, "PROFILE_SAVE")
@@ -80,7 +81,8 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
     }
     @PutMapping("/profiles/{id}") @Transactional fun updateProfile(@PathVariable id: Long, @Valid @RequestBody request: ProfileRequest): ProfileResponse {
         catalog.lockRelease()
-        val person = profiles.findById(id).orElseThrow { missing("档案", id) }.also { checkVersion(it.version, request.expectedVersion) }
+        val person = profiles.findByIdAndWorkspaceId(id, WorkspaceRequestContext.workspaceId()) ?: throw missing("档案", id)
+        checkVersion(person.version, request.expectedVersion)
         val oldAllergies = person.allergies; val oldDietary = person.dietaryRestrictions
         val owner = FoodRequirementOwner.Profile(id)
         val allergy = request.allergySelection?.let { catalog.prepareRequirement("ALLERGY", it) }
@@ -96,11 +98,11 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
             requirementStorage.replace(owner, "DIETARY_RESTRICTION", dietary ?: catalog.prepareLegacy(split(person.dietaryRestrictions)), "PROFILE_SAVE")
         return person.toResponse(requirementStorage.readProfiles(listOf(id))[id].orEmpty())
     }
-    @DeleteMapping("/profiles/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) fun archiveProfile(@PathVariable id: Long) { profiles.findById(id).orElseThrow { missing("档案", id) }.also { it.archived = true }.let(profiles::save) }
+    @DeleteMapping("/profiles/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) fun archiveProfile(@PathVariable id: Long) { (profiles.findByIdAndWorkspaceId(id, WorkspaceRequestContext.workspaceId()) ?: throw missing("档案", id)).also { it.archived = true }.let(profiles::save) }
 
-    @GetMapping("/kitchens") fun listKitchens(): List<KitchenResponse> = kitchens.findAll().map { it.toResponse() }
-    @PostMapping("/kitchens") @ResponseStatus(HttpStatus.CREATED) fun createKitchen(@Valid @RequestBody request: KitchenRequest): KitchenResponse { if (kitchens.count() > 0) throw Conflict("只能保留一套默认厨房，请修改现有配置"); return kitchens.save(KitchenConfig().applyRequest(request)).toResponse() }
-    @PutMapping("/kitchens/{id}") fun updateKitchen(@PathVariable id: Long, @Valid @RequestBody request: KitchenRequest): KitchenResponse = kitchens.findById(id).orElseThrow { missing("厨房配置", id) }.also { checkVersion(it.version, request.expectedVersion) }.applyRequest(request).let(kitchens::saveAndFlush).toResponse()
+    @GetMapping("/kitchens") fun listKitchens(): List<KitchenResponse> = kitchens.findAllByWorkspaceId(WorkspaceRequestContext.workspaceId()).map { it.toResponse() }
+    @PostMapping("/kitchens") @ResponseStatus(HttpStatus.CREATED) fun createKitchen(@Valid @RequestBody request: KitchenRequest): KitchenResponse { val workspaceId=WorkspaceRequestContext.workspaceId(); if (kitchens.countByWorkspaceId(workspaceId) > 0) throw Conflict("只能保留一套默认厨房，请修改现有配置"); return kitchens.save(KitchenConfig().applyRequest(request).apply { this.workspaceId=workspaceId }).toResponse() }
+    @PutMapping("/kitchens/{id}") fun updateKitchen(@PathVariable id: Long, @Valid @RequestBody request: KitchenRequest): KitchenResponse = (kitchens.findByIdAndWorkspaceId(id, WorkspaceRequestContext.workspaceId()) ?: throw missing("厨房配置", id)).also { checkVersion(it.version, request.expectedVersion) }.applyRequest(request).let(kitchens::saveAndFlush).toResponse()
 
     @GetMapping("/ingredients") fun listIngredients(): List<IngredientResponse> = ingredients.findAllByOrderByNameAsc().map { it.toResponse() }
     @PostMapping("/ingredients") @ResponseStatus(HttpStatus.CREATED) @Transactional fun createIngredient(@Valid @RequestBody request: IngredientRequest): IngredientResponse {
@@ -110,28 +112,29 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
     }
 
     @GetMapping("/recipes") @Transactional(readOnly = true) fun listRecipes(@RequestParam(defaultValue = "ALL") scope: RecipeScope = RecipeScope.ALL): List<RecipeResponse> = recipes.findAllByStatusNotOrderByNameAsc(RecipeStatus.ARCHIVED)
+        .filter { it.workspaceId == WorkspaceRequestContext.workspaceId() || it.catalogOrigin == "BUILTIN" }
         .filter { it.catalogOrigin != "TEST_FIXTURE" }
         .filter { FeaturedRecipes.includes(scope, it.catalogKey) }
         .groupBy { it.parentRecipeId ?: it.id }.values.flatMap { family ->
             val published = family.filter { it.status == RecipeStatus.USABLE }.maxWithOrNull(compareBy<Recipe> { it.versionNumber }.thenBy { it.id })
             listOfNotNull(published) + family.filter { it.status == RecipeStatus.DRAFT }
         }.sortedBy { it.name }.map { it.toResponse() }
-    @GetMapping("/recipes/{id}") @Transactional(readOnly = true) fun getRecipe(@PathVariable id: Long): RecipeResponse = recipes.findById(id).orElseThrow { missing("菜谱", id) }.toResponse()
+    @GetMapping("/recipes/{id}") @Transactional(readOnly = true) fun getRecipe(@PathVariable id: Long): RecipeResponse = visibleRecipe(id).toResponse()
     @GetMapping("/recipes/{id}/versions")
     @Transactional(readOnly = true)
     fun listRecipeVersions(@PathVariable id: Long): List<RecipeVersionSummary> {
-        val source = recipes.findById(id).orElseThrow { missing("菜谱", id) }
+        val source = visibleRecipe(id)
         val familyId = source.parentRecipeId ?: id
-        return recipes.findAllByIdOrParentRecipeId(familyId, familyId)
+        return recipes.findAllByIdOrParentRecipeId(familyId, familyId).filter { it.workspaceId == WorkspaceRequestContext.workspaceId() || it.catalogOrigin == "BUILTIN" }
             .sortedWith(compareByDescending<Recipe> { it.versionNumber }.thenByDescending { it.id })
             .map { RecipeVersionSummary(requireNotNull(it.id), it.name, it.versionNumber, it.status) }
     }
-    @PostMapping("/recipes") @ResponseStatus(HttpStatus.CREATED) @Transactional fun createRecipe(@Valid @RequestBody request: RecipeRequest): RecipeResponse = recipes.save(Recipe().applyRequest(request, ingredients)).toResponse()
-    @PutMapping("/recipes/{id}") @Transactional fun updateRecipe(@PathVariable id: Long, @Valid @RequestBody request: RecipeRequest): RecipeResponse { val recipe = recipes.findById(id).orElseThrow { missing("菜谱", id) }; if (recipe.status != RecipeStatus.DRAFT) throw Conflict("已发布或归档菜谱不可原地修改，请建立新版本"); checkVersion(recipe.recordVersion, request.expectedVersion); return recipes.saveAndFlush(recipe.applyRequest(request, ingredients)).toResponse() }
-    @PostMapping("/recipes/{id}/versions") @ResponseStatus(HttpStatus.CREATED) @Transactional fun newVersion(@PathVariable id: Long): RecipeResponse { val source = recipes.findById(id).orElseThrow { missing("菜谱", id) }; val copy = Recipe(name = source.name, category = source.category, cuisine = source.cuisine, flavorTags = source.flavorTags, difficulty = source.difficulty, servings = source.servings, sourceNote = source.sourceNote, catalogOrigin = source.catalogOrigin, catalogKey = source.catalogKey, assetKey = source.assetKey, versionNumber = source.versionNumber + 1, parentRecipeId = source.parentRecipeId ?: source.id); source.ingredients.forEach { copy.ingredients += RecipeIngredient(recipe = copy, ingredient = it.ingredient, displayName = it.displayName, quantity = it.quantity, unit = it.unit, specification = it.specification, optionalItem = it.optionalItem, usedInRecipe = it.usedInRecipe) }; source.steps.forEach { copy.steps += RecipeStep(recipe = copy, stepOrder = it.stepOrder, instructionText = it.instructionText, durationSeconds = it.durationSeconds, activeCook = it.activeCook, equipmentType = it.equipmentType, continuousGroup = it.continuousGroup, dependsOnOrders = it.dependsOnOrders, reminderNote = it.reminderNote, shortTitle = it.shortTitle, heatLevel = it.heatLevel, technique = it.technique, completionCriteria = it.completionCriteria, troubleshooting = it.troubleshooting, minDurationSeconds = it.minDurationSeconds, maxDurationSeconds = it.maxDurationSeconds, safetyNote = it.safetyNote) }; return recipes.saveAndFlush(copy).toResponse() }
+    @PostMapping("/recipes") @ResponseStatus(HttpStatus.CREATED) @Transactional fun createRecipe(@Valid @RequestBody request: RecipeRequest): RecipeResponse = recipes.save(Recipe().applyRequest(request, ingredients).apply { workspaceId = WorkspaceRequestContext.workspaceId() }).toResponse()
+    @PutMapping("/recipes/{id}") @Transactional fun updateRecipe(@PathVariable id: Long, @Valid @RequestBody request: RecipeRequest): RecipeResponse { val recipe = ownedRecipe(id); if (recipe.status != RecipeStatus.DRAFT) throw Conflict("已发布或归档菜谱不可原地修改，请建立新版本"); checkVersion(recipe.recordVersion, request.expectedVersion); return recipes.saveAndFlush(recipe.applyRequest(request, ingredients)).toResponse() }
+    @PostMapping("/recipes/{id}/versions") @ResponseStatus(HttpStatus.CREATED) @Transactional fun newVersion(@PathVariable id: Long): RecipeResponse { val source = visibleRecipe(id); val copy = Recipe(name = source.name, category = source.category, cuisine = source.cuisine, flavorTags = source.flavorTags, difficulty = source.difficulty, servings = source.servings, sourceNote = source.sourceNote, catalogOrigin = if (source.catalogOrigin == "BUILTIN") "USER" else source.catalogOrigin, catalogKey = source.catalogKey, assetKey = source.assetKey, versionNumber = source.versionNumber + 1, parentRecipeId = source.parentRecipeId ?: source.id, workspaceId = WorkspaceRequestContext.workspaceId()); source.ingredients.forEach { copy.ingredients += RecipeIngredient(recipe = copy, ingredient = it.ingredient, displayName = it.displayName, quantity = it.quantity, unit = it.unit, specification = it.specification, optionalItem = it.optionalItem, usedInRecipe = it.usedInRecipe) }; source.steps.forEach { copy.steps += RecipeStep(recipe = copy, stepOrder = it.stepOrder, instructionText = it.instructionText, durationSeconds = it.durationSeconds, activeCook = it.activeCook, equipmentType = it.equipmentType, continuousGroup = it.continuousGroup, dependsOnOrders = it.dependsOnOrders, reminderNote = it.reminderNote, shortTitle = it.shortTitle, heatLevel = it.heatLevel, technique = it.technique, completionCriteria = it.completionCriteria, troubleshooting = it.troubleshooting, minDurationSeconds = it.minDurationSeconds, maxDurationSeconds = it.maxDurationSeconds, safetyNote = it.safetyNote) }; return recipes.saveAndFlush(copy).toResponse() }
     @PostMapping("/recipes/{id}/publish") @Transactional fun publishRecipe(@PathVariable id: Long): RecipeResponse {
         catalog.lockRelease()
-        val recipe = recipes.findById(id).orElseThrow { missing("菜谱", id) }
+        val recipe = ownedRecipe(id)
         require(recipe.status == RecipeStatus.DRAFT) { "只有草稿可以发布" }
         validatePublishable(recipe)
         catalog.requirePublishedIngredients(recipe.ingredients.map { requireNotNull(it.ingredient?.id) })
@@ -139,7 +142,10 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
         recipe.status = RecipeStatus.USABLE
         return recipes.saveAndFlush(recipe).toResponse()
     }
-    @DeleteMapping("/recipes/{id}") @Transactional @ResponseStatus(HttpStatus.NO_CONTENT) fun archiveRecipe(@PathVariable id: Long) { val recipe = recipes.findById(id).orElseThrow { missing("菜谱", id) }; recipe.status = RecipeStatus.ARCHIVED; recipes.save(recipe) }
+    @DeleteMapping("/recipes/{id}") @Transactional @ResponseStatus(HttpStatus.NO_CONTENT) fun archiveRecipe(@PathVariable id: Long) { val recipe = ownedRecipe(id); recipe.status = RecipeStatus.ARCHIVED; recipes.save(recipe) }
+
+    private fun visibleRecipe(id: Long): Recipe = recipes.findById(id).orElseThrow { missing("菜谱", id) }.takeIf { it.workspaceId == WorkspaceRequestContext.workspaceId() || it.catalogOrigin == "BUILTIN" } ?: throw missing("菜谱", id)
+    private fun ownedRecipe(id: Long): Recipe = visibleRecipe(id).takeIf { it.workspaceId == WorkspaceRequestContext.workspaceId() && it.catalogOrigin == "USER" } ?: throw missing("菜谱", id)
 }
 
 private fun missing(type: String, id: Long) = NoSuchElementException("$type #$id 不存在")

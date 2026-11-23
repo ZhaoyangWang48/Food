@@ -40,6 +40,7 @@ class PersonProfile(
     @Enumerated(EnumType.STRING) var gender: Gender = Gender.UNSPECIFIED,
     @Enumerated(EnumType.STRING) @Column(name = "avatar_mode") var avatarMode: AvatarMode = AvatarMode.AUTO,
     @Column(name = "avatar_key") var avatarKey: String? = null,
+    @Column(name = "workspace_id") var workspaceId: Long = 1,
     @ManyToMany @JoinTable(name = "person_profile_dislikes", joinColumns = [JoinColumn(name = "profile_id")], inverseJoinColumns = [JoinColumn(name = "ingredient_id")])
     var dislikedIngredients: MutableSet<Ingredient> = linkedSetOf(),
 )
@@ -56,6 +57,7 @@ class KitchenConfig(
     var ovens: Int = 0,
     var notes: String? = null,
     @Version var version: Long? = null,
+    @Column(name = "workspace_id") var workspaceId: Long = 1,
 )
 
 @Entity
@@ -88,6 +90,7 @@ class Recipe(
     @Column(name = "version_number") var versionNumber: Int = 1,
     @Column(name = "parent_recipe_id") var parentRecipeId: Long? = null,
     @Version @Column(name = "record_version") var recordVersion: Long? = null,
+    @Column(name = "workspace_id") var workspaceId: Long = 1,
     @OneToMany(mappedBy = "recipe", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
     @BatchSize(size = 64)
     @OrderBy("id ASC") var ingredients: MutableList<RecipeIngredient> = mutableListOf(),

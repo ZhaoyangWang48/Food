@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>运营后台 · 宴序</title>
+  <link rel="stylesheet" href="/account-ui/accounts.css">
+  <script src="/account-ui/accounts.js" defer></script>
+</head>
+<body data-mode="ops">
+<main>
+  <header><p class="brand">宴序</p><h1>运营后台</h1><p class="intro">查看账号状态、审计记录和运营数据。</p></header>
+  <p id="message" role="status" hidden></p>
+  <section id="auth" class="auth">
+    <h2>运营管理员登录</h2><p class="hint">登录后可查看账号状态和运营数据。</p>
+    <form id="login">
+      <label>账号<input id="username" required maxlength="40" autocomplete="username"></label>
+      <label>密码<input id="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+      <button>登录运营后台</button>
+    </form>
+  </section>
+  <section id="signed-in" hidden>
+    <div class="bar"><p id="identity"></p><button id="logout" class="secondary">退出登录</button></div>
+    <section aria-labelledby="overview-title">
+      <div class="bar"><h2 id="overview-title">运营概览</h2><button id="refresh" class="secondary">刷新</button></div>
+      <dl id="metrics" class="metrics"></dl>
+      <p id="photo-summary"></p>
+    </section>
+    <section aria-labelledby="accounts-title">
+      <h2 id="accounts-title">账号管理</h2>
+      <form id="search" class="inline">
+        <label>搜索账号<input id="query" type="search" maxlength="40" placeholder="账号名"></label><button class="secondary">搜索</button>
+      </form>
+      <p id="account-count"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">账号</th><th scope="col">状态</th><th scope="col">最近登录</th><th scope="col">操作</th></tr></thead>
+        <tbody id="account-rows"></tbody>
+      </table></div>
+    </section>
+    <section>
+      <h2>最近的操作记录</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">时间</th><th scope="col">操作人</th><th scope="col">账号</th><th scope="col">操作</th></tr></thead>
+        <tbody id="audit-rows"></tbody>
+      </table></div>
+    </section>
+  </section>
+</main>
+</body>
+</html>

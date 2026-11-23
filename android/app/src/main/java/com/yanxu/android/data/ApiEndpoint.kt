@@ -10,10 +10,15 @@ object ApiEndpoint {
     private const val PREFS = "server-connection"
     private const val KEY = "base-url"
     @Volatile private var current: String? = null
+    @Volatile private var signedInAccountId: Long? = null
     val restBaseUrl: String get() = current ?: BuildConfig.API_BASE_URL
     val isDefault: Boolean get() = restBaseUrl == BuildConfig.API_BASE_URL
     val scope: String get() = MessageDigest.getInstance("SHA-256").digest(restBaseUrl.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    fun scopedName(legacy: String): String = if (isDefault) legacy else "$legacy-server-$scope"
+    fun setAccountScope(accountId: Long?) { signedInAccountId = accountId }
+    fun scopedName(legacy: String): String {
+        val serverScoped = if (isDefault) legacy else "$legacy-server-$scope"
+        return signedInAccountId?.let { "$serverScoped-account-$it" } ?: serverScoped
+    }
 
     @Synchronized fun initialize(context: Context) {
         if (current == null) current = context.applicationContext.getSharedPreferences(PREFS, 0).getString(KEY, null)

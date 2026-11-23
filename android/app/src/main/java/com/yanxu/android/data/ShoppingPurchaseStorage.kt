@@ -8,8 +8,8 @@ import org.json.JSONObject
 
 /** Kept per service and meal, so changing a debug endpoint cannot replay another database's commands. */
 class DeviceShoppingPurchaseJournal(context:Context,mealId:Long):ShoppingPurchaseJournal {
-    private val prefs=context.applicationContext.getSharedPreferences("shopping-purchase-journal",Context.MODE_PRIVATE)
-    private val key="${ApiEndpoint.restBaseUrl}|$mealId"
+    private val prefs=context.applicationContext.getSharedPreferences(ApiEndpoint.scopedName("shopping-purchase-journal"),Context.MODE_PRIVATE)
+    private val key="${ApiEndpoint.restBaseUrl}|${ApiEndpoint.scopedName("account")}|$mealId"
     override fun read():ShoppingJournalSnapshot {
         val text=prefs.getString(key,null)?:return ShoppingJournalSnapshot()
         // A malformed journal is not silently erased or retried as a fresh purchase.

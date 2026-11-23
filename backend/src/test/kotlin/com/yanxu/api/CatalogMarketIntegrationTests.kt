@@ -89,8 +89,8 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         assertEquals(market.importManual(initial),market.importManual(initial))
         assertThrows(Conflict::class.java) { market.importManual(initial.copy(sourceName="different")) }
         assertEquals(BigDecimal("0.00570000"),market.quote(id,"110000","FARMERS_RETAIL").unitPrice)
-        assertNull(market.quote(id,"310000","FARMERS_RETAIL").unitPrice)
-        assertNull(market.quote(id,"110000","SUPERMARKET_RETAIL").unitPrice)
+        assertEquals("BUDGET",market.quote(id,"310000","FARMERS_RETAIL").status)
+        assertEquals("BUDGET",market.quote(id,"110000","SUPERMARKET_RETAIL").status)
         market.importManual(initial.copy(operationKey="revision-${UUID.randomUUID()}",quotes=initial.quotes.map { it.copy(rawPrice=BigDecimal("3.00")) }))
         assertEquals(BigDecimal("0.00600000"),market.quote(id,"110000","FARMERS_RETAIL").unitPrice)
         assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM ingredient_price_quotes WHERE ingredient_id=? AND source_id='MANUAL' AND external_code='test-product'",Int::class.java,id))
@@ -111,6 +111,8 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         assertEquals(old,market.quote(tomato,"110000","FARMERS_RETAIL").observedAt)
     }
     @Test fun usageAndPurchaseCostUseRecipeServingsAndSharedStock() {
+        // Exercise genuinely missing ingredients independently of the bundled budget basis.
+        jdbc.update("DELETE FROM ingredient_budget_prices WHERE ingredient_id IN (SELECT id FROM ingredients WHERE name IN ('鸡蛋','大米'))")
         val id=ingredient("番茄")
         market.importManual(reference(id,"2.00"))
         jdbc.update("INSERT INTO inventory_balances(ingredient_id,quantity) VALUES(?,100) ON DUPLICATE KEY UPDATE quantity=100",id)
@@ -188,15 +190,16 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         val tomato = featured.single { it.name == "番茄炒蛋" }
         val original = controller.getRecipe(tomato.familyId)
         val other = featured.first { it.familyId != tomato.familyId }
-        val published = controller.publishRecipe(controller.newVersion(tomato.id).id)
+        val firstPersonalVersion = controller.newVersion(tomato.id)
+        val published = controller.publishRecipe(firstPersonalVersion.id)
         val draft = controller.newVersion(published.id)
-        controller.archiveRecipe(original.id)
+        controller.archiveRecipe(firstPersonalVersion.id)
 
         val history = controller.listRecipeVersions(draft.id)
-        assertEquals(listOf(draft.id, published.id, tomato.id, original.id), history.map { it.id })
-        assertEquals(listOf(RecipeStatus.DRAFT, RecipeStatus.USABLE, RecipeStatus.USABLE, RecipeStatus.ARCHIVED), history.map { it.status })
+        assertEquals(listOf(draft.id, firstPersonalVersion.id, published.id, tomato.id), history.map { it.id })
+        assertEquals(listOf(RecipeStatus.DRAFT, RecipeStatus.ARCHIVED, RecipeStatus.USABLE, RecipeStatus.USABLE), history.map { it.status })
         assertEquals(history, controller.listRecipeVersions(original.id))
         assertTrue(controller.listRecipeVersions(other.id).none { row -> history.any { it.id == row.id } })
-        assertEquals(RecipeStatus.ARCHIVED, controller.getRecipe(original.id).status)
+        assertEquals(RecipeStatus.USABLE, controller.getRecipe(original.id).status)
     }
 }

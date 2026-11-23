@@ -157,7 +157,7 @@ fun MenuCareScreen(
     val footer: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
-                data?.stale == true -> FarmButton("返回菜单同步条件", onBack,
+                data?.stale == true -> FarmButton("返回菜单更新信息", onBack,
                     Modifier.testTag("care-resync"), enabled = !submitting, icon = Glyph.Refresh)
                 isChoosing -> FarmButton("确认替换", {
                     val replacement = choice?.card?.recipeId ?: return@FarmButton
@@ -209,7 +209,7 @@ fun MenuCareScreen(
                 }
                 data ?: return@FarmPage
                 if (data.stale) Notice(data.blockedReasons.distinct().joinToString("\n")
-                    .ifBlank { "返回菜单同步本餐条件后，即可继续调整。" })
+                    .ifBlank { "请返回菜单更新本餐信息。" })
                 else data.blockedReasons.distinct().forEach { Notice(it) }
                 if (data.version > sessionVersion) FarmButton("读取最新草稿", onRefresh, primary = false, enabled = !submitting)
 
@@ -219,7 +219,7 @@ fun MenuCareScreen(
                 }
                 else {
                     Text(mealTitle, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${data.people.size} 人 · ${data.items.size} 道菜 · 菜单草稿", color = FarmColors.Quiet)
+                    Text("${data.people.size} 人 · ${data.items.size} 道菜", color = FarmColors.Quiet)
                 }
 
                 if (isChoosing && selectedDish != null) {

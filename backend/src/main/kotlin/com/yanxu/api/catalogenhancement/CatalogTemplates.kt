@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.*
 import java.math.BigDecimal
+import com.yanxu.api.ops.WorkspaceRequestContext
 
 data class PersonTemplate(val id: String, val title: String, val description: String, val profile: ProfileRequest)
 data class OccasionTemplate(val id: String, val title: String, val description: String, val occasion: String, val budgetPerPerson: BigDecimal?, val suggestedRoles: List<String>, val notes: String)
@@ -58,18 +59,19 @@ class CatalogTemplateService(private val profiles: PersonProfileRepository,priva
         val name=r.displayName?.trim()?.ifBlank { null } ?: template.profile.displayName
         require(name.length<=80) { "姓名过长" }
         val hash=sha256("$id|$name")
-        jdbc.queryForObject("SELECT id FROM user_preferences WHERE id=1 FOR UPDATE",Int::class.java)
-        val copied=jdbc.queryForList("SELECT request_hash,profile_id FROM profile_template_copies WHERE operation_key=?",r.operationKey).firstOrNull()
+        jdbc.queryForObject("SELECT id FROM user_preferences WHERE workspace_id=? FOR UPDATE",Int::class.java,com.yanxu.api.ops.WorkspaceRequestContext.workspaceId())
+        val workspaceId=WorkspaceRequestContext.workspaceId()
+        val copied=jdbc.queryForList("SELECT request_hash,profile_id FROM profile_template_copies WHERE workspace_id=? AND operation_key=?",workspaceId,r.operationKey).firstOrNull()
         val person=if(copied!=null) {
             if(copied["request_hash"]!=hash) throw Conflict("同一操作编号不能复制不同档案")
-            profiles.findById((copied["profile_id"] as Number).toLong()).orElseThrow { NoSuchElementException("已复制档案不存在") }
+            profiles.findByIdAndWorkspaceId((copied["profile_id"] as Number).toLong(),workspaceId) ?: throw NoSuchElementException("已复制档案不存在")
         } else {
             val p=template.profile
-            val created=profiles.saveAndFlush(PersonProfile(displayName=name,ageGroup=p.ageGroup,hometown=p.hometown,cuisinePreferences=p.cuisinePreferences.joinToString("|"),flavorPreferences=p.flavorPreferences.joinToString("|"),allergies=p.allergies.joinToString("|"),dietaryRestrictions=p.dietaryRestrictions.joinToString("|"),notes=p.notes))
+            val created=profiles.saveAndFlush(PersonProfile(displayName=name,ageGroup=p.ageGroup,hometown=p.hometown,cuisinePreferences=p.cuisinePreferences.joinToString("|"),flavorPreferences=p.flavorPreferences.joinToString("|"),allergies=p.allergies.joinToString("|"),dietaryRestrictions=p.dietaryRestrictions.joinToString("|"),notes=p.notes,workspaceId=workspaceId))
             val owner=FoodRequirementOwner.Profile(requireNotNull(created.id))
             requirementStorage.replace(owner,"ALLERGY",catalog.prepareLegacy(p.allergies),"PROFILE_SAVE")
             requirementStorage.replace(owner,"DIETARY_RESTRICTION",catalog.prepareLegacy(p.dietaryRestrictions),"PROFILE_SAVE")
-            jdbc.update("INSERT INTO profile_template_copies(operation_key,template_id,request_hash,profile_id) VALUES(?,?,?,?)",r.operationKey,id,hash,created.id)
+            jdbc.update("INSERT INTO profile_template_copies(operation_key,template_id,request_hash,profile_id,workspace_id) VALUES(?,?,?,?,?)",r.operationKey,id,hash,created.id,workspaceId)
             created
         }
         fun split(value:String)=value.split("|").filter { it.isNotBlank() }

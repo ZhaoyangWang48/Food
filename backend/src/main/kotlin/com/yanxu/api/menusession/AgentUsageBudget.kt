@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service
 import java.sql.Statement
 import java.time.LocalDate
 import java.time.ZoneId
+import com.yanxu.api.ops.WorkspaceRequestContext
 
 /** Shared by the legacy one-shot workflow and menu sessions. A retry is another actual attempt. */
 @Service
@@ -17,8 +18,16 @@ class AgentUsageBudget(
 ) {
     fun view(): ProviderUsageView {
         val day = LocalDate.now(ZoneId.of("Asia/Shanghai"))
-        val numbers = jdbc.query("SELECT attempts,prompt_tokens,completion_tokens FROM ai_provider_daily_usage WHERE usage_day=?", { r, _ -> Triple(r.getInt(1), r.getLong(2), r.getLong(3)) }, day).firstOrNull() ?: Triple(0, 0L, 0L)
-        val unknown = jdbc.queryForObject("SELECT COUNT(*) FROM ai_provider_attempts WHERE usage_day=? AND (prompt_tokens IS NULL OR completion_tokens IS NULL)", Int::class.java, day) ?: 0
+        val workspaceId=WorkspaceRequestContext.workspaceId()
+        val numbers = jdbc.query("""SELECT COUNT(*),COALESCE(SUM(a.prompt_tokens),0),COALESCE(SUM(a.completion_tokens),0)
+            FROM ai_provider_attempts a WHERE a.usage_day=? AND (
+              (a.owner_type='LEGACY_DRAFT' AND EXISTS (SELECT 1 FROM ai_agent_drafts d JOIN meals m ON m.id=d.meal_id WHERE d.id=a.owner_id AND m.workspace_id=?)) OR
+              (a.owner_type='MENU_SESSION' AND EXISTS (SELECT 1 FROM menu_planning_sessions s JOIN meals m ON m.id=s.meal_id WHERE s.id=a.owner_id AND m.workspace_id=?))
+            )""", { r, _ -> Triple(r.getInt(1), r.getLong(2), r.getLong(3)) }, day, workspaceId, workspaceId).firstOrNull() ?: Triple(0, 0L, 0L)
+        val unknown = jdbc.queryForObject("""SELECT COUNT(*) FROM ai_provider_attempts a WHERE a.usage_day=? AND (a.prompt_tokens IS NULL OR a.completion_tokens IS NULL) AND (
+              (a.owner_type='LEGACY_DRAFT' AND EXISTS (SELECT 1 FROM ai_agent_drafts d JOIN meals m ON m.id=d.meal_id WHERE d.id=a.owner_id AND m.workspace_id=?)) OR
+              (a.owner_type='MENU_SESSION' AND EXISTS (SELECT 1 FROM menu_planning_sessions s JOIN meals m ON m.id=s.meal_id WHERE s.id=a.owner_id AND m.workspace_id=?))
+            )""", Int::class.java, day, workspaceId, workspaceId) ?: 0
         return ProviderUsageView(day.toString(), dailyLimit = dailyLimit.coerceAtLeast(0), attempts = numbers.first,
             remainingAttempts = (dailyLimit - numbers.first).coerceAtLeast(0), promptTokens = numbers.second,
             completionTokens = numbers.third, unknownTokenAttempts = unknown)

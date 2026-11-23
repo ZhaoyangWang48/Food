@@ -280,10 +280,7 @@ import java.util.UUID
                     }, primary = false, enabled = canMutateDraft)
                 } else {
                     if (stage == "REVIEW") {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("菜单草稿 · 待确认", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
-                            TextButton(onClick = { turn("BACK") }, enabled = canMutateDraft) { Text("继续挑选和更换") }
-                        }
+                        TextButton(onClick = { turn("BACK") }, enabled = canMutateDraft) { Text("继续挑选和更换") }
                         session.optJSONObject("review")?.let { MenuReview(it, true) }
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -610,10 +607,12 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
 }
 
 @Composable private fun MenuReview(review: JSONObject, finalReview: Boolean) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     val missing = review.optInt("missingPurchasePriceCount", review.optInt("missingPriceCount"))
     val finish = review.optLong("estimatedFinishSeconds", -1)
-    val purchase = numberText(review.str("knownPurchaseCost")).ifBlank { "0" }
+    val purchase = review.str("knownPurchaseCost").toBigDecimalOrNull()
+    val quoted = if (review.isNull("quotedPurchasePriceCount")) {
+        if ((purchase?.signum() ?: 0) > 0) 1 else 0
+    } else review.optInt("quotedPurchasePriceCount")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val blockers = review.textList("blockers")
         if (finalReview) blockers.forEach { blocker ->
@@ -621,22 +620,16 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
             val suffix = "（尚不能映射到标准食材，请进一步说明）"
             val message = if (blocker.startsWith(prefix) && blocker.endsWith(suffix)) {
                 val detail = blocker.removePrefix(prefix).removeSuffix(suffix)
-                "请核对用餐信息：$detail。系统暂时无法判断相关食材，请先核实后再确认菜单。"
+                "请核对用餐信息：$detail，核对后再确认菜单。"
             } else if (blocker.startsWith(prefix)) "请核对：${blocker.removePrefix(prefix)}。" else blocker
             Notice(message)
         }
         else if (blockers.isNotEmpty()) Text("${blockers.size} 项需要核对", color = FarmColors.Error)
-        FarmExpandable("费用与用时详情", Glyph.List, expanded, { expanded = !expanded }) {
-            Text(if (finish >= 0) "预计用时 ${(finish + 59) / 60} 分钟" else "预计用时待核对", style = MaterialTheme.typography.bodyLarge)
-            Text("其中需要动手 ${(review.optLong("activeCookSeconds") + 59) / 60} 分钟", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
-            Text(if (missing > 0) "已知采购费用 $purchase 元，另有 $missing 项待购食材缺少价格" else "预计采购费用 $purchase 元", style = MaterialTheme.typography.bodyLarge)
-            if (missing > 0) Text("价格不完整，暂时无法算出总费用。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
-            if (review.optBoolean("budgetExceeded")) Text("已知费用已超预算", color = FarmColors.Error)
-            if (review.optBoolean("timeExceeded")) Text("预计超过可投入时间", color = FarmColors.Error)
-            if (review.str("budgetAmount").isNotBlank()) Text("预算 ${numberText(review.str("budgetAmount"))} 元")
-            review.textList("warnings").filterNot { it.contains("项食材缺少匹配地区/渠道的有效参考价") || it.startsWith("时间为当前菜谱与厨房的准备阶段预估") }.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet) }
-            Text("用时根据当前菜谱和厨房估算，实际做饭时可能有变化。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
-            review.textList("priceBasis").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet) }
-        }
+        if (finish >= 0) Text("预计用时 " + ((finish + 59) / 60) + " 分钟", style = MaterialTheme.typography.bodyLarge)
+        val price = if (blockers.isNotEmpty() && quoted == 0 && missing == 0) null
+        else purchaseSummary(purchase, quoted, missing, "预计花费", "已报价")
+        if (price != null) Text(price, style = MaterialTheme.typography.bodyLarge)
+        if (review.optBoolean("budgetExceeded")) Text("预计超预算", color = FarmColors.Error)
+        if (review.optBoolean("timeExceeded")) Text("预计超过可投入时间", color = FarmColors.Error)
     }
 }

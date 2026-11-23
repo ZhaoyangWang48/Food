@@ -13,7 +13,8 @@ object CookingEvents {
 
     fun connect(mealId: Long, onEvent: () -> Unit, onDisconnect: () -> Unit, secret: String? = null, onConnected: () -> Unit = {}): WebSocket {
         val builder = Request.Builder().url(ApiEndpoint.webSocketUrl(mealId))
-        if (secret != null) builder.header("Authorization", "Bearer $secret")
+        LocalApi.accountTokenForSocket()?.let { builder.header("Authorization", "Bearer $it") }
+        if (secret != null) builder.header("X-Yanxu-Kitchen-Secret", secret)
         val request = builder.build()
         return client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { onConnected() }

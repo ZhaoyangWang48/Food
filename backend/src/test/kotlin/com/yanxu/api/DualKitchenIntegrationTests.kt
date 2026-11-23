@@ -221,27 +221,29 @@ class DualKitchenIntegrationTests @Autowired constructor(
     @Test fun dualMealRejectsAnonymousReadAndLegacyMutationWhileMemberCanRead() {
         val f = fixture()
         val http = HttpClient.newHttpClient()
-        fun request(path: String, secret: String? = null, post: Boolean = false): Int {
+        fun request(path: String, secret: String? = null, post: Boolean = false, kitchenSecret: String? = null): Int {
             val builder = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/api/v1/meals/${f.mealId}/$path"))
             if (secret != null) builder.header("Authorization", "Bearer $secret")
+            if (kitchenSecret != null) builder.header("X-Yanxu-Kitchen-Secret", kitchenSecret)
             if (post) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{}")) else builder.GET()
             return http.send(builder.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
         }
         assertEquals(401, request("kitchen"))
         assertEquals(401, request("kitchen", secret()))
-        assertEquals(200, request("kitchen", f.hostSecret))
+        assertEquals(200, request("kitchen", kitchenSecret = f.hostSecret))
         assertEquals(401, request("schedule"))
-        assertEquals(409, request("cooking/start", f.hostSecret, post = true))
-        assertEquals(409, request("start", f.hostSecret, post = true))
-        fun websocket(secret: String?): String = Socket("127.0.0.1", port).use { socket ->
+        assertEquals(409, request("cooking/start", post = true, kitchenSecret = f.hostSecret))
+        assertEquals(409, request("start", post = true, kitchenSecret = f.hostSecret))
+        fun websocket(secret: String?, kitchenSecret: String? = null): String = Socket("127.0.0.1", port).use { socket ->
             socket.soTimeout = 5000
             val auth = if (secret == null) "" else "Authorization: Bearer $secret\r\n"
-            val header = "GET /ws/meals/${f.mealId} HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n${auth}\r\n"
+            val kitchen = if (kitchenSecret == null) "" else "X-Yanxu-Kitchen-Secret: $kitchenSecret\r\n"
+            val header = "GET /ws/meals/${f.mealId} HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n${auth}${kitchen}\r\n"
             socket.getOutputStream().write(header.toByteArray(Charsets.US_ASCII)); socket.getOutputStream().flush()
             socket.getInputStream().bufferedReader(Charsets.US_ASCII).readLine()
         }
         assertTrue(websocket(null).contains("401"))
         assertTrue(websocket(secret()).contains("401"))
-        assertTrue(websocket(f.guestSecret).contains("101"))
+        assertTrue(websocket(null, f.guestSecret).contains("101"))
     }
 }

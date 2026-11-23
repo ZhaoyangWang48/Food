@@ -73,11 +73,8 @@ internal fun ScheduleTimeline(plan: ScheduleData) {
             TimelineLegend("动手操作", FarmColors.Selected)
             TimelineLegend("等待，可同时做别的", FarmColors.Honey)
         }
-        Text(if (plan.suggestedStart.isBlank()) "从开始计时 · 横滑看后续" else "预计时刻 · 横滑看后续",
-            style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
         Column(Modifier.fillMaxWidth().testTag("schedule-timeline")) {
             Row {
-                Spacer(Modifier.width(88.dp))
                 Box(Modifier.weight(1f).horizontalScroll(scroll).width(axisWidth).height(32.dp)) {
                     repeat(tickCount + 1) { tick ->
                         Text(scheduleClock(plan, tick * secondsPerTick),
@@ -90,11 +87,6 @@ internal fun ScheduleTimeline(plan: ScheduleData) {
                 key(track.identity) {
                     val height = (track.rows * 52 + 16).dp
                     Row(Modifier.fillMaxWidth().height(height)) {
-                        Column(Modifier.width(88.dp).fillMaxHeight().padding(end = 10.dp, top = 6.dp),
-                            verticalArrangement = Arrangement.Center) {
-                            Text(track.name, style = MaterialTheme.typography.titleSmall,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
                         Box(Modifier.weight(1f).horizontalScroll(scroll).width(axisWidth).fillMaxHeight()) {
                             Canvas(Modifier.fillMaxSize()) {
                                 repeat(tickCount + 1) { tick ->

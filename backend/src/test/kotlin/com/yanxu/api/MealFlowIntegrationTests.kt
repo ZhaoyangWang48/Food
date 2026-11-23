@@ -14,6 +14,7 @@ import com.yanxu.api.phasethree.CookingService
 import com.yanxu.api.phasethree.ProposeScheduleInput
 import com.yanxu.api.phasethree.TaskActionInput
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -49,6 +50,7 @@ class MealFlowIntegrationTests @Autowired constructor(
         assertEquals(0, shopping.lines.single().requestedQuantity.compareTo(BigDecimal(400)))
         assertEquals(1, shopping.unpricedCount)
         val priced = meals.updateEstimate(draft.id, shopping.lines.single().id, ShoppingEstimateInput(meals.getMeal(draft.id).version, BigDecimal("0.0200"), "测试参考单价"))
+        assertNotNull(priced.lines.single().estimatedUnitPrice, "manual estimate should survive the shopping projection")
         assertEquals(0, priced.estimatedTotal!!.compareTo(BigDecimal("8.00")))
 
         val batchId = shopping.batchId!!

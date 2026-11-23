@@ -35,11 +35,11 @@ import com.yanxu.android.ui.settings.*
 val LocalEditorDirty=staticCompositionLocalOf<(Boolean)->Unit>{{}}
 val LocalEditorSave = staticCompositionLocalOf<((() -> Unit)?) -> Unit> { {} }
 
-@Composable fun MainScreen(modifier:Modifier=Modifier,vm:FoodViewModel=viewModel()) {
-    FarmhouseTheme { FarmMainScreen(modifier, vm) }
+@Composable fun MainScreen(accountName:String="本地账号",onLogout:()->Unit={},onExpired:()->Unit={},modifier:Modifier=Modifier,vm:FoodViewModel=viewModel()) {
+    FarmhouseTheme { FarmMainScreen(modifier, vm, accountName, onLogout, onExpired) }
 }
 
-@Composable private fun FarmMainScreen(modifier: Modifier, vm: FoodViewModel) {
+@Composable private fun FarmMainScreen(modifier: Modifier, vm: FoodViewModel, accountName:String, onLogout:()->Unit, onExpired:()->Unit) {
     val backStack=rememberNavBackStack(Main)
     var tab by rememberSaveable{mutableIntStateOf(0)}
     var dirty by rememberSaveable{mutableStateOf(false)}
@@ -98,7 +98,7 @@ val LocalEditorSave = staticCompositionLocalOf<((() -> Unit)?) -> Unit> { {} }
                             Box(Modifier.weight(1f)) {holder.SaveableStateProvider(tab){when(tab){
                                 0->MealOverview(vm, ::go)
                                 1->RecipeLibrary(vm, onManage = { go(Detail("recipes")) }, onNavigateMeal = { id -> vm.select(id); go(Detail("menu",id)) }, onCreateMeal = { go(Detail("create")) })
-                                else->SettingsScreen(vm,onNavigate={go(Detail(it))}){go(Detail("market"))}
+                                else->SettingsScreen(vm,accountName,onLogout,onExpired,onNavigate={go(Detail(it))}){go(Detail("market"))}
                             }}}
                             BottomNavigation(tab){tab=it}
                         }
@@ -145,7 +145,7 @@ val LocalEditorSave = staticCompositionLocalOf<((() -> Unit)?) -> Unit> { {} }
                                 "ai"->AiReviewScreen(vm)
                                 "photos"->PhotoScreen(vm)
                                 "history"->HistoryRecords(vm, route.mealId, ::back, { go(Detail("photos", it)) }) { go(Detail("create")) }
-                                else->SettingsScreen(vm,onNavigate={go(Detail(it))}){go(Detail("market"))}
+                                else->SettingsScreen(vm,accountName,onLogout,onExpired,onNavigate={go(Detail(it))}){go(Detail("market"))}
                             }
                         }
                     }

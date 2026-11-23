@@ -44,6 +44,7 @@ data class MenuReview(
     val scheduleStatus: String = "NOT_EVALUATED", val estimatedFinishSeconds: Int? = null,
     val activeCookSeconds: Int = 0, val participantCount: Int = 0,
     val availableMinutes: Int? = null, val timeExceeded: Boolean? = null, val missingPurchasePriceCount: Int = 0,
+    val quotedPurchasePriceCount: Int? = null,
 )
 data class MenuContextSnapshot(
     val kitchenVersion: Long? = null, val catalogSignature: String = "",

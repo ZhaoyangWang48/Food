@@ -78,7 +78,26 @@ import java.math.BigDecimal
                     }
                 }
                 Text(meal.title, style=MaterialTheme.typography.headlineSmall, maxLines=2, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(if(tab==0)"${displayed.size} 项待购买" else "${displayed.size} 项购买记录", color=FarmColors.Quiet)
+                Text(if (tab == 0) displayed.size.toString() + " 项待购买" else displayed.size.toString() + " 项已购买", color = FarmColors.Quiet)
+                if (displayed.isNotEmpty() && batch != null) {
+                    val isPending = tab == 0
+                    val amounts = displayed.mapNotNull {
+                        if (isPending) purchaseAmount(it.quantity, it.estimate) else purchaseAmount(it.bought, it.actualPrice)
+                    }
+                    val total = amounts.takeIf { it.isNotEmpty() }?.fold(BigDecimal.ZERO, BigDecimal::add)
+                    val summary = purchaseSummary(total, amounts.size, displayed.size - amounts.size,
+                        if (isPending) "待买预计" else "已买实付", if (isPending) "已报价" else "已记实付",
+                        missingLabel = if (isPending) { " 项暂无参考价" } else { " 项待填实付价" })
+                    if (summary != null) Text(summary, style = MaterialTheme.typography.titleMedium)
+                    val actualKnown = batch.purchasedLines.mapNotNull { purchaseAmount(it.bought, it.actualPrice) }
+                        .fold(BigDecimal.ZERO, BigDecimal::add)
+                    val budgetKnown = batch.lines.mapNotNull { purchaseAmount(it.quantity, it.estimate) }
+                        .fold(actualKnown, BigDecimal::add)
+                    val budget = meal.budget?.toBigDecimalOrNull()
+                    if (budget != null && budgetKnown > budget) {
+                        Text(if (actualKnown > budget) "已超预算" else "预计超预算", color = FarmColors.Error)
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     FarmChoice("待购买", tab==0, {tab=0}, Modifier.weight(1f).testTag("shopping-tab-pending"))
                     FarmChoice("已购买", tab==1, {tab=1}, Modifier.weight(1f).testTag("shopping-tab-purchased"))
@@ -91,7 +110,6 @@ import java.math.BigDecimal
         if(batch!=null&&displayed.isEmpty())item("empty") {
             FarmPanel(Modifier.fillMaxWidth()) {
                 Text(if(tab==1)"还没有买到的食材"else if(meal.status=="DRAFT")"确认菜单后生成采购清单"else if(meal.status in listOf("COOKING","COMPLETED"))"本餐采购已完成"else"当前食材已备齐",style=MaterialTheme.typography.titleMedium)
-                Text(if(tab==1)"勾选待购买的食材，入库成功后就能在这里查看。"else if(meal.status=="DRAFT")"回到菜单核对并确认本餐菜品。"else"已买数量和实际价格可在「已购买」中查看。",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
             }
         }
         items(displayed,key={"line-${it.id}"}) { line ->
@@ -101,22 +119,21 @@ import java.math.BigDecimal
         items(orphaned,key={"unresolved-${it.line.id}"}) { item ->
             SoftSurface(Modifier.fillMaxWidth(),padding=16.dp) {
                 Text(item.line.name,style=MaterialTheme.typography.titleMedium)
-                Text("此记录已不在当前清单，保留上次操作以核实结果。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+                Text("请核对这笔采购。",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
                 ShoppingSyncStatus(item,{purchases.verify(item.line.id)},{purchases.retryOriginal(item.line.id)},{purchases.dismissFailure(item.line.id)})
             }
         }
         if(tab==0&&batch?.lines?.isNotEmpty()==true)item("estimate") {
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text(if(batch.total!=null)"待买参考 ${numberText(batch.total)} 元${if(batch.overBudget)" · 超出本餐预算"else""}"else"${batch.unpriced} 项未估价，待买总金额尚不完整",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
                 TextButton(onClick={clipboard.setText(AnnotatedString(batch.lines.joinToString("\n"){"${it.name} ${numberText(it.quantity)} ${it.unit}"}));copied=true}){AppIcon(Glyph.List,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(copied)"清单已复制"else"复制采购清单")}
             }
         }
-        item("refresh"){TextButton(onClick={purchases.refresh();vm.refresh()},enabled=!state.refreshing){AppIcon(Glyph.Refresh,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(state.refreshing)"正在更新清单"else"刷新库存与清单")}}
+        item("refresh"){TextButton(onClick={purchases.refresh();vm.refresh()},enabled=!state.refreshing){AppIcon(Glyph.Refresh,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(state.refreshing)"正在更新清单"else"刷新清单")}}
     }
     if(meal.status=="READY"&&batch?.lines?.isEmpty()==true) {
         HorizontalDivider(color=FarmColors.Border)
         Column(Modifier.widthIn(max=640.dp).fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            if(state.unresolved)Text("先核实正在同步的采购记录，再继续排程。",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
+            if(state.unresolved)Text("请先核对采购结果。",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
             FarmButton("去安排做饭",next,Modifier.testTag("shopping-plan"),enabled=!state.unresolved,large=true,icon=Glyph.Arrow)
         }
     }
@@ -133,7 +150,6 @@ import java.math.BigDecimal
             val staleDraft=draft.expectedVersion!=null&&draft.expectedVersion!=line.version
             val bought=line.bought?.toBigDecimalOrNull()?:BigDecimal.ZERO
             val legacy=bought>BigDecimal.ZERO&&line.consumedQuantity==null
-            var estimate by rememberSaveable(id){mutableStateOf(line.estimate.orEmpty())}
             var showEstimate by rememberSaveable(id){mutableStateOf(false)}
             var formError by remember(id){mutableStateOf<String?>(null)}
             ModalBottomSheet(onDismissRequest={editId=null},containerColor=FarmColors.Paper) {
@@ -141,45 +157,54 @@ import java.math.BigDecimal
                     FarmIngredientLine(line.name,ingredientAssets[line.ingredientId],
                         note=if(showPending)"还需 ${numberText(line.quantity)} ${line.unit} · 已记录 ${numberText(line.bought).ifBlank{"0"}} ${line.unit}"else"已入库 ${numberText(line.bought)} ${line.unit}",
                         action={IconAction(Glyph.Close,"收起购买信息",{editId=null})})
-                    Text("填写买到的总数量，包含此前已买的部分。",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
-                    InputField("买了多少（${line.unit}）",draft.quantity,{purchases.edit(id,draft.copy(quantity=it));formError=null},numeric=true,enabled=!unresolved&&!legacy)
-                    if(legacy)Text("这项旧记录可补实际单价，已入库数量无法核对。",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
-                    InputField("单价（元/${line.unit}，可不填）",draft.price,{purchases.edit(id,draft.copy(price=it));formError=null},numeric=true,enabled=!unresolved)
-                    if(line.actualPrice!=null)Text("留空将保留原实际单价 ${numberText(line.actualPrice)} 元/${line.unit}。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+                    if (showPending) {
+                        val reference = line.estimate
+                        Text(if (reference == null) "暂无参考价" else "参考价 ¥" + numberText(reference) + " / " + line.unit,
+                            style = MaterialTheme.typography.bodyLarge)
+                        if (line.source.isNotBlank()) Text(
+                            line.source + if (line.source == "宴序备餐估价") " · 实际以购买时为准" else "",
+                            style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+                        purchaseAmount(line.quantity, reference)?.let {
+                            Text("本项预计 " + yuan(it), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        HorizontalDivider(color = FarmColors.Border)
+                    }
+                    Text("购买记录", style = MaterialTheme.typography.titleSmall)
+                    InputField("已买总量（${line.unit}）",draft.quantity,{purchases.edit(id,draft.copy(quantity=it));formError=null},numeric=true,enabled=!unresolved&&!legacy)
+                    if(legacy)Text("这笔采购只可补填单价。",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
+                    InputField("实付单价（元/${line.unit}，可不填）",draft.price,{purchases.edit(id,draft.copy(price=it));formError=null},numeric=true,enabled=!unresolved)
+                    purchaseAmount(draft.quantity, draft.price.ifBlank { line.actualPrice.orEmpty() })?.let {
+                        Text("本项实付 " + yuan(it), style = MaterialTheme.typography.bodyMedium)
+                    }
                     if(!line.canPurchase&&line.purchaseReason.isNotBlank())Text(line.purchaseReason,style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
                     if(staleDraft&&!unresolved) {
-                        Text("这项采购记录已更新，输入已保留。请核对当前已购数量和可撤回范围后继续。",style=MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick={purchases.acknowledgeLatest(line)}){Text("已核对，使用最新记录")}
+                        Text("采购记录有更新，请核对后再保存。",style=MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick={purchases.acknowledgeLatest(line)}){Text("已核对")}
                     }
                     formError?.let{Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite})}
                     state.error?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
                     if(pending!=null)ShoppingSyncStatus(pending,{purchases.verify(id)},{purchases.retryOriginal(id)},{purchases.dismissFailure(id)})
                     FarmButton(if(bought>BigDecimal.ZERO)"保存修改"else"保存并入库",{
                         try{ShoppingPurchaseRules.command(line,draft.quantity,draft.price);if(purchases.submit(line,draft.quantity,draft.price,draft.expectedVersion?:line.version))editId=null}catch(e:IllegalArgumentException){formError=e.message}
-                    },Modifier.testTag("shopping-save-$id"),enabled=!unresolved&&!staleDraft,busy=pending?.phase==ShoppingSyncPhase.SUBMITTING,icon=Glyph.Check)
+                    },Modifier.testTag("shopping-save-$id"),enabled=!unresolved&&!staleDraft&&!vm.state.submitting,busy=pending?.phase==ShoppingSyncPhase.SUBMITTING,icon=Glyph.Check)
                     if(bought>BigDecimal.ZERO&&line.consumedQuantity!=null&&(line.reversibleQuantity.toBigDecimalOrNull()?:BigDecimal.ZERO)>BigDecimal.ZERO) {
                         FarmButton(if(line.canUndo)"撤销购买"else"撤回未消耗的 ${numberText(line.reversibleQuantity)} ${line.unit}",{
                             val target=bought.subtract(line.reversibleQuantity.toBigDecimal()).max(BigDecimal.ZERO)
                             if(purchases.submit(line,target.toPlainString(),""))editId=null
                         },primary=false,enabled=!unresolved,icon=Glyph.Refresh)
                     }
-                    FarmExpandable(if(bought>BigDecimal.ZERO)"价格与库存记录"else"参考价与来源",Glyph.List,showEstimate,{showEstimate=!showEstimate}) {
-                        Text(if(line.estimate==null)"暂缺参考价"else"参考 ${numberText(line.estimate)} 元/${line.unit}",style=MaterialTheme.typography.bodyMedium)
-                        if(line.source.isNotBlank())Text(line.source,style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
-                        if(line.priceDate.isNotBlank())Text("更新时间 · ${displayTime(line.priceDate)}",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
-                        if(bought>BigDecimal.ZERO) {
-                            Text(if(line.consumedQuantity==null)"消耗归属未知，不能直接撤回旧采购。"else"已消耗 ${numberText(line.consumedQuantity)} ${line.unit} · 可撤回 ${numberText(line.reversibleQuantity)} ${line.unit}",style=MaterialTheme.typography.bodyMedium)
+                    if (showPending && line.canPurchase) key(meal.id, id) {
+                        PurchaseAppearanceCard(meal.id, id)
+                    }
+                    if (bought > BigDecimal.ZERO) {
+                        FarmExpandable("库存用量", Glyph.List, showEstimate, { showEstimate = !showEstimate }) {
+                            val used = line.consumedQuantity
+                            if (used != null) {
+                                Text("已用 " + numberText(used) + " " + line.unit + " · 可撤回 " +
+                                    numberText(line.reversibleQuantity) + " " + line.unit)
+                            }
                             line.consumptionRecords.forEach{record->Text("${if(record.mealId!=null)"聚餐 #${record.mealId}"else if(record.sourceType=="ADJUSTMENT")"库存更正"else"库存使用"} · ${numberText(record.quantity)} ${line.unit}",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)}
-                            if(!line.canUndo&&line.undoReason.isNotBlank())Text(line.undoReason,style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
-                        }
-                        if(showPending&&meal.status in listOf("SHOPPING","READY")) {
-                            InputField("本次参考估价（元/${line.unit}）",estimate,{estimate=it},numeric=true,enabled=!unresolved)
-                            ActionButton("保存参考估价",{
-                                try {
-                                    val value=ShoppingPurchaseRules.price(estimate,"估价")
-                                    vm.action("参考估价已保存",onSuccess={purchases.refresh()}){LocalApi.objectRequest("PUT","/meals/${meal.id}/shopping/lines/$id/estimate",JSONObject().put("expectedMealVersion",meal.version).put("estimatedUnitPrice",value?:JSONObject.NULL).put("source",if(value==null)JSONObject.NULL else"用户本次估价"))}
-                                }catch(e:IllegalArgumentException){formError=e.message}
-                            },primary=false,enabled=!unresolved,busy=vm.state.submitting)
+                            if (!line.canUndo && line.undoReason.isNotBlank()) Text(line.undoReason)
                         }
                     }
                 }
@@ -191,16 +216,20 @@ import java.math.BigDecimal
 @Composable private fun ShoppingItem(line:ShoppingLine,assetKey:String?,purchased:Boolean,pending:ShoppingPendingPurchase?,hasDraft:Boolean,storageBlocked:Boolean,modifier:Modifier,onEdit:()->Unit,onPurchase:()->Unit,onUndo:()->Unit,onVerify:()->Unit,onRetry:()->Unit) {
     val busy=pending?.phase==ShoppingSyncPhase.SUBMITTING
     val amount="${numberText(if(purchased)line.bought else line.quantity)} ${line.unit}"
-    val price=if(purchased){if(line.actualPrice==null)"实际单价待补"else"实付 ¥${numberText(line.actualPrice)}/${line.unit}"}else if(line.estimate==null)""else"参考 ¥${numberText(line.estimate)}/${line.unit}"
+    val lineTotal = if (purchased) purchaseAmount(line.bought, line.actualPrice) else purchaseAmount(line.quantity, line.estimate)
+    val price = if (lineTotal == null) {
+        if (purchased) "待填实付单价" else "暂无参考价"
+    } else {
+        (if (purchased) "实付 " else "预计 ") + yuan(lineTotal)
+    }
     val unresolved=pending!=null&&pending.phase!=ShoppingSyncPhase.FAILED
     FarmPanel(modifier.fillMaxWidth(),padding=8.dp) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             if(busy)Box(Modifier.size(48.dp).semantics{contentDescription="${line.name}，正在同步"},contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp,color=FoodColors.Secondary)}
-            else RoundCheck(purchased,if(!unresolved&&!storageBlocked&&(purchased||line.canPurchase)){{_->if(purchased)onUndo()else onPurchase()}}else null,"${line.name}，${if(storageBlocked)"恢复记录暂不可用"else if(unresolved)"结果待核实"else if(purchased&&line.canUndo)"取消购买"else if(purchased)"查看消耗与更正"else if(hasDraft)"继续填写购买信息"else"买到了，立即入库"}")
+            else RoundCheck(purchased,if(!unresolved&&!storageBlocked&&(purchased||line.canPurchase)){{_->if(purchased)onUndo()else onPurchase()}}else null,"${line.name}，${if(storageBlocked)"恢复记录暂不可用"else if(unresolved)"请核对采购"else if(purchased&&line.canUndo)"取消购买"else if(purchased)"查看消耗与更正"else if(hasDraft)"继续填写购买信息"else"买到了，立即入库"}")
             FarmIngredientLine(
                 line.name,assetKey,amount,
                 note=when {
-                    purchased -> if(line.actualPrice==null) "已入库" else "已入库 · $price"
                     hasDraft -> "继续填写购买信息"
                     else -> price
                 },
@@ -210,18 +239,18 @@ import java.math.BigDecimal
             )
         }
         if(!purchased&&!line.canPurchase&&line.purchaseReason.isNotBlank())Text(line.purchaseReason,style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
-        if(purchased&&!line.canUndo)Text(if(line.consumedQuantity==null)"旧记录 · 消耗归属未知"else"已用 ${numberText(line.consumedQuantity)} ${line.unit} · 可撤回 ${numberText(line.reversibleQuantity)} ${line.unit}",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+        if(purchased&&!line.canUndo)Text(if(line.consumedQuantity==null)"无法撤回"else"已用 ${numberText(line.consumedQuantity)} ${line.unit} · 可撤回 ${numberText(line.reversibleQuantity)} ${line.unit}",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
         if(pending!=null)ShoppingSyncStatus(pending,onVerify,onRetry,onEdit)
     }
 }
 
 @Composable private fun ShoppingSyncStatus(item:ShoppingPendingPurchase,onVerify:()->Unit,onRetry:()->Unit,onEdit:()->Unit) {
     if(item.phase==ShoppingSyncPhase.SUBMITTING)return
-    Text(item.message,Modifier.semantics{liveRegion=LiveRegionMode.Polite},style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+    Text(if (item.phase == ShoppingSyncPhase.UNKNOWN) "采购结果未确认。" else item.message,Modifier.semantics{liveRegion=LiveRegionMode.Polite},style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
     if(item.phase==ShoppingSyncPhase.UNKNOWN) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick=onVerify,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("查询结果")}
-            TextButton(onClick=onRetry,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("重试原操作")}
+            TextButton(onClick=onVerify,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("核对结果")}
+            TextButton(onClick=onRetry,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("重试")}
         }
-    }else TextButton(onClick=onEdit){Text("保留输入，重新核对")}
+    }else TextButton(onClick=onEdit){Text("核对购买信息")}
 }

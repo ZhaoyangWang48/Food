@@ -112,6 +112,22 @@ import kotlinx.coroutines.sync.withPermit
         (error?:vm.state.error)?.let{Notice(it){refresh++}}
         if(loading)BusyState()
         if(tab==0){
+            key(meal.id) {
+                val uploaded = vm.cameraUpload?.takeIf { it.mealId == meal.id }
+                MealCameraCapture(
+                    enabled = !loading && error == null && !modified,
+                    busy = vm.state.submitting,
+                    uploadError = vm.state.error,
+                    uploadedUri = uploaded?.uri,
+                    onUploadAcknowledged = {
+                        uploaded?.let {
+                            selected = it.photoId
+                            refresh++
+                            vm.acknowledgeCameraUpload(it)
+                        }
+                    },
+                ) { uri -> vm.uploadCapturedPhoto(meal.id, uri) }
+            }
             FarmButton("选择照片上传", { permission = true }, enabled = !loading && error == null,
                 busy = vm.state.submitting, icon = Glyph.Camera)
             if (photos.isEmpty() && !loading && error == null) Text("还没有照片，可记录本餐成菜。", color = FarmColors.Quiet)
