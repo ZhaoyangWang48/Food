@@ -68,11 +68,23 @@ enum class RehearsalDishState(val label: String) { UPCOMING("未开始"), IN_PRO
 data class RehearsalFrame(
     val active: RehearsalTask?, val waiting: List<RehearsalTask>, val occupied: List<RehearsalHold>,
     val dishes: Map<Long, RehearsalDishState>, val node: Int,
-)
+) {
+    val featuredTask get() = active ?: waiting.firstOrNull()
+
+    fun taskAt(slot: RehearsalSlot): RehearsalTask? {
+        val hold = occupied.firstOrNull { it.slots[slot.resource] == slot } ?: return null
+        return (listOfNotNull(active) + waiting).firstOrNull { it.id in hold.reservation.taskIds }
+    }
+
+    fun cookStation(stations: List<RehearsalSlot>): RehearsalSlot? {
+        val task = featuredTask ?: return null
+        return stations.firstOrNull { taskAt(it)?.id == task.id }
+    }
+}
 
 /** All projections use the same half-open intervals, including at a same-second handoff. */
 class RehearsalTimeline(val plan: RehearsalPlan) {
-    private val invalid = "排程数据不完整，请重新生成并核对排程。"
+    private val invalid = "排程数据不完整，请重新生成并核对排程"
     val finishMs = plan.finish * 1000L
     val tasksById = plan.tasks.associateBy { it.id }
     val dishesById = plan.dishes.associateBy { it.id }
@@ -82,6 +94,10 @@ class RehearsalTimeline(val plan: RehearsalPlan) {
     private val tasksByDish = plan.tasks.groupBy { it.dishId }
     val nodes: List<Long>
     val stations: List<RehearsalSlot>
+    val firstVessels: Map<RehearsalSlot, Set<RehearsalResource>>
+    val orderedTasks = plan.tasks.sortedWith(compareBy(RehearsalTask::start, RehearsalTask::id))
+    // Give short recipes time to read, and compress longer menus to at most 45 seconds.
+    val playbackDurationMs = minOf(finishMs, (15_000L + finishMs / 60).coerceAtMost(45_000L))
     private val frames: List<RehearsalFrame>
 
     init {
@@ -97,8 +113,12 @@ class RehearsalTimeline(val plan: RehearsalPlan) {
         val active = plan.tasks.filter { it.active }.sortedBy { it.start }
         require(active.zipWithNext().none { (a, b) -> a.end > b.start }) { invalid }
         val holds = allocate()
+        firstVessels = holds.flatMap { hold -> hold.slots.values.map { it to hold.reservation.resources } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.first() }
+        val used = holds.flatMap { it.slots.values }.toSet()
         stations = listOf(RehearsalResource.BURNER, RehearsalResource.RICE_COOKER, RehearsalResource.OVEN)
             .flatMap { resource -> List(plan.capacity.getValue(resource)) { RehearsalSlot(resource, it + 1) } }
+            .sortedWith(compareBy({ it !in used }, { it.number }, { it.resource.ordinal }))
         val boundaries = plan.tasks.flatMap { listOf(it.start, it.end) }.plus(0).distinct().sorted()
         nodes = boundaries.map { it * 1000L }
         frames = boundaries.mapIndexed { node, second ->
@@ -154,12 +174,10 @@ class RehearsalTimeline(val plan: RehearsalPlan) {
     fun positionFromFraction(fraction: Float): Long =
         (finishMs * fraction.coerceIn(0f, 1f).toDouble()).roundToLong()
 
-    fun advance(fromMs: Long, realElapsedMs: Long): Long {
+    fun advance(fromMs: Long, realElapsedMs: Long, speed: Int = 1): Long {
+        require(speed in setOf(1, 2, 4))
         val elapsed = realElapsedMs.coerceIn(0, playbackDurationMs)
-        return (fromMs + elapsed * finishMs / playbackDurationMs).coerceIn(0, finishMs)
-    }
-
-    private companion object {
-        const val playbackDurationMs = 90_000L
+        return (fromMs + (elapsed.toDouble() * speed * finishMs / playbackDurationMs).roundToLong())
+            .coerceIn(0, finishMs)
     }
 }

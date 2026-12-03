@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,43 +32,104 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.testTag
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmColors
+import com.yanxu.android.theme.FarmhouseTheme
+import com.yanxu.android.theme.useWarmSystemBars
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.readableError
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class MealTicketActivity:ComponentActivity() {
+    enum class EntryPoint(val backLabel: String) {
+        HISTORY("返回餐后记录"),
+        COOKING("返回做饭空间"),
+    }
+
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        useWarmSystemBars()
         ApiEndpoint.initialize(applicationContext)
         KitchenSecrets.configure(applicationContext)
         val mealId=intent.getLongExtra("mealId",-1)
-        setContent{Theme{FarmPage{BusyState()}}}
-        lifecycleScope.launch {
+        val entryPoint = EntryPoint.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ENTRY_POINT) }
+            ?: EntryPoint.HISTORY
+        setContent { FarmhouseTheme { OpenTicket(mealId, entryPoint) } }
+    }
+
+    @Composable
+    private fun OpenTicket(mealId: Long, entryPoint: EntryPoint) {
+        var ready by remember { mutableStateOf(false) }
+        var failure by remember { mutableStateOf<Exception?>(null) }
+        var attempt by remember { mutableIntStateOf(0) }
+        LaunchedEffect(attempt) {
             try {
-                val store=AccountSessionStore(applicationContext)
-                val token=store.load() ?: throw ApiException(401,"请先登录宴序账号。")
-                val session=AccountApi().restore(token)
+                val token = AccountSessionStore(applicationContext).load()
+                    ?: throw ApiException(401, "请先登录宴序账号")
+                val session = AccountApi().restore(token)
                 ApiEndpoint.setAccountScope(session.account.id)
                 LocalApi.setAccountSession(session.token)
-                setContent{Theme{TicketScreen(mealId){finish()}}}
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
-                LocalApi.setAccountSession(null)
-                setContent{Theme{FarmPage{
-                    Notice("登录状态已失效，请返回宴序重新登录。")
-                    ActionButton("返回",{finish()},primary=false)
-                }}}
+                ready = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        if (ready) {
+            TicketScreen(mealId, entryPoint, ::finish)
+        } else {
+            TicketPage(entryPoint, ::finish) {
+                val error = failure
+                when {
+                    error == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    error is ApiException && error.status in setOf(401, 403) ->
+                        Notice("登录已失效，请返回宴序重新登录")
+                    else -> {
+                        Notice("暂时打不开饭票，请检查连接后重试")
+                        ActionButton("重试", {
+                            failure = null
+                            attempt++
+                        }, primary = false)
+                    }
+                }
             }
         }
     }
-    companion object {fun open(context:Context,mealId:Long){context.startActivity(Intent(context,MealTicketActivity::class.java).putExtra("mealId",mealId))}}
+    companion object {
+        private const val EXTRA_ENTRY_POINT = "ticketEntryPoint"
 
-    @Composable private fun TicketScreen(mealId:Long,close:()->Unit) {
+        fun open(context: Context, mealId: Long, entryPoint: EntryPoint = EntryPoint.HISTORY) {
+            context.startActivity(
+                Intent(context, MealTicketActivity::class.java)
+                    .putExtra("mealId", mealId)
+                    .putExtra(EXTRA_ENTRY_POINT, entryPoint.name),
+            )
+        }
+    }
+
+    @Composable
+    private fun TicketPage(
+        entryPoint: EntryPoint,
+        onBack: () -> Unit,
+        scroll: ScrollState = rememberScrollState(),
+        backEnabled: Boolean = true,
+        content: @Composable ColumnScope.() -> Unit,
+    ) {
+        Surface(Modifier.fillMaxSize(), color = FarmColors.Paper) {
+            Column(Modifier.farmScreenInsets().imePadding()) {
+                FarmHeader("像素饭票", onBack, backLabel = entryPoint.backLabel, backEnabled = backEnabled)
+                FarmPage(state = scroll, content = content)
+            }
+        }
+    }
+
+    @Composable private fun TicketScreen(mealId:Long,entryPoint:EntryPoint,close:()->Unit) {
         val scope=rememberCoroutineScope()
         val drafts=remember{getSharedPreferences(com.yanxu.android.data.ApiEndpoint.scopedName("ticket-drafts"),Context.MODE_PRIVATE)}
         var raw by rememberSaveable {mutableStateOf("")}
@@ -157,87 +217,134 @@ class MealTicketActivity:ComponentActivity() {
             }
         }
         val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)export(false) else error="未获得相册写入权限，可以重试或使用分享饭票"}
-        Surface(Modifier.fillMaxSize(),color=Color(0xFFF0E9D9)){
-            Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                TextButton(onClick={leave()},enabled=!busy){Text("返回餐后记录")}
-                Text("像素饭票",style=MaterialTheme.typography.headlineLarge)
-                if(error.isNotBlank()){Text(error,color=Color(0xFFA1402C));if(mode=="error")ActionButton("重新读取",{reload++})}
-                if(notice.isNotBlank())Text(notice)
-                if(mode=="loading")CircularProgressIndicator()
-                if(raw.isNotBlank()&&mode!="loading"&&mode!="error"){
-                    val doc=JSONObject(raw);val source=doc.getJSONObject("source");val o=doc.getJSONObject("options")
-                    if(mode=="edit"){
-                        Text(source.getString("title"),style=MaterialTheme.typography.titleLarge)
-                        OutlinedTextField(o.getString("date"),{value->update{it.put("date",value)}},label={Text("用餐日期 YYYY-MM-DD")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        Text("留下哪些人 · 点击头像切换称呼",style=MaterialTheme.typography.titleMedium)
-                        source.list("people").forEach{p->val key=p.getString("key");val picked=key in selected(o,"people")
-                            Row(Modifier.testTag("person-${p.getLong("id")}"),verticalAlignment=Alignment.CenterVertically){
-                                Checkbox(picked,{yes->update{op->op.put("people",JSONArray(if(yes)selected(op,"people")+key else selected(op,"people")-key));op.put("namedPeople",JSONArray(if(yes)selected(op,"namedPeople")+key else selected(op,"namedPeople")-key))}})
-                                PixelAsset(p.getString("assetKey"),p.getString("name"),Modifier.size(48.dp).clickable(enabled=picked){update{op->val names=selected(op,"namedPeople");op.put("namedPeople",JSONArray(if(key in names)names-key else names+key))}})
-                                Column{Text(p.getString("name"));Text(if(key in selected(o,"namedPeople"))"显示称呼" else "仅显示头像",style=MaterialTheme.typography.bodySmall)}
-                            }
+        TicketPage(entryPoint, ::leave, scroll, backEnabled = !busy) {
+            if(error.isNotBlank()){Text(error,color=FarmColors.Error);if(mode=="error")FarmButton("重新读取",{reload++})}
+            if(notice.isNotBlank())Text(notice)
+            if(mode=="loading")CircularProgressIndicator()
+            if(raw.isNotBlank()&&mode!="loading"&&mode!="error"){
+                val doc=JSONObject(raw);val source=doc.getJSONObject("source");val o=doc.getJSONObject("options")
+                if(mode=="edit"){
+                    Text(source.getString("title"),style=MaterialTheme.typography.titleLarge)
+                    TicketDateField(o.getString("date")) { value -> update { it.put("date", value) } }
+                    Text("留下哪些人 · 点击头像切换称呼",style=MaterialTheme.typography.titleMedium)
+                    source.list("people").forEach{p->val key=p.getString("key");val picked=key in selected(o,"people")
+                        Row(Modifier.testTag("person-${p.getLong("id")}"),verticalAlignment=Alignment.CenterVertically){
+                            Checkbox(picked,{yes->update{op->op.put("people",JSONArray(if(yes)selected(op,"people")+key else selected(op,"people")-key));op.put("namedPeople",JSONArray(if(yes)selected(op,"namedPeople")+key else selected(op,"namedPeople")-key))}})
+                            PixelAsset(p.getString("assetKey"),p.getString("name"),Modifier.size(48.dp).clickable(enabled=picked){update{op->val names=selected(op,"namedPeople");op.put("namedPeople",JSONArray(if(key in names)names-key else names+key))}})
+                            Column{Text(p.getString("name"));Text(if(key in selected(o,"namedPeople"))"显示称呼" else "仅显示头像",style=MaterialTheme.typography.bodySmall)}
                         }
-                        Text("留下哪些菜",style=MaterialTheme.typography.titleMedium)
-                        source.list("dishes").forEach{d->val id=d.getLong("id");Row(Modifier.testTag("dish-$id"),verticalAlignment=Alignment.CenterVertically){
-                            Checkbox(id.toString() in selected(o,"dishes"),{yes->update{op->val ids=selected(op,"dishes").map{it.toLong()};op.put("dishes",JSONArray(if(yes)ids+id else ids-id))}});Text(d.getString("name"))
-                        }}
-                        OutlinedTextField(o.getString("message"),{v->if(v.codePointCount(0,v.length)<=100)update{it.put("message",v)}},label={Text("给这一顿写句话（选填）")},supportingText={Text("${o.getString("message").codePointCount(0,o.getString("message").length)} / 100")},modifier=Modifier.fillMaxWidth())
-                        OutlinedTextField(o.getString("nextDish"),{v->if(v.codePointCount(0,v.length)<=30)update{it.put("nextDish",v)}},label={Text("下次想吃什么（选填，30字）")},modifier=Modifier.fillMaxWidth())
-                        ActionButton("点击出票",{
-                            val validDate=o.getString("date").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))&&runCatching{LocalDate.parse(o.getString("date"))}.isSuccess
-                            if(!validDate)error="请填写有效用餐日期 YYYY-MM-DD"
-                            else if(selected(o,"people").isEmpty()&&selected(o,"dishes").isEmpty())error="至少留下一位人物或一道菜"
-                            else{error="";mode="printing"}
-                        },enabled=image!=null&&imageKey=="$raw|$stamped")
-                        Text("饭票预览",style=MaterialTheme.typography.titleMedium)
                     }
-                    if(mode=="printing"){
-                        Column(Modifier.fillMaxWidth().background(Color(0xFF66513D)).padding(18.dp)){
-                            Text("YANXU  /  记忆打印机",color=Color(0xFFFFF6DE));Spacer(Modifier.height(10.dp));Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0xFF30271F)))
-                        }
-                        ActionButton("直接查看完整饭票",{mode="stamp"},primary=false)
+                    Text("留下哪些菜",style=MaterialTheme.typography.titleMedium)
+                    source.list("dishes").forEach{d->val id=d.getLong("id");Row(Modifier.testTag("dish-$id"),verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(id.toString() in selected(o,"dishes"),{yes->update{op->val ids=selected(op,"dishes").map{it.toLong()};op.put("dishes",JSONArray(if(yes)ids+id else ids-id))}})
+                        val name = d.getString("name")
+                        RecipePhoto(name, Modifier.size(48.dp), d.getString("assetKey"))
+                        Spacer(Modifier.width(8.dp))
+                        Text(name)
+                    }}
+                    OutlinedTextField(o.getString("message"),{v->if(v.codePointCount(0,v.length)<=100)update{it.put("message",v)}},label={Text("给这一顿写句话（选填）")},supportingText={Text("${o.getString("message").codePointCount(0,o.getString("message").length)} / 100")},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(o.getString("nextDish"),{v->if(v.codePointCount(0,v.length)<=30)update{it.put("nextDish",v)}},label={Text("下次想吃什么（选填，30字）")},modifier=Modifier.fillMaxWidth())
+                    FarmButton("点击出票",{
+                        val validDate=o.getString("date").matches(Regex("\\d{4}-\\d{2}-\\d{2}"))&&runCatching{LocalDate.parse(o.getString("date"))}.isSuccess
+                        if(!validDate)error="请选择有效的用餐日期"
+                        else if(selected(o,"people").isEmpty()&&selected(o,"dishes").isEmpty())error="至少留下一位人物或一道菜"
+                        else{error="";mode="printing"}
+                    },enabled=image!=null&&imageKey=="$raw|$stamped")
+                    Text("饭票预览",style=MaterialTheme.typography.titleMedium)
+                }
+                if(mode=="printing"){
+                    Column(Modifier.fillMaxWidth().background(FarmColors.Quiet).padding(18.dp)){
+                        Text("YANXU  /  记忆打印机",color=FarmColors.Paper);Spacer(Modifier.height(10.dp));Box(Modifier.fillMaxWidth().height(8.dp).background(FarmColors.Ink))
                     }
-                    image?.let{rendered->
-                        BoxWithConstraints(Modifier.fillMaxWidth()){
-                            val height=maxWidth*(rendered.bitmap.height/640f)
-                            val fraction=if(mode=="printing"||mode=="replay")reveal.value else 1f
-                            Image(rendered.bitmap.asImageBitmap(),"${source.getString("title")}的完整像素饭票",Modifier.fillMaxWidth().height(height*fraction).clipToBounds()
-                                .pointerInput(mode,rendered.stampTop){detectTapGestures{point->
-                                    val top=rendered.stampTop*size.width/640f
-                                    if(mode=="stamp"&&point.y in top..(top+140*size.width/640f))scope.launch{scroll.animateScrollTo(scroll.maxValue)}
-                                }}
-                                .drawWithContent{
-                                    drawContent()
-                                    if(mode=="saving"){
-                                        val ratio=size.width/640f;val top=rendered.stampTop*ratio
-                                        drawRect(Color(0xFFFFF6DE),Offset(180*ratio,top),Size(280*ratio,140*ratio))
-                                        withTransform({scale(stampScale.value,stampScale.value,Offset(size.width/2,top+70*ratio))}){
-                                            drawImage(rendered.bitmap.asImageBitmap(),srcOffset=IntOffset(180,rendered.stampTop),srcSize=IntSize(280,140),dstOffset=IntOffset((180*ratio).toInt(),top.toInt()),dstSize=IntSize((280*ratio).toInt(),(140*ratio).toInt()))
-                                        }
+                    FarmButton("直接查看完整饭票",{mode="stamp"},primary=false)
+                }
+                image?.let{rendered->
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                        val height=maxWidth*(rendered.bitmap.height/640f)
+                        val fraction=if(mode=="printing"||mode=="replay")reveal.value else 1f
+                        Image(rendered.bitmap.asImageBitmap(),"${source.getString("title")}的完整像素饭票",Modifier.fillMaxWidth().height(height*fraction).clipToBounds()
+                            .pointerInput(mode,rendered.stampTop){detectTapGestures{point->
+                                val top=rendered.stampTop*size.width/640f
+                                if(mode=="stamp"&&point.y in top..(top+140*size.width/640f))scope.launch{scroll.animateScrollTo(scroll.maxValue)}
+                            }}
+                            .drawWithContent{
+                                drawContent()
+                                if(mode=="saving"){
+                                    val ratio=size.width/640f;val top=rendered.stampTop*ratio
+                                    drawRect(Color(0xFFFFF6DE),Offset(180*ratio,top),Size(280*ratio,140*ratio))
+                                    withTransform({scale(stampScale.value,stampScale.value,Offset(size.width/2,top+70*ratio))}){
+                                        drawImage(rendered.bitmap.asImageBitmap(),srcOffset=IntOffset(180,rendered.stampTop),srcSize=IntSize(280,140),dstOffset=IntOffset((180*ratio).toInt(),top.toInt()),dstSize=IntSize((280*ratio).toInt(),(140*ratio).toInt()))
                                     }
-                                },contentScale=androidx.compose.ui.layout.ContentScale.FillWidth,alignment=Alignment.TopCenter)
-                        }
+                                }
+                            },contentScale=androidx.compose.ui.layout.ContentScale.FillWidth,alignment=Alignment.TopCenter)
                     }
-                    if(mode=="stamp"){
-                        Text("选一枚章，亲手盖上",style=MaterialTheme.typography.titleLarge)
-                        listOf("一起吃饭","家常好味","下次再聚").forEach{s->ActionButton(s,{save(s)},enabled=!busy)}
-                        ActionButton("返回编辑",{mode="edit"},primary=false)
+                }
+                if(mode=="stamp"){
+                    Text("选一枚章，亲手盖上",style=MaterialTheme.typography.titleLarge)
+                    listOf("一起吃饭","家常好味","下次再聚").forEach{s->FarmButton(s,{save(s)},enabled=!busy)}
+                    FarmButton("返回编辑",{mode="edit"},primary=false)
+                }
+                if(mode=="saving")CircularProgressIndicator()
+                if(mode=="finished"){
+                    val canExport = image != null && imageKey == "$raw|true"
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FarmButton(
+                            "保存图片",
+                            {
+                                if (Build.VERSION.SDK_INT <= 28 &&
+                                    checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                                ) permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                else export(false)
+                            },
+                            Modifier.weight(1f), enabled = canExport, busy = busy,
+                        )
+                        FarmButton("分享饭票", { export(true) }, Modifier.weight(1f), primary = false, enabled = canExport && !busy)
                     }
-                    if(mode=="saving")CircularProgressIndicator()
-                    if(mode=="finished"){
-                        ActionButton("保存图片",{if(Build.VERSION.SDK_INT<=28&&checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)else export(false)},busy=busy)
-                        ActionButton("分享饭票",{export(true)},primary=false,enabled=!busy)
-                        ActionButton("再次编辑",{mode="edit";notice="";scope.launch{scroll.scrollTo(0)}},primary=false,enabled=!busy)
-                        ActionButton("重播出票",{mode="replay";notice=""},primary=false,enabled=!busy)
-                    }
-                    if(mode=="replay"){
-                        // Replay is local only: restore finished state without calling save.
-                        LaunchedEffect(Unit){scroll.scrollTo(0);reveal.snapTo(0f);reveal.animateTo(1f,tween(if(reduced)0 else 4800,easing=LinearEasing));mode="finished"}
-                        ActionButton("直接查看成品",{mode="finished"},primary=false)
-                    }
+                    FarmButton("再次编辑",{mode="edit";notice="";scope.launch{scroll.scrollTo(0)}},primary=false,enabled=!busy)
+                    FarmButton("重播出票",{mode="replay";notice=""},primary=false,enabled=!busy)
+                }
+                if(mode=="replay"){
+                    // Replay is local only: restore finished state without calling save.
+                    LaunchedEffect(Unit){scroll.scrollTo(0);reveal.snapTo(0f);reveal.animateTo(1f,tween(if(reduced)0 else 4800,easing=LinearEasing));mode="finished"}
+                    FarmButton("直接查看成品",{mode="finished"},primary=false)
                 }
             }
         }
-        if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("放弃未保存的修改？")},text={Text("已保存的饭票仍保留在本餐记录中。")},confirmButton={TextButton(onClick={drafts.edit().remove("$mealId").commit();close()}){Text("放弃修改")}},dismissButton={TextButton(onClick={discard=false}){Text("继续编辑")}})
+        if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("放弃未保存的修改？")},text={Text("已保存的饭票仍保留在本餐记录中")},confirmButton={TextButton(onClick={drafts.edit().remove("$mealId").commit();close()}){Text("放弃修改")}},dismissButton={TextButton(onClick={discard=false}){Text("继续编辑")}})
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TicketDateField(date: String, onChange: (String) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        date,
+        onChange,
+        label = { Text("用餐日期") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        trailingIcon = { TextButton(onClick = { choosing = true }) { Text("选日期") } },
+    )
+    if (choosing) {
+        val initialDate = remember(date) {
+            runCatching { LocalDate.parse(date) }.getOrNull()?.takeIf { it.year in 1900..2100 }
+                ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+        }
+        val picker = rememberDatePickerState(initialSelectedDateMillis = initialDate)
+        DatePickerDialog(
+            onDismissRequest = { choosing = false },
+            confirmButton = {
+                TextButton(
+                    enabled = picker.selectedDateMillis != null,
+                    onClick = {
+                        val selected = picker.selectedDateMillis ?: return@TextButton
+                        onChange(Instant.ofEpochMilli(selected).atZone(ZoneOffset.UTC).toLocalDate().toString())
+                        choosing = false
+                    },
+                ) { Text("确定") }
+            },
+            dismissButton = { TextButton(onClick = { choosing = false }) { Text("取消") } },
+        ) { DatePicker(state = picker, showModeToggle = false) }
     }
 }

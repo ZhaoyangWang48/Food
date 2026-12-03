@@ -24,7 +24,7 @@ val priceChannels = setOf("FARMERS_RETAIL", "SUPERMARKET_RETAIL", "WHOLESALE_REF
 data class UserPreferences(val regionCode: String, val regionName: String, val channel: String, val defaultOccasion: String, val freshDays: Int, val staleDays: Int, val version: Long)
 data class PreferencesRequest(val regionCode: String, val regionName: String, val channel: String, val defaultOccasion: String, val freshDays: Int = 7, val staleDays: Int = 14, val expectedVersion: Long)
 data class MarketContext(val regionCode: String, val regionName: String, val channel: String)
-data class PriceItem(val ingredientId: Long, val name: String, val baseUnit: String, val status: String, val unitPrice: BigDecimal?, val displayUnit: String, val displayPrice: BigDecimal?, val observedAt: LocalDate?, val fetchedAt: OffsetDateTime?, val sourceName: String?, val sourceUrl: String?, val specification: String?, val qualityNote: String, val seasonalMonths: List<Int> = emptyList(), val seasonalityNote: String = "暂无已核实的地区季节资料", val mappingStatus: String = "MISSING_SOURCE")
+data class PriceItem(val ingredientId: Long, val name: String, val baseUnit: String, val status: String, val unitPrice: BigDecimal?, val displayUnit: String, val displayPrice: BigDecimal?, val observedAt: LocalDate?, val fetchedAt: OffsetDateTime?, val sourceName: String?, val sourceUrl: String?, val specification: String?, val qualityNote: String, val seasonalMonths: List<Int> = emptyList(), val seasonalityNote: String = "暂无已核实的地区季节资料", val mappingStatus: String = "MISSING_SOURCE", val assetKey: String? = null)
 data class PriceCoverage(val total: Int, val priced: Int, val missing: Int)
 data class RefreshRun(val id: Long, val periodStart: LocalDate, val status: String, val startedAt: OffsetDateTime, val completedAt: OffsetDateTime?, val importedCount: Int, val skippedCount: Int, val errorCount: Int, val message: String?)
 data class PriceList(val regionCode: String, val channel: String, val items: List<PriceItem>, val coverage: PriceCoverage, val latestRun: RefreshRun?)
@@ -116,7 +116,7 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
         validateContext(regionCode, channel)
         val p = preferences()
         val today = LocalDate.now(marketZone)
-        val sql = """SELECT i.id,i.name,i.base_unit,q.id AS market_quote_id,q.unit_price,q.raw_unit,q.raw_price,q.observed_at,UNIX_TIMESTAMP(q.fetched_at) AS fetched_at_epoch,q.source_name,q.source_url,q.specification,q.quality_note,
+        val sql = """SELECT i.id,i.name,i.base_unit,i.asset_key,q.id AS market_quote_id,q.unit_price,q.raw_unit,q.raw_price,q.observed_at,UNIX_TIMESTAMP(q.fetched_at) AS fetched_at_epoch,q.source_name,q.source_url,q.specification,q.quality_note,
             s.months,s.description,m.mapping_status,m.notes AS mapping_note,
             b.unit_price AS budget_price,b.source_name AS budget_source,b.notes AS budget_notes
             FROM ingredients i
@@ -144,7 +144,8 @@ class MarketPriceService(private val jdbc: JdbcTemplate, private val mapper: Obj
                 if (budgetOnly) rs.getString("budget_notes") else note,
                 rs.getString("months")?.split(",")?.mapNotNull(String::toIntOrNull) ?: emptyList(),
                 rs.getString("description") ?: "暂无已核实的地区季节资料",
-                if (regionCode == "110000") rs.getString("mapping_status") ?: "MISSING_SOURCE" else "MISSING_SOURCE")
+                if (regionCode == "110000") rs.getString("mapping_status") ?: "MISSING_SOURCE" else "MISSING_SOURCE",
+                assetKey = rs.getString("asset_key"))
         }, regionCode, channel, regionCode)
         return PriceList(regionCode, channel, items, PriceCoverage(items.size, items.count { it.unitPrice != null }, items.count { it.unitPrice == null }), latestRun())
     }

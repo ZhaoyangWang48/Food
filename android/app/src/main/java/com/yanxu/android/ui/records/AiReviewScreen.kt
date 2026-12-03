@@ -84,22 +84,22 @@ import java.util.UUID
     }) {
         if(suggestion==null) Box(Modifier.fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) { Artwork(Art.Prep,Modifier.size(156.dp)) }
         Text(if(suggestion==null) "今天想怎么安排？" else "核对本餐建议",style=MaterialTheme.typography.headlineSmall)
-        Text("${meal.title} · 建议确认后才会应用",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
+        Text(meal.title, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
         if(operationKey.isBlank()) {
             Segments(listOf("辅助填写场景","菜单建议"),workflow,{workflow=it})
             if (prompt.isBlank()) FarmRow("沿用本餐场合", Glyph.Home, { prompt = meal.occasion }, meal.occasion)
         }
         InputField("本餐要求",prompt,{prompt=it},multiline=true,enabled=operationKey.isBlank())
         (error?:vm.state.error)?.let{Notice(it)}
-        if(meal.status!="DRAFT")Notice("仅准备中的聚餐可以应用场景与菜单建议。")
-        else if (workflow == 1 && !meal.restrictionsConfirmed) Notice("核对本餐人员与限制后，即可生成菜单建议。")
+        if(meal.status!="DRAFT")Notice("仅准备中的聚餐可以应用场景与菜单建议")
+        else if (workflow == 1 && !meal.restrictionsConfirmed) Notice("核对本餐人员与限制后，即可生成菜单建议")
         draft?.let{d->
             val state=d.str("status")
             FarmPanel(Modifier.fillMaxWidth()){
-                Text(when(state){"READY"->"建议待审阅";"RUNNING"->"正在处理";else->statusLabel(state)},style=MaterialTheme.typography.titleLarge)
+                Text(when(state){"READY"->"本餐建议";"RUNNING"->"正在准备建议";else->statusLabel(state)},style=MaterialTheme.typography.titleLarge)
                 if(state=="RUNNING")CircularProgressIndicator(Modifier.size(24.dp),color=FarmColors.Olive)
-                if(d.str("errorCode").isNotBlank())Text(when(d.str("errorCode")){"INTERRUPTED"->"处理已中断，可查看原请求状态后重新发起。";"AI_DISABLED"->"当前服务未开启辅助模型，可继续手动填写。";else->"建议未能生成，请查询状态或继续手动填写。"})
-                if(state=="READY"&&d.optLong("mealVersion")!=meal.version)Notice("本餐已变化，这份建议已过期。请重新审阅新的建议。")
+                if(d.str("errorCode").isNotBlank())Text(when(d.str("errorCode")){"INTERRUPTED"->"上次没能完成，可重新填写";"AI_DISABLED"->"建议暂不可用，可以手动填写";else->"暂时没有建议，可以手动填写"})
+                if(state=="READY"&&d.optLong("mealVersion")!=meal.version)Notice("本餐已变化，这份建议已过期。请重新审阅新的建议")
                 d.optJSONObject("result")?.let{result->
                     if(d.str("workflow")=="SCENARIO"){
                         Text("原场景：${meal.occasion}",style=MaterialTheme.typography.bodyMedium)
@@ -116,7 +116,7 @@ import java.util.UUID
                     result.textList("needsConfirmation").forEach{Text(it,style=MaterialTheme.typography.bodyMedium)}
                 }
                 if(state!="RUNNING")FarmButton("填写新的要求",{operationKey="";prompt="";draftId=0;draft=null;reviewEdited=false;prefs.edit().remove(prefix+"key").remove(prefix+"id").remove(prefix+"text").apply()},primary=false)
-                FarmButton("刷新建议状态",{scope.launch{try{draft=LocalApi.objectRequest("GET","/meals/${meal.id}/ai/drafts/$draftId");error=null}catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}}},primary=false)
+                FarmButton("查看最新建议",{scope.launch{try{draft=LocalApi.objectRequest("GET","/meals/${meal.id}/ai/drafts/$draftId");error=null}catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}}},primary=false)
             }
         }
     }

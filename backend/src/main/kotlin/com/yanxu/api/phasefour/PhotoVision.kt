@@ -1,17 +1,14 @@
 package com.yanxu.api.phasefour
 
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.stereotype.Component
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
 import tools.jackson.databind.json.JsonMapper
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 import java.util.Base64
 import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
@@ -25,18 +22,31 @@ interface PhotoVisionModel {
     fun analyze(image: ByteArray, mimeType: String, menu: List<Pair<Long, String>>): VisionReply
 }
 
-@Component
+@Configuration
+class PhotoVisionConfiguration {
+    @Bean
+    @Profile("!menu-loopback")
+    fun photoVision(json: JsonMapper, @Value("\${spring.ai.model.chat:none}") provider: String,
+        @Value("\${spring.ai.openai.api-key:}") key: String, @Value("\${spring.ai.openai.base-url}") baseUrl: String,
+        @Value("\${spring.ai.openai.chat.model}") model: String, @Value("\${yanxu.ai.vision-enabled:#{null}}") enabled: Boolean?,
+        @Value("\${yanxu.ai.vision-timeout-ms:40000}") timeoutMs: Long,
+    ) = KimiPhotoVisionModel(json, provider, key, baseUrl, model, enabled, timeoutMs)
+
+    @Bean
+    @Profile("menu-loopback")
+    fun loopbackPhotoVision(json: JsonMapper, @Value("\${yanxu.ai.menu-mock-base-url}") baseUrl: String,
+        @Value("\${yanxu.ai.menu-mock-timeout-ms:40000}") timeoutMs: Long,
+    ) = KimiPhotoVisionModel(json, "openai", "local-menu-test", baseUrl, "kimi-k3", true, timeoutMs, loopback = true)
+}
+
 class KimiPhotoVisionModel(
     private val json: JsonMapper,
-    @Value("\${spring.ai.model.chat:none}") private val provider: String,
-    @Value("\${spring.ai.openai.api-key:}") private val apiKey: String,
-    @Value("\${spring.ai.openai.base-url:https://api.moonshot.cn/v1}") private val baseUrl: String,
-    @Value("\${spring.ai.openai.chat.model:kimi-k2.6}") private val modelName: String,
-    @Value("\${yanxu.ai.vision-enabled:false}") private val visionEnabled: Boolean = false,
-) : PhotoVisionModel {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    provider: String, apiKey: String, baseUrl: String, modelName: String,
+    visionEnabled: Boolean? = null, timeoutMs: Long = 40000, loopback: Boolean = false,
+) : PhotoVisionModel, PurchaseVisionModel {
+    private val chat = KimiChatClient(json, visionEnabled ?: (provider == "openai"), apiKey, baseUrl, modelName, timeoutMs, loopback)
 
-    override fun available() = (visionEnabled || provider == "openai") && apiKey.isNotBlank()
+    override fun available() = chat.available()
 
     override fun analyze(image: ByteArray, mimeType: String, menu: List<Pair<Long, String>>): VisionReply {
         require(mimeType == "image/jpeg" || mimeType == "image/png") { "仅支持已规范化的 JPEG/PNG 照片" }
@@ -47,7 +57,7 @@ class KimiPhotoVisionModel(
         return requestVision(image, prompt, "你是受限的餐食照片观察工具。只返回指定 JSON，不给食品安全诊断，不估算重量或热量。")
     }
 
-    fun analyzePurchase(image: ByteArray, ingredient: String): VisionReply {
+    override fun analyzePurchase(image: ByteArray, ingredient: String): VisionReply {
         val prompt = "待购食材名称（仅用于比对）：" + json.writeValueAsString(ingredient) + "。" +
             "若目标食材看不清、光线太差、有遮挡、画面不符或不能区分目标，assessable=false 且 signals=[]。" +
             "只选有直接可见证据的外观标签：WILTING（萎蔫），BRUISING（碰伤或破损），DISCOLORATION（局部颜色不同），" +
@@ -59,33 +69,12 @@ class KimiPhotoVisionModel(
 
     private fun requestVision(image: ByteArray, prompt: String, system: String): VisionReply {
         if (!available()) throw AgentUnavailable("图片分析模型未启用")
-        val endpoint = URI.create(baseUrl.trimEnd('/') + "/chat/completions")
-        val host = endpoint.host?.lowercase()
-        require(endpoint.scheme == "https" && (host == "moonshot.cn" || host?.endsWith(".moonshot.cn") == true)) { "图片模型仅允许官方 HTTPS 地址" }
         val jpeg = compactJpeg(image)
-        val options = if (modelName.startsWith("kimi-k3")) mapOf(
-            "reasoning_effort" to "low", "max_tokens" to 2048,
-        ) else mapOf("thinking" to mapOf("type" to "disabled"), "max_tokens" to 500)
-        val body = json.writeValueAsString(options + mapOf(
-            "model" to modelName,
-            "messages" to listOf(
-                mapOf("role" to "system", "content" to system),
-                mapOf("role" to "user", "content" to listOf(
-                    mapOf("type" to "text", "text" to prompt),
-                    mapOf("type" to "image_url", "image_url" to mapOf("url" to "data:image/jpeg;base64,${Base64.getEncoder().encodeToString(jpeg)}")),
-                )),
-            ),
+        val reply = chat.complete(system, listOf(
+            mapOf("type" to "text", "text" to prompt),
+            mapOf("type" to "image_url", "image_url" to mapOf("url" to "data:image/jpeg;base64,${Base64.getEncoder().encodeToString(jpeg)}")),
         ))
-        val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(30))
-            .header("Authorization", "Bearer $apiKey").header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(body)).build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() !in 200..299) throw AgentUnavailable("图片模型请求失败（HTTP ${response.statusCode()}）")
-        val root = json.readTree(response.body())
-        val content = root.get("choices")?.get(0)?.get("message")?.get("content")
-        if (content == null || !content.isTextual) throw AgentOutputInvalid("图片模型未返回文本结果")
-        val usage = root.get("usage")
-        return VisionReply(content.asText(), usage?.get("prompt_tokens")?.intValue(), usage?.get("completion_tokens")?.intValue())
+        return VisionReply(reply.content, reply.promptTokens, reply.completionTokens)
     }
 
     private fun compactJpeg(bytes: ByteArray): ByteArray {

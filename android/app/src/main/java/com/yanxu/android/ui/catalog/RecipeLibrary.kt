@@ -14,12 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.*
+import com.yanxu.android.ui.meal.RecipeCover
 import com.yanxu.android.ui.meal.RecipeDetailsContent
 import com.yanxu.android.ui.meal.RecipeReadDialog
 import com.yanxu.android.ui.meal.RecipeStepArtwork
@@ -131,48 +133,64 @@ fun RecipeLibrary(vm: FoodViewModel, onManage: (() -> Unit)? = null,
     LaunchedEffect(section, record != null) { if (record != null) editorScroll.scrollTo(0) }
 
     if (record == null) {
-        val visible = recipes.filter { recipe ->
-            (onManage == null || recipe.str("status") == "USABLE") &&
-                listOf(recipe.str("name"), recipe.str("cuisine")).any { it.contains(search.trim(), ignoreCase = true) }
+        val managing = onManage == null
+        val visible = remember(recipes, search, managing) {
+            val query = search.trim()
+            recipes.filter { recipe ->
+                (managing || recipe.str("status") == "USABLE") &&
+                    listOf(recipe.str("name"), recipe.str("cuisine")).any { it.contains(query, ignoreCase = true) }
+            }
         }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            BoxWithConstraints(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
-                val columns = if (LocalDensity.current.fontScale > 1.7f && maxWidth < 360.dp) 1 else 2
-                LazyColumn(Modifier.fillMaxSize().testTag("recipe-library-list"), state = listScroll,
-                    contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RecipeScope.entries.forEach { choice ->
-                                FarmChoice(if (choice == RecipeScope.FEATURED) "精选菜谱" else "全部菜谱", scope == choice, { scopeName = choice.name }, Modifier.weight(1f))
-                            }
-                        }
+            Column(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Segments(RecipeScope.entries.map { it.label }, scope.ordinal, { index ->
+                    val choice = RecipeScope.entries[index]
+                    if (choice != scope) {
+                        scopeName = choice.name
+                        listScroll.requestScrollToItem(0)
                     }
-                    item { InputField("搜索菜名", search, { search = it }) }
+                })
+                CatalogSearchField("搜索菜名", search, { value ->
+                    search = value
+                    listScroll.requestScrollToItem(0)
+                })
+            }
+            BoxWithConstraints(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth()) {
+                val columns = if (LocalDensity.current.fontScale > 1.7f && maxWidth < 392.dp) 1 else 2
+                val rows = remember(visible, columns) { visible.chunked(columns) }
+                LazyColumn(Modifier.fillMaxSize().testTag("recipe-library-list"), state = listScroll,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     catalogError?.let { message -> item { Notice(message) { refresh++ } } }
                     if (loading) item { BusyState() }
-                    if (!loading && catalogError == null && visible.isEmpty()) item { Text("当前范围没有匹配菜谱。", color = FarmColors.Quiet) }
-                    items(visible.chunked(columns), key = { row -> row.first().getLong("id") }) { row ->
-                        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { recipe -> key(recipe.getLong("id")) {
-                                val name = recipe.str("name")
-                                FarmPanel(Modifier.weight(1f).clickable(enabled = !loading, role = Role.Button) {
-                                    if (onManage == null) selectRecord(recipe) else { detailCanAdd = true; detailId = recipe.getLong("id") }
-                                }.testTag("recipe-card-${recipe.getLong("id")}"), padding = 6.dp) {
-                                    RecipePhoto(name, Modifier.fillMaxWidth().height(136.dp), recipe.str("assetKey"), trimTransparent = true)
-                                    Text(name, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                                    if (onManage == null) Text("版本 ${recipe.optInt("versionNumber")} · ${recipeStatus(recipe)}",
-                                        Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet, textAlign = TextAlign.Center)
+                    if (!loading && catalogError == null && visible.isEmpty()) item { Text("当前范围没有匹配菜谱", color = FarmColors.Quiet) }
+                    items(rows, key = { row -> row.first().getLong("id") }) { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { recipe ->
+                                val recipeId = recipe.getLong("id")
+                                key(recipeId) {
+                                    RecipeGridCard(recipe, managing, loading, Modifier.weight(1f).testTag("recipe-card-$recipeId")) {
+                                        if (managing) {
+                                            selectRecord(recipe)
+                                        } else {
+                                            detailCanAdd = true
+                                            detailId = recipeId
+                                        }
+                                    }
                                 }
-                            } }
+                            }
                             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
             HorizontalDivider(color = FarmColors.Border)
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                 if (onManage == null) FarmButton("新建菜谱草稿", { selectRecord(newRecipe()) }, icon = Glyph.Plus)
-                else FarmRow("管理菜谱", Glyph.Book, onManage)
+                else FarmButton("管理菜谱", onManage, primary = false, icon = Glyph.Book)
             }
         }
     } else {
@@ -196,7 +214,7 @@ fun RecipeLibrary(vm: FoodViewModel, onManage: (() -> Unit)? = null,
         ) {
             FarmRow("返回菜谱列表", Glyph.Back, { if (modified) discard = true else if (!vm.state.submitting) selectRecord(null) })
             Text(record.str("name").ifBlank { "新建菜谱" }, style = MaterialTheme.typography.headlineMedium)
-            id?.let { Text("版本 ${record.optInt("versionNumber")} · ${recipeStatus(record)}", color = FarmColors.Quiet) }
+            id?.let { Text(recipeStatus(record), color = FarmColors.Quiet) }
             vm.state.error?.let { Notice(it) }
             if (editable) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -216,13 +234,13 @@ fun RecipeLibrary(vm: FoodViewModel, onManage: (() -> Unit)? = null,
             } else {
                 RecipeDetailsContent(record, ingredients.associate { it.getLong("id") to it.str("category") })
             }
-            if (id != null) FarmExpandable("版本与管理", Glyph.Book, actionsOpen, { actionsOpen = !actionsOpen }) {
-                FarmRow("查看历史版本", Glyph.Clock, { history = true })
-                if (!editable) FarmRow("创建新版本", Glyph.Plus, {
-                    vm.action("新版本草稿已创建", onSuccess = { section = 0; actionsOpen = false; refresh++ }) {
+            if (id != null) FarmExpandable("菜谱管理", Glyph.Book, actionsOpen, { actionsOpen = !actionsOpen }) {
+                FarmRow("查看修改记录", Glyph.Clock, { history = true })
+                if (!editable) FarmRow("复制为草稿", Glyph.Plus, {
+                    vm.action("菜谱草稿已创建", onSuccess = { section = 0; actionsOpen = false; refresh++ }) {
                         draftJson = LocalApi.objectRequest("POST", "/recipes/$id/versions").toString()
                     }
-                }, "以本版为基础创建草稿")
+                }, "从这份菜谱开始编辑")
                 if (editable && modified && section != recipeSections.lastIndex) FarmRow("保存菜谱草稿", Glyph.Check, ::save)
                 if (record.str("status") != "ARCHIVED") FarmRow("归档菜谱", Glyph.Box, { archive = true })
             }
@@ -241,11 +259,11 @@ fun RecipeLibrary(vm: FoodViewModel, onManage: (() -> Unit)? = null,
         detailCanAdd = false
         detailId = selected
     }
-    if (discard) ConfirmDialog("返回菜谱列表？", "未保存的编辑将丢弃，已保存的草稿会保留。", "返回列表",
+    if (discard) ConfirmDialog("返回菜谱列表？", "未保存的编辑将丢弃，已保存的草稿会保留", "返回列表",
         onDismiss = { discard = false }, onConfirm = { discard = false; selectRecord(null) })
     if (archive && id != null) ConfirmDialog(
         "归档这份菜谱？",
-        if (modified) "归档后不能加入新菜单，未保存的编辑将丢弃。历史记录保留原版本。" else "归档后不能加入新菜单。历史记录保留原版本。",
+        if (modified) "归档后不能加入新菜单，未保存的编辑将丢弃。旧聚餐仍可查看这份菜谱" else "归档后不能加入新菜单。旧聚餐仍可查看这份菜谱",
         "归档菜谱", vm.state.submitting, { archive = false }, {
             vm.action("菜谱已归档", onSuccess = { archive = false; selectRecord(null) }) {
                 LocalApi.objectRequest("DELETE", "/recipes/$id")
@@ -255,9 +273,34 @@ fun RecipeLibrary(vm: FoodViewModel, onManage: (() -> Unit)? = null,
 }
 
 @Composable
+private fun RecipeGridCard(
+    recipe: JSONObject,
+    managing: Boolean,
+    loading: Boolean,
+    modifier: Modifier,
+    onOpen: () -> Unit,
+) {
+    val name = recipe.str("name").ifBlank { "未命名菜谱" }
+    val subtitle = if (managing) recipeStatus(recipe) else recipe.str("category")
+    FarmPanel(modifier.clickable(enabled = !loading, role = Role.Button, onClick = onOpen), padding = 6.dp) {
+        RecipeCover(name, recipe.str("assetKey"), Modifier.fillMaxWidth().height(112.dp), decorative = true)
+        Text(
+            name, Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            subtitle, Modifier.fillMaxWidth().padding(bottom = 3.dp),
+            style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun RecipeBasics(recipe: JSONObject, enabled: Boolean, onChange: (String, String) -> Unit) {
     var more by rememberSaveable(recipe.optLong("id")) { mutableStateOf(false) }
-    RecipePhoto(recipe.str("name"), Modifier.fillMaxWidth().height(180.dp), recipe.str("assetKey"), trimTransparent = true)
+    RecipeCover(recipe.str("name"), recipe.str("assetKey"), Modifier.fillMaxWidth().height(150.dp))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf("name" to "菜名", "category" to "分类").forEach { (key, label) ->
             InputField(label, recipe.str(key), { onChange(key, it) }, enabled = enabled)
@@ -278,7 +321,7 @@ internal fun RecipeIngredientsEditor(recipe: JSONObject, ingredients: List<JSONO
     var open by rememberSaveable(recipe.optLong("id")) { mutableIntStateOf(-1) }
     var picker by rememberSaveable { mutableIntStateOf(-1) }
     Text("菜谱用量", style = MaterialTheme.typography.titleLarge)
-    Text("按 ${recipe.str("servings")} 份填写实际用量和单位。", color = FarmColors.Quiet)
+    Text("按 ${recipe.str("servings")} 份填写实际用量和单位", color = FarmColors.Quiet)
     rows.forEachIndexed { index, row ->
         val name = row.str("displayName").ifBlank { "食材 ${index + 1}" }
         fun set(field: String, value: Any) = edit { it.getJSONArray("ingredients").getJSONObject(index).put(field, value) }
@@ -290,9 +333,9 @@ internal fun RecipeIngredientsEditor(recipe: JSONObject, ingredients: List<JSONO
             FarmRow("选择标准食材", Glyph.Search, { picker = index },
                 ingredients.firstOrNull { it.getLong("id") == row.optLong("ingredientId") }?.str("name"))
             val standard = ingredients.firstOrNull { it.optLong("id") == row.optLong("ingredientId") }
-            if (standard == null) Notice("此食材尚未关联标准食材，请在审核发布后重新选择。")
+            if (standard == null) Notice("此食材尚未关联标准食材，请在审核发布后重新选择")
             else if (row.str("displayName") != standard.str("name") && row.str("displayName") !in standard.textList("aliases"))
-                Notice("原有名称与标准食材不一致，请重新选择后再发布。")
+                Notice("原有名称与标准食材不一致，请重新选择后再发布")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) { InputField("数量", row.str("quantity"), { set("quantity", it) }, numeric = true) }
                 Column(Modifier.weight(1f)) { InputField("单位", row.str("unit"), { set("unit", it) }) }
@@ -305,8 +348,8 @@ internal fun RecipeIngredientsEditor(recipe: JSONObject, ingredients: List<JSONO
                 } }
             })
             if (row.optBoolean("optionalItem")) {
-                CheckRow("本版本使用此食材", row.optBoolean("usedInRecipe", true), { set("usedInRecipe", it) })
-                Text("保存后，不使用的食材不会计入核对和采购。", color = FarmColors.Quiet)
+                CheckRow("用于这道菜", row.optBoolean("usedInRecipe", true), { set("usedInRecipe", it) })
+                Text("保存后，不使用的食材不会计入核对和采购", color = FarmColors.Quiet)
             }
             TextButton(onClick = {
                 edit { it.put("ingredients", JSONArray(rows.filterIndexed { i, _ -> i != index })) }
@@ -395,8 +438,8 @@ private fun RecipeReview(recipe: JSONObject, needsSave: Boolean, onSection: (Int
         FarmRow("食材清单", Glyph.Basket, { onSection(1) }, "${recipe.list("ingredients").size} 项食材")
         FarmRow("烹饪步骤", Glyph.Chef, { onSection(2) }, "${recipe.list("steps").size} 个步骤")
     }
-    Text(if (needsSave) "核对食材用量、步骤时长和依赖关系，再保存草稿。"
-    else "发布后的改动通过新版本保存，已安排的菜单保留原菜谱。", color = FarmColors.Quiet)
+    Text(if (needsSave) "核对食材用量、步骤时长和依赖关系，再保存草稿"
+    else "发布后可复制成草稿再修改，已安排的菜单保留原菜谱", color = FarmColors.Quiet)
 }
 
 @Composable
@@ -414,14 +457,19 @@ private fun RecipeHistoryPanel(id: Long, onClose: () -> Unit, onRead: (Long) -> 
             error = readableError(e)
         }
     }
-    PersonPanel("历史版本", onClose) {
+    PersonPanel("菜谱修改记录", onClose) {
         FarmPage {
             error?.let { Notice(it) { attempt++ } }
             if (rows == null && error == null) BusyState()
-            rows.orEmpty().forEach { revision ->
+            rows.orEmpty().forEachIndexed { index, revision ->
                 val revisionId = revision.getLong("id")
-                FarmRow("版本 ${revision.optInt("versionNumber")} · ${recipeStatus(revision)}", Glyph.Book, { onRead(revisionId) },
-                    if (revisionId == id) "${revision.str("name")} · 当前查看" else revision.str("name"))
+                val note = when {
+                    revisionId == id -> "正在查看"
+                    index == 0 -> "最近创建"
+                    else -> null
+                }
+                FarmRow(revision.str("name"), Glyph.Book, { onRead(revisionId) },
+                    listOfNotNull(recipeStatus(revision), note).joinToString(" · "))
             }
         }
     }
@@ -441,7 +489,7 @@ internal fun IngredientSearchPanel(ingredients: List<JSONObject>, onClose: () ->
             InputField("搜索名称或别名", query, { query = it })
             val visible = ingredients.filter { ingredientMatches(it, query) }
             if (visible.isEmpty()) {
-                Text("暂无匹配食材。", color = FarmColors.Quiet)
+                Text("暂无匹配食材", color = FarmColors.Quiet)
                 if (query.isNotBlank()) FarmButton("申请补充并保留待核对", { confirm = true }, primary = false, busy = busy)
             }
             error?.let { Notice(it) }
@@ -452,10 +500,10 @@ internal fun IngredientSearchPanel(ingredients: List<JSONObject>, onClose: () ->
         }
     }
     if (confirm) AlertDialog(onDismissRequest = { if (!busy) confirm = false }, title = { Text("保留为待核对食材？") },
-        text = { Text("会提交补充申请，并将本行改为待核对；审核后需要重新选择标准食材才能发布菜谱。") },
+        text = { Text("会提交补充申请，并将本行改为待核对；审核后需要重新选择标准食材才能发布菜谱") },
         confirmButton = { TextButton(enabled = !busy, onClick = {
             val name = query.trim()
-            if (name.isEmpty() || name.length > 120 || '|' in name) { error = "食材名称不正确，请修改后重试。"; confirm = false }
+            if (name.isEmpty() || name.length > 120 || '|' in name) { error = "食材名称不正确，请修改后重试"; confirm = false }
             else scope.launch {
                 busy = true; error = null
                 try {
@@ -471,7 +519,12 @@ internal fun IngredientSearchPanel(ingredients: List<JSONObject>, onClose: () ->
 internal fun ingredientMatches(item: JSONObject, query: String): Boolean =
     (listOf(item.str("name")) + item.textList("aliases")).any { it.contains(query.trim(), ignoreCase = true) }
 
-private fun recipeStatus(recipe: JSONObject) = if (recipe.str("status") == "DRAFT") "草稿" else statusLabel(recipe.str("status"))
+private fun recipeStatus(recipe: JSONObject) = when (recipe.str("status")) {
+    "DRAFT" -> "草稿"
+    "USABLE" -> "已发布"
+    "ARCHIVED" -> "已归档"
+    else -> ""
+}
 
 private fun newRecipe() = JSONObject().put("name", "").put("category", "热菜").put("cuisine", "家常菜")
     .put("difficulty", "初级").put("servings", "1").put("status", "DRAFT").put("ingredients", JSONArray()).put("steps", JSONArray())

@@ -46,7 +46,7 @@ internal fun Field(label: String, value: String, onChange: (String) -> Unit, mod
 
 internal fun csv(value: String): JSONArray = JSONArray().apply { value.split('，', ',').map(String::trim).filter(String::isNotBlank).forEach(::put) }
 internal fun strings(item: JSONObject, name: String): String = item.optJSONArray(name)?.let { array -> (0 until array.length()).joinToString("、") { array.getString(it) } }.orEmpty()
-internal fun errorText(error: Throwable): String = error.message ?: "操作失败，请检查后端服务"
+internal fun errorText(error: Throwable): String = com.yanxu.android.ui.main.readableError(error)
 
 @Composable
 fun ProfileScreen() {
@@ -112,7 +112,7 @@ fun ProfileScreen() {
         }
     }
     archiveId?.let { id ->
-        AlertDialog(onDismissRequest = { archiveId = null }, title = { Text("归档人员档案？") }, text = { Text("历史记录仍可保留当前信息。") }, confirmButton = {
+        AlertDialog(onDismissRequest = { archiveId = null }, title = { Text("归档人员档案？") }, text = { Text("历史记录仍可保留当前信息") }, confirmButton = {
             TextButton(onClick = { scope.launch { try { LocalApi.objectRequest("DELETE", "/profiles/$id"); refresh++ } catch (error: Throwable) { message = errorText(error) }; archiveId = null } }) { Text("归档") }
         }, dismissButton = { TextButton(onClick = { archiveId = null }) { Text("取消") } })
     }
@@ -200,7 +200,7 @@ fun InventoryScreen() {
     LaunchedEffect(refresh) { try { rows = LocalApi.arrayRequest("/inventory").objects(); message = "" } catch (error: Throwable) { message = errorText(error) } }
     PhaseColumn {
         Text("家庭库存")
-        Text("按食材基础单位登记；负数表示人工扣减。")
+        Text("按食材基础单位登记；负数表示人工扣减")
         if (message.isNotBlank()) Text(message)
         rows.forEach { item ->
             val itemId = item.getLong("ingredientId")

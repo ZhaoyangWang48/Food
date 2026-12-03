@@ -84,8 +84,8 @@ class LayoutReworkDualSceneTest {
                     pending = false, retry = null, enabled = true)
             }
         } } } }
-        ui.onNodeWithText("上次操作待核对，请先恢复结果。").assertExists()
-        ui.onNodeWithText("可继续自己的步骤；搭档的任务保持原负责人。").assertExists()
+        ui.onNodeWithText("上次操作待核对，请先恢复结果").assertExists()
+        ui.onNodeWithText("可继续自己的步骤；搭档的任务保持原负责人").assertExists()
         ui.onNodeWithText("重新连接并核对").performClick()
         assertEquals(1, retries)
         screenshot("connection-copy")

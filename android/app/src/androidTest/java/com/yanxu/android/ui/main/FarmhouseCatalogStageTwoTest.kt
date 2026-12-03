@@ -74,8 +74,10 @@ class FarmhouseCatalogStageTwoTest {
             click("管理菜谱")
             click("全部")
             fill("搜索菜名", "没有匹配的菜谱-${UUID.randomUUID()}")
-            available(hasText("当前范围没有匹配菜谱。")).assertExists()
+            available(hasText("当前范围没有匹配菜谱")).assertExists()
             screenshot("06-empty-catalog-search")
+            available(hasContentDescription("清空搜索") and hasClickAction()).performClick()
+            ui.onNodeWithContentDescription("清空搜索").assertDoesNotExist()
             fill("搜索菜名", name)
             assertTrue(original.str("assetKey").isBlank())
             available(hasText(name) and isEnabled()).assertExists()
@@ -92,9 +94,9 @@ class FarmhouseCatalogStageTwoTest {
             assertEquals("DRAFT", saved.getString("status"))
             assertTrue(saved.getLong("version") > original.getLong("version"))
 
-            click("版本与管理")
-            click("查看历史版本")
-            available(hasText("版本 1 · 草稿") and hasClickAction()).assertExists()
+            click("菜谱管理")
+            click("查看修改记录")
+            available(hasText("草稿 · 正在查看") and hasClickAction()).assertExists()
             val versions = runBlocking { LocalApi.arrayRequest("/recipes/$id/versions").objects() }
             assertEquals(listOf(id), versions.map { it.getLong("id") })
         } finally {
@@ -136,9 +138,10 @@ class FarmhouseCatalogStageTwoTest {
         back()
 
         click("食材行情")
-        available(hasText("食材参考行情")).assertExists()
+        click("渠道")
+        click("超市零售")
         fill("搜索食材", "番茄")
-        click("来源与规格")
+        click("番茄")
         available(hasText("季节参考", substring = true)).assertExists()
         screenshot("10-market-source")
     }

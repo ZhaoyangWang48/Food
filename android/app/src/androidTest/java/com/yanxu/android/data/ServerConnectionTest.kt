@@ -9,16 +9,25 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.ServerSocket
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
 class ServerConnectionTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val preferences = context.getSharedPreferences("server-connection", 0)
+    private val savedAddress = preferences.getString("base-url", null)
     private fun restartEndpoint() {
         val field=ApiEndpoint::class.java.getDeclaredField("current")
         field.isAccessible=true; field.set(null,null); ApiEndpoint.initialize(context)
     }
-    @After fun cleanup(){ context.getSharedPreferences("server-connection",0).edit().clear().commit(); restartEndpoint() }
+    @After fun cleanup(){ preferences.edit().putString("base-url", savedAddress).commit(); restartEndpoint() }
+    @Test fun serverErrorsSelectOnlySafeBusinessText() {
+        assertEquals("读取照片失败", serverErrorMessage("""{"message":"连接 192.0.2.1 失败","detail":"读取照片失败"}"""))
+        assertEquals("", serverErrorMessage("""{"message":{"token":"example"},"detail":"Authorization: Bearer EXAMPLE_ONLY","error":"Internal Server Error"}"""))
+        assertEquals("账号名已被使用", serverErrorMessage("""{"error":"账号名已被使用"}"""))
+    }
     @Test fun savedSettingsAndSecretsStayWithTheirServer() {
         context.getSharedPreferences("server-connection",0).edit().clear().commit(); restartEndpoint()
         KitchenSecrets.configure(context)
@@ -41,19 +50,24 @@ class ServerConnectionTest {
     }
     @Test fun candidateProbeDoesNotChangeActiveEndpoint() = runBlocking {
         val before=ApiEndpoint.restBaseUrl
-        ServerSocket(0).use { server ->
-            val worker=thread {
-                server.accept().use { socket ->
-                    val reader=socket.getInputStream().bufferedReader()
-                    val first=reader.readLine()
-                    while (!reader.readLine().isNullOrEmpty()) { }
-                    check(first.startsWith("GET /api/v1/kitchens "))
-                    socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]".toByteArray())
+        for (status in listOf("ready", "starting")) {
+            ServerSocket(0).use { server ->
+                val response = "{\"status\":\"$status\"}"
+                val received = FutureTask {
+                    server.accept().use { socket ->
+                        val reader = socket.getInputStream().bufferedReader()
+                        val requestLine = reader.readLine()
+                        while (!reader.readLine().isNullOrEmpty()) { }
+                        socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${response.length}\r\nConnection: close\r\n\r\n$response".toByteArray())
+                        requestLine
+                    }
                 }
+                thread { received.run() }
+                val result = runCatching { LocalApi.checkConnection("http://127.0.0.1:${server.localPort}") }
+                assertEquals("GET /api/status HTTP/1.1", received.get(3, TimeUnit.SECONDS))
+                if (status == "ready") result.getOrThrow() else assertTrue(result.isFailure)
+                assertEquals(before, ApiEndpoint.restBaseUrl)
             }
-            LocalApi.checkConnection("http://127.0.0.1:${server.localPort}")
-            worker.join(3000)
-            assertEquals(before,ApiEndpoint.restBaseUrl)
         }
         assertTrue(runCatching { LocalApi.checkConnection("http://127.0.0.1:1") }.isFailure)
         assertEquals(before,ApiEndpoint.restBaseUrl)

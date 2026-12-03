@@ -32,6 +32,9 @@ data class OperationsMetrics(
     val photoResults: Map<String, Long>,
 )
 
+private const val ACCOUNT_COLUMNS = """a.id, a.username, a.role, a.status,
+    UNIX_TIMESTAMP(a.created_at) AS created_epoch, UNIX_TIMESTAMP(a.last_login_at) AS login_epoch"""
+
 @Service
 class OperationsAccounts(private val jdbc: JdbcTemplate) {
     @Transactional
@@ -79,7 +82,7 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
         if (!namePattern.matches(name) || password.length !in 1..128) {
             reject(HttpStatus.UNAUTHORIZED, "账号或密码错误")
         }
-        val row = jdbc.query("SELECT * FROM app_accounts WHERE username=? FOR UPDATE",
+        val row = jdbc.query("SELECT $ACCOUNT_COLUMNS, a.password_hash FROM app_accounts a WHERE a.username=? FOR UPDATE",
             { rs, _ -> view(rs) to rs.getString("password_hash") }, name).firstOrNull()
         val verified = AccountCrypto.verify(password, row?.second)
         val account = row?.first
@@ -90,7 +93,7 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
     fun authorize(token: String?, adminOnly: Boolean = false): AccountView {
         if (token == null || !tokenPattern.matches(token)) reject(HttpStatus.UNAUTHORIZED, "请先登录")
         val account = jdbc.query(
-            """SELECT a.* FROM app_account_sessions s JOIN app_accounts a ON a.id=s.account_id
+            """SELECT $ACCOUNT_COLUMNS FROM app_account_sessions s JOIN app_accounts a ON a.id=s.account_id
                WHERE s.token_hash=? AND s.expires_at>CURRENT_TIMESTAMP AND a.status='ACTIVE'""",
             { rs, _ -> view(rs) }, AccountCrypto.digest(token),
         ).firstOrNull() ?: reject(HttpStatus.UNAUTHORIZED, "会话已失效，请重新登录")
@@ -107,7 +110,7 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
     fun list(search: String): List<AccountView> {
         val text = normalizeName(search.take(40))
         return jdbc.query(
-            """SELECT * FROM app_accounts WHERE role='USER' AND LOCATE(?, username)>0 ORDER BY id DESC LIMIT 100""",
+            """SELECT $ACCOUNT_COLUMNS FROM app_accounts a WHERE a.role='USER' AND LOCATE(?, a.username)>0 ORDER BY a.id DESC LIMIT 100""",
             { rs, _ -> view(rs) }, text,
         )
     }
@@ -115,7 +118,7 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
     @Transactional
     fun setActive(actorId: Long, id: Long, active: Boolean): AccountView {
         val account = jdbc.query(
-            "SELECT * FROM app_accounts WHERE id=? AND role='USER' FOR UPDATE", { rs, _ -> view(rs) }, id,
+            "SELECT $ACCOUNT_COLUMNS FROM app_accounts a WHERE a.id=? AND a.role='USER' FOR UPDATE", { rs, _ -> view(rs) }, id,
         ).firstOrNull() ?: reject(HttpStatus.NOT_FOUND, "账号不存在")
         if (account.status == "PENDING") reject(HttpStatus.CONFLICT, "账号尚未开通")
         val status = if (active) "ACTIVE" else "DISABLED"
@@ -127,10 +130,10 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
     }
 
     fun audit(): List<AccountAudit> = jdbc.query(
-        """SELECT actor.username, target.username, audit.action, audit.created_at FROM ops_account_audit audit
+        """SELECT actor.username, target.username, audit.action, UNIX_TIMESTAMP(audit.created_at) AS audit_epoch FROM ops_account_audit audit
            JOIN app_accounts actor ON actor.id=audit.actor_id JOIN app_accounts target ON target.id=audit.target_id
            ORDER BY audit.id DESC LIMIT 100""",
-    ) { rs, _ -> AccountAudit(rs.getString(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant()) }
+    ) { rs, _ -> AccountAudit(rs.getString(1), rs.getString(2), rs.getString(3), Instant.ofEpochSecond(rs.getLong("audit_epoch"))) }
 
     fun metrics(): OperationsMetrics {
         val counts = jdbc.query(
@@ -144,7 +147,7 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
     }
 
     private fun accountByName(name: String, lock: Boolean = false): AccountView? = jdbc.query(
-        "SELECT * FROM app_accounts WHERE username=?" + if (lock) " FOR UPDATE" else "",
+        "SELECT $ACCOUNT_COLUMNS FROM app_accounts a WHERE a.username=?" + if (lock) " FOR UPDATE" else "",
         { rs, _ -> view(rs) }, name,
     ).firstOrNull()
 
@@ -161,7 +164,7 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
             AccountCrypto.digest(token), account.id,
         )
         jdbc.update("UPDATE app_accounts SET last_login_at=CURRENT_TIMESTAMP WHERE id=?", account.id)
-        return AccountSession(token, account.copy(lastLoginAt = Instant.now()))
+        return AccountSession(token, checkNotNull(accountByName(account.username)) { "Updated account disappeared" })
     }
 
     private fun record(actor: Long, target: Long, action: String) {
@@ -170,7 +173,8 @@ class OperationsAccounts(private val jdbc: JdbcTemplate) {
 
     private fun view(rs: ResultSet) = AccountView(
         rs.getLong("id"), rs.getString("username"), rs.getString("role"), rs.getString("status"),
-        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("last_login_at")?.toInstant(),
+        Instant.ofEpochSecond(rs.getLong("created_epoch")),
+        rs.getLong("login_epoch").takeUnless { rs.wasNull() }?.let { Instant.ofEpochSecond(it) },
     )
 
     private fun normalizeName(value: String) = value.trim().lowercase(Locale.ROOT)

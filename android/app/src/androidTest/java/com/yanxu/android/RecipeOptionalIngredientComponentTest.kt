@@ -27,9 +27,9 @@ class RecipeOptionalIngredientComponentTest {
             RecipeIngredientsEditor(JSONObject(current), listOf(ingredient)) { change -> current = JSONObject(current).apply(change).toString() }
         } } }
         ui.onNode(hasText("虾仁") and hasClickAction()).performClick()
-        ui.onNode(hasText("本版本使用此食材") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("用于这道菜") and hasClickAction()).performScrollTo().performClick()
         ui.runOnIdle { assertFalse(JSONObject(current).getJSONArray("ingredients").getJSONObject(0).getBoolean("usedInRecipe")) }
-        ui.onNode(hasText("本版本使用此食材") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("用于这道菜") and hasClickAction()).performScrollTo().performClick()
         ui.runOnIdle { assertTrue(JSONObject(current).getJSONArray("ingredients").getJSONObject(0).getBoolean("usedInRecipe")) }
     }
 }

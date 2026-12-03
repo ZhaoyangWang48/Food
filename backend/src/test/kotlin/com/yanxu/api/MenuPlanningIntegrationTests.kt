@@ -5,6 +5,10 @@ import com.yanxu.api.phasefour.AgentCompletion
 import com.yanxu.api.phasefour.AgentModel
 import com.yanxu.api.phasetwo.*
 import com.yanxu.api.foodcatalog.FoodCatalogService
+import com.yanxu.api.ops.OperationsAccounts
+import com.yanxu.api.ops.PersonalWorkspaces
+import com.yanxu.api.ops.WorkspaceRequestContext
+import com.yanxu.api.phaseone.RecipeScope
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,6 +26,7 @@ import java.util.concurrent.Executor
 class MenuPlanningIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService,
     private val planning: MenuPlanningTools, private val json: JsonMapper, private val foodCatalog: FoodCatalogService,
+    private val accounts: OperationsAccounts, private val workspaces: PersonalWorkspaces,
 ) {
     private class FakeModel(var answer: String = "{}", var enabled: Boolean = false) : AgentModel {
         var calls = 0
@@ -55,6 +60,22 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         view.items.filter { it.recipeId !in ids }.forEach { item -> view = next(s, view, "REMOVE", recipeId = item.recipeId) }
         return view
     }
+    @Test fun consecutiveSoloMealsVaryTheirLocalProposalAndReuseTheirOwnDraft() {
+        val service = service()
+        fun dinner(): MenuSessionView {
+            val meal = meals.createMeal(MealInput("一个人的晚饭", "家常便饭", budgetAmount = BigDecimal.TEN,
+                guests = listOf(GuestInput("来宾", "成人")), restrictionsConfirmed = true))
+            val start = service.create(meal.id, CreateMenuSessionInput(key(), meal.version, RecipeScope.FEATURED))
+            return next(service, next(service, next(service, start)))
+        }
+        val first = dinner()
+        val second = dinner()
+        assertEquals(2, first.items.size)
+        assertEquals(2, second.items.size)
+        assertNotEquals(first.items.map { it.recipeId }.toSet(), second.items.map { it.recipeId }.toSet())
+        assertEquals(second.items, service.latest(second.mealId).items)
+    }
+
     private fun count(table: String, mealId: Long) = jdbc.queryForObject("SELECT COUNT(*) FROM $table WHERE meal_id=?", Int::class.java, mealId)!!
 
     private fun assertReplayedDraft(expected: MenuSessionView, actual: MenuSessionView) {
@@ -169,6 +190,54 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         assertThrows(Conflict::class.java) { service.previewAdjustment(meal.id, draft.id, input) }
     }
 
+    @Test fun reducingAnUnlockedDraftKeepsExistingDishesInOrderAndTheirPortions() {
+        val service = service()
+        val meal = meal()
+        val ids = List(4) { recipe() }
+        var draft = chosen(service, meal, ids)
+        for (id in ids) {
+            draft = next(service, draft, "LOCK", recipeId = id, locked = false)
+            draft = next(service, draft, "ADJUST_PORTIONS", recipeId = id, servings = BigDecimal("1.5"))
+        }
+        val preview = service.previewAdjustment(meal.id, draft.id, PreviewMenuAdjustmentInput(draft.version, "精简一道"))
+        val kept = preview.items.map { it.recipeId }.toSet()
+        assertEquals(3, kept.size)
+        assertEquals(draft.items.filter { it.recipeId in kept }, preview.items)
+        assertTrue(preview.changes.single().startsWith("移出"))
+        assertEquals(preview.items, next(service, draft, text = "精简一道").items)
+    }
+
+    @Test fun unsupportedLocalRequestPreservesUnlockedDishesAndCustomPortions() {
+        val service = service()
+        val meal = meal()
+        val dish = recipe()
+        var draft = chosen(service, meal, listOf(dish))
+        draft = next(service, draft, "LOCK", recipeId = dish, locked = false)
+        draft = next(service, draft, "ADJUST_PORTIONS", recipeId = dish, servings = BigDecimal("1.5"))
+        val request = "按桌布的颜色来搭"
+        val preview = service.previewAdjustment(meal.id, draft.id, PreviewMenuAdjustmentInput(draft.version, request))
+        assertEquals(draft.items, preview.items)
+        assertTrue(preview.message.orEmpty().contains("无法可靠理解"))
+        assertEquals(draft.version, service.get(meal.id, draft.id).version)
+        assertEquals(draft.items, next(service, draft, text = request).items)
+    }
+
+    @Test fun nonSpicyFilterKeepsExplicitlyMildLabelsAndExcludesSpicyDishes() {
+        val meal = meal()
+        val mild = recipe()
+        val hot = recipe()
+        jdbc.update("UPDATE recipes SET flavor_tags='不辣|咸鲜' WHERE id=?", mild)
+        jdbc.update("UPDATE recipes SET flavor_tags='微辣' WHERE id=?", hot)
+        val state = MenuSessionState(answers = planning.initialAnswers(meal), lastText = "不辣")
+        val available = planning.available(state, meal).map { it.id }
+        assertTrue(mild in available)
+        assertFalse(hot in available)
+        val avoid = state.copy(lastText = "昨天可以辣，今天不能吃辣")
+        assertFalse(planning.available(avoid, meal).any { it.id == hot })
+        val allow = state.copy(lastText = "上次不能吃辣，这次可以辣")
+        assertTrue(planning.available(allow, meal).any { it.id == hot })
+    }
+
     @Test fun fiveStepDraftHasNoExecutionSideEffectsAndAppliesExactlyOnce() {
         val service = service(); val meal = meal(); val recipes = listOf(recipe(), recipe())
         var view = chosen(service, meal, recipes)
@@ -278,6 +347,47 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         assertTrue(view.review.canApply)
     }
 
+    @Test fun personalMenuAiRestoresWorkspaceWhenTheRequestHasEnded() {
+        val account = accounts.register("menu-ai-${key().take(12)}", "menu-workspace-test")
+        val identity = workspaces.requireWorkspace(account.token)
+        var pending: Runnable? = null
+        val fake = FakeModel(enabled = true)
+        val service = MenuPlanningService(jdbc, meals, planning, fake, AgentUsageBudget(jdbc, 100), json,
+            foodCatalog, Executor { pending = it })
+        WorkspaceRequestContext.install(identity)
+        val run = try {
+            val meal = meal()
+            jdbc.update("""INSERT INTO kitchen_configs(name,stove_burners,woks,steamers,rice_cookers,ovens,workspace_id)
+                VALUES('个人厨房',2,1,1,1,1,?)""", identity.workspaceId)
+            var view = next(service, next(service, initial(service, meal)))
+            view = next(service, view, "SELECT_ANCHOR", recipeId = view.candidates.first().recipeId)
+            view = next(service, view)
+            fake.answer = json.writeValueAsString(mapOf(
+                "recommendations" to view.items.map { mapOf("recipeId" to it.recipeId, "servings" to it.servings, "reason" to "保留搭配") },
+                "summary" to "已搭配",
+            ))
+            val registered = TransactionSynchronizationManager.getSynchronizations().toSet()
+            val submitted = next(service, view, text = "按这道菜搭配", ai = true)
+            TransactionSynchronizationManager.getSynchronizations().filter { it !in registered }.forEach { it.afterCommit() }
+            assertEquals("RUNNING", submitted.runStatus)
+            submitted
+        } finally {
+            WorkspaceRequestContext.install(null)
+        }
+        requireNotNull(pending).run()
+        assertEquals(1L, WorkspaceRequestContext.workspaceId())
+        WorkspaceRequestContext.install(identity)
+        try {
+            val ready = service.get(run.mealId, run.id)
+            assertEquals("READY", ready.runStatus, ready.message)
+            assertEquals("AI", ready.mode)
+            assertEquals(1, fake.calls)
+            assertEquals(1, AgentUsageBudget(jdbc, 100).view().attempts)
+        } finally {
+            WorkspaceRequestContext.install(null)
+        }
+    }
+
     @Test fun zeroProviderBudgetRetainsRuleDraftWithoutCallingModel() {
         val fake = FakeModel("{}", true); val service = service(fake, 0); val meal = meal()
         var view = chosen(service, meal, listOf(recipe()))
@@ -290,6 +400,22 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         assertEquals("FAILED", view.runStatus)
         assertTrue(view.message!!.contains("额度"))
         assertTrue(view.items.isNotEmpty())
+    }
+
+    @Test fun twoWorkspacesCanEachSpendTheirOwnLastMenuAttempt() {
+        val budget = AgentUsageBudget(jdbc, 1)
+        repeat(2) {
+            val account = accounts.register("menu-quota-${key().take(9)}", "menu-workspace-test")
+            val workspace = workspaces.requireWorkspace(account.token)
+            WorkspaceRequestContext.withWorkspace(workspace.workspaceId) {
+                val session = initial(service(), meal())
+                val reservation = requireNotNull(budget.reserve("MENU_SESSION", session.id, key(), 1))
+                budget.complete(reservation, "SUCCEEDED", AgentCompletion("{}", 31, 17))
+                assertNull(budget.reserve("MENU_SESSION", session.id, key(), 1))
+                assertEquals(1, budget.view().attempts)
+                assertEquals(0, budget.view().remainingAttempts)
+            }
+        }
     }
     @Test fun clearedOptionalConditionsStayClearedAfterReload() {
         val service = service(); val meal = meal()
@@ -386,6 +512,30 @@ class MenuPlanningIntegrationTests @Autowired constructor(
         assertTrue(view.items.size >= 3)
         assertTrue(view.items.single { it.recipeId == anchor }.locked)
         assertTrue(view.items.any { !it.locked })
+    }
+
+    @Test fun firstDraftPrefersDishesThatFitAnExplicitCookingWindow() {
+        val service = service()
+        fun proposal(scope: RecipeScope): MenuSessionView {
+            val meal = meals.createMeal(MealInput("两人清淡晚餐", "周末家宴",
+                targetDishCount = 2, guests = listOf(GuestInput("来宾一", "成人"), GuestInput("来宾二", "成人")),
+                restrictionsConfirmed = true))
+            var draft = service.create(meal.id, CreateMenuSessionInput(key(), meal.version, scope))
+            draft = next(service, draft)
+            draft = next(service, draft, answer = MenuAnswersInput(availableMinutes = 30, notes = "不辣"))
+            return next(service, draft)
+        }
+
+        val draft = proposal(RecipeScope.ALL)
+        assertEquals(listOf("主菜", "配菜"), draft.items.map { it.role })
+        assertTrue(draft.items.all { it.servings.compareTo(BigDecimal(2)) == 0 && it.flavors.none { flavor -> "辣" in flavor } })
+        assertFalse(draft.items.any { it.name == "黄瓜拌木耳" })
+        assertTrue(requireNotNull(draft.review.estimatedFinishSeconds) <= 30 * 60)
+        assertEquals(false, draft.review.timeExceeded)
+
+        val featured = proposal(RecipeScope.FEATURED)
+        assertEquals(RecipeScope.FEATURED, featured.recipeScope)
+        assertEquals(true, featured.review.timeExceeded)
     }
 }
 

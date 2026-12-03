@@ -1,21 +1,13 @@
 package com.yanxu.android.ui.cooking
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,8 +81,7 @@ private fun DualKitchenBoard(
     val equipment = room.list("equipment").filter { it.optInt("capacity") > 0 }
     val running = tasks.filter { it.str("state") == "RUNNING" }
     val done = completedKitchenDishes(tasks)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).honeyWood()
-        .border(1.dp, FarmColors.HoneyEdge, RoundedCornerShape(8.dp)).testTag("dual-kitchen-board")) {
+    Column(Modifier.fillMaxWidth().kitchenSurface().testTag("dual-kitchen-board")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("厨具区", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text("${equipment.sumOf { it.optInt("inUse") }} 处占用", style = MaterialTheme.typography.bodySmall)
@@ -102,7 +93,7 @@ private fun DualKitchenBoard(
                 key(slot.str("resource")) { DualEquipment(slot) }
             }
         }
-        DualCounterEdge()
+        CounterLip()
         Text("两人工作台", Modifier.padding(start = 12.dp, top = 7.dp), style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             members.forEach { member ->
@@ -133,13 +124,13 @@ private fun DualKitchenBoard(
                 }
             }
         }
-        DualCounterEdge()
+        CounterLip()
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("上菜区", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text("已完成 ${done.size} 道", style = MaterialTheme.typography.bodySmall)
         }
         DualServing(done, assets, large = false)
-        DualCounterEdge()
+        CounterLip()
     }
 }
 
@@ -153,7 +144,7 @@ private fun DualEquipment(slot: JSONObject) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(82.dp), contentAlignment = Alignment.Center) {
             // The registry's burner bitmap includes fire. Draw an unlit recognizable support for idle burners.
-            if (resource == "BURNER") DualBurner(occupied > 0, Modifier.size(80.dp))
+            if (resource == "BURNER") KitchenHob(occupied > 0, !com.yanxu.android.theme.LocalReduceMotion.current, Modifier.size(74.dp, 62.dp))
             else KitchenAsset(resource, Modifier.size(78.dp))
         }
         Text(slot.str("label"), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
@@ -166,22 +157,20 @@ private fun DualEquipment(slot: JSONObject) {
 
 @Composable
 private fun DualServing(dishes: List<JSONObject>, assets: Map<Long, String>, large: Boolean) {
-    if (dishes.isEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Canvas(Modifier.size(72.dp, 52.dp)) {
-            drawOval(FarmColors.Border, Offset(0f, size.height * .25f), Size(size.width, size.height * .6f))
-            drawOval(FarmColors.Surface, Offset(size.width * .03f, size.height * .20f), Size(size.width * .94f, size.height * .58f))
-            drawOval(FarmColors.HoneyEdge, Offset(size.width * .12f, size.height * .30f), Size(size.width * .76f, size.height * .37f), style = Stroke(1.5.dp.toPx()))
-        }
-        Text("还没有完成的菜品", color = FarmColors.Quiet)
+    if (dishes.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        ServingPlate(Modifier.size(72.dp, 48.dp))
+        Text("还没有完成的菜品", style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
     } else if (large) dishes.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             row.forEach { dish -> DualServedDish(dish, assets, Modifier.weight(1f), large = true) }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
-    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        dishes.forEach { dish -> DualServedDish(dish, assets, Modifier.width(112.dp), large = false) }
+    } else BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            dishes.forEach { dish -> DualServedDish(dish, assets, Modifier.width(112.dp), large = false) }
+        }
     }
 }
 
@@ -196,43 +185,18 @@ private fun DualServedDish(dish: JSONObject, assets: Map<Long, String>, modifier
 }
 
 @Composable
-private fun DualCounterEdge() {
-    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
-        drawRect(FarmColors.HoneyEdge)
-        drawLine(FarmColors.Ink.copy(alpha = .22f), Offset(0f, size.height * .8f), Offset(size.width, size.height * .8f), 2.dp.toPx())
-        drawLine(FarmColors.Surface.copy(alpha = .65f), Offset.Zero, Offset(size.width, 0f), 2.dp.toPx())
-    }
-}
-
-@Composable
-private fun DualBurner(lit: Boolean, modifier: Modifier) {
-    Canvas(modifier.semantics { contentDescription = if (lit) "在用炉灶" else "无火炉灶" }) {
-        drawRect(FarmColors.Quiet, Offset(size.width * .06f, size.height * .30f), Size(size.width * .88f, size.height * .55f))
-        drawRect(FarmColors.Border, Offset(size.width * .09f, size.height * .27f), Size(size.width * .82f, size.height * .51f))
-        drawOval(FarmColors.Ink, Offset(size.width * .23f, size.height * .32f), Size(size.width * .54f, size.height * .36f))
-        drawOval(if (lit) FarmColors.HoneyEdge else FarmColors.Border,
-            Offset(size.width * .33f, size.height * .39f), Size(size.width * .34f, size.height * .22f), style = Stroke(3.dp.toPx()))
-        val center = Offset(size.width * .5f, size.height * .5f)
-        listOf(.16f to .30f, .84f to .30f, .16f to .71f, .84f to .71f).forEach { (x, y) ->
-            val end = Offset(size.width * x, size.height * y)
-            drawLine(FarmColors.Ink, center + (end - center) * .4f, end, 5.dp.toPx())
-        }
-    }
-}
-
-@Composable
 internal fun DualAvatar(member: JSONObject, modifier: Modifier) {
     PixelAsset(member.str("avatarKey").ifBlank { "avatar.adult.neutral" }, "${member.str("displayName")}的头像", modifier)
 }
 
 @Composable
 internal fun DualEnrollmentArt(avatar: String, joining: Boolean) {
-    Column(Modifier.fillMaxWidth().honeyWood().clip(RoundedCornerShape(8.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().kitchenSurface(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.height(88.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             PixelAsset(avatar, "我的头像", Modifier.size(80.dp))
             PixelAsset("avatar.adult.feminine", "搭档示意", Modifier.size(80.dp))
         }
-        DualCounterEdge()
+        CounterLip()
     }
     Text(if (joining) "和搭档一起做饭" else "邀请搭档来厨房", style = MaterialTheme.typography.titleLarge)
 }
@@ -295,8 +259,8 @@ internal fun DualConnectionNotice(mine: Boolean, waiting: JSONObject?, pending: 
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (mine) "正在重新连接" else "搭档暂时离线", style = MaterialTheme.typography.titleMedium, color = FarmColors.Error)
         Text(if (mine) {
-            if (pending) "上次操作待核对，请先恢复结果。" else "任务已保留，可查看做法；联网后再核对操作结果。"
-        } else "可继续自己的步骤；搭档的任务保持原负责人。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            if (pending) "上次操作待核对，请先恢复结果" else "任务已保留，可查看做法；联网后再核对操作结果"
+        } else "可继续自己的步骤；搭档的任务保持原负责人", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
         waiting?.let { Text("${it.str("dishName")} · ${it.str("shortTitle").ifBlank { it.str("instruction") }}仍在进行", style = MaterialTheme.typography.bodySmall) }
         if (retry != null) TextButton(onClick = retry, enabled = enabled) { Text("重新连接并核对") }
     }

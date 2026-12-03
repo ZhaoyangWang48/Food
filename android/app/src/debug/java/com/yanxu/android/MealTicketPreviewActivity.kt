@@ -1,6 +1,7 @@
 package com.yanxu.android
 
 import android.graphics.*
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import android.text.Layout
 import android.text.StaticLayout
@@ -18,7 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import java.io.File
 
 /** Stage 1 only: explicitly synthetic layout fixture. No API, repository or persistence. */
@@ -32,13 +33,14 @@ class MealTicketPreviewActivity : ComponentActivity() {
     private val avatarKeys = listOf("adult.masculine", "child.neutral", "adult.feminine", "elder.feminine")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        useWarmSystemBars()
         // Saved as review artifacts in app-private storage, never a user-facing save claim.
         val folder = File(filesDir, "ticket-stage1").apply { mkdirs() }
         for (long in listOf(false, true)) File(folder, if(long) "long.png" else "regular.png").outputStream().use {
             ticket(long, names.indices.toSet(), "第一次给家里做六道菜，最后大家一起收了桌子。", "下次想吃糖醋排骨", "一起吃饭").compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         val initial = intent.getStringExtra("mode") ?: "edit"
-        setContent { Theme {
+        setContent { FarmhouseTheme {
             var mode by remember { mutableStateOf(initial) }
             var long by remember { mutableStateOf(initial == "long") }
             var shown by remember { mutableStateOf(names.indices.toSet()) }

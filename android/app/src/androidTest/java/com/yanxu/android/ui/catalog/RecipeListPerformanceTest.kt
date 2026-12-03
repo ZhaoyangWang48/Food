@@ -6,7 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.main.FoodViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -27,11 +27,12 @@ class RecipeListPerformanceTest {
         val repository = object : FoodRepository() { override suspend fun meals() = emptyList<MealData>() }
         lateinit var vm: FoodViewModel
         ui.runOnUiThread { vm = FoodViewModel(ui.activity.application, repository); store.put("recipe-list-test", vm) }
-        ui.setContent { Theme { RecipeLibrary(vm, onManage = {}) } }
-        ui.onNodeWithText("全部菜谱").performClick()
+        ui.setContent { FarmhouseTheme { RecipeLibrary(vm, onManage = {}) } }
+        ui.onNodeWithText("全部").performClick()
         ui.waitUntil(20000) { ui.onAllNodesWithTag("recipe-card-$first").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("recipe-card-$last").assertDoesNotExist()
-        ui.onNodeWithTag("recipe-library-list").performScrollToIndex(2 + (recipes.size - 1) / 2)
+        ui.onNodeWithTag("recipe-library-list").performScrollToNode(hasTestTag("recipe-card-$last"))
+        ui.onNodeWithText("管理菜谱").assertIsDisplayed()
         ui.onNodeWithTag("recipe-card-$last").assertIsDisplayed().performClick()
         ui.waitUntil(20000) { ui.onAllNodesWithText("加入本餐").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("加入本餐").assertIsDisplayed()

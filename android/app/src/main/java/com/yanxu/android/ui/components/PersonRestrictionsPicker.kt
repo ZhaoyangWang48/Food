@@ -74,14 +74,14 @@ internal fun PersonRestrictionsPicker(person: JSONObject, ingredients: List<JSON
     }
     fun writeSelection(v: RestrictionView, ids: List<Long>, pending: List<String>, requestedState: String? = null) {
         val missing = ids.filter { it !in byConcept }
-        if (missing.isNotEmpty()) { actionError = "部分已选食材已不可用，请先移除并重新选择。"; return }
+        if (missing.isNotEmpty()) { actionError = "部分已选食材已不可用，请先移除并重新选择"; return }
         val state = requestedState ?: if (ids.isEmpty() && pending.isEmpty()) "UNSPECIFIED" else "HAS_RECORDS"
         val names = when (state) {
             "EXPLICIT_NONE" -> listOf("无")
             "HAS_RECORDS" -> ids.map { byConcept.getValue(it).str("name") } + pending
             else -> emptyList()
         }
-        if (names.joinToString("|").length > 500) { actionError = "饮食信息过长，请精简后保存。"; return }
+        if (names.joinToString("|").length > 500) { actionError = "饮食信息过长，请精简后保存"; return }
         actionError = null
         val next = JSONObject().put("state", state).put("conceptIds", JSONArray(ids)).put("pendingText", JSONArray(pending))
         draftText = JSONObject(draftText).put(fieldKey(v), next).put(legacyKey(v), JSONArray(names)).toString()
@@ -98,11 +98,11 @@ internal fun PersonRestrictionsPicker(person: JSONObject, ingredients: List<JSON
     PersonPanel(title, ::back) {
         if (view == RestrictionView.OVERVIEW) {
             FarmPage(footer = { FarmButton("保存饮食要求", { onSave(draft) }, icon = Glyph.Check) }) {
-                Text("过敏和禁食用于核对菜品；不喜欢只影响推荐。", style = MaterialTheme.typography.bodyLarge, color = FarmColors.Quiet)
+                Text("过敏和禁食用于核对菜品；不喜欢只影响推荐", style = MaterialTheme.typography.bodyLarge, color = FarmColors.Quiet)
                 FarmRow("过敏", Glyph.Info, { open(RestrictionView.ALLERGY) }, draft.personTextValues("allergies").joinToString("、").ifBlank { "未填写" })
                 FarmRow("明确禁食", Glyph.Close, { open(RestrictionView.DIETARY) }, draft.personTextValues("dietaryRestrictions").joinToString("、").ifBlank { "未填写" })
                 FarmRow("不喜欢", Glyph.Leaf, { open(RestrictionView.DISLIKE) }, draft.dislikedNames())
-                Text("没有填写不等于没有过敏或禁食。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                Text("没有填写不等于没有过敏或禁食", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
             }
         } else {
             val isDislike = view == RestrictionView.DISLIKE
@@ -126,7 +126,7 @@ internal fun PersonRestrictionsPicker(person: JSONObject, ingredients: List<JSON
                         } }
                         val unavailable = selected.filter { it !in byConcept }
                         if (unavailable.isNotEmpty()) item(key = "unavailable") {
-                            Notice("${unavailable.size} 项已选食材暂不可用（${unavailable.joinToString("、") { "#$it" }}），请移除后重新选择。")
+                            Notice("${unavailable.size} 项已选食材暂不可用（${unavailable.joinToString("、") { "#$it" }}），请移除后重新选择")
                             FarmButton("移除全部不可用食材", { writeSelection(view, selected.filter { it in byConcept }, pending) }, primary = false)
                         }
                     } else {
@@ -139,11 +139,11 @@ internal fun PersonRestrictionsPicker(person: JSONObject, ingredients: List<JSON
                         loadError != null -> item { Notice("无法读取食材库：$loadError") { loadAttempt++ } }
                         catalog == null -> item { BusyState() }
                         shown.isEmpty() -> item {
-                            Text("没有找到这个食材。", style = MaterialTheme.typography.bodyLarge)
+                            Text("没有找到这个食材", style = MaterialTheme.typography.bodyLarge)
                             if (!isDislike && search.isNotBlank()) FarmButton("申请补充并保留待核对", {
                                 val value = search.trim()
-                                if (value.length > 120 || value.contains('|')) actionError = "食材名称不正确，请修改后重试。"
-                                else if (value in explicitNone) actionError = "请使用上方的“无已知过敏”或“没有明确禁食”。"
+                                if (value.length > 120 || value.contains('|')) actionError = "食材名称不正确，请修改后重试"
+                                else if (value in explicitNone) actionError = "请使用上方的“无已知过敏”或“没有明确禁食”"
                                 else scope.launch {
                                     requesting = true; actionError = null
                                     try {
@@ -175,7 +175,7 @@ internal fun PersonRestrictionsPicker(person: JSONObject, ingredients: List<JSON
             }
             confirmState?.let { choice ->
                 AlertDialog(onDismissRequest = { confirmState = null }, title = { Text(if (choice == "EXPLICIT_NONE") "确认没有已知限制？" else "暂不确定？") },
-                    text = { Text("这会替换此项已选择的食材和待核对记录。") },
+                    text = { Text("这会替换此项已选择的食材和待核对记录") },
                     confirmButton = { TextButton(onClick = { writeSelection(view, emptyList(), emptyList(), choice); confirmState = null }) { Text("确认") } },
                     dismissButton = { TextButton(onClick = { confirmState = null }) { Text("返回") } }, containerColor = FarmColors.Surface)
             }

@@ -72,6 +72,7 @@ data class MenuSessionView(
     val answers: MenuAnswers, val items: List<MenuRecipeCard>, val candidates: List<MenuRecipeCard>,
     val review: MenuReview, val changes: List<String>, val context: MenuContextSnapshot,
     val recipeScope: RecipeScope = RecipeScope.ALL,
+    val aiRetryable: Boolean = false,
 )
 
 

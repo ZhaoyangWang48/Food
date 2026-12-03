@@ -57,7 +57,7 @@ internal fun AccountGate(
     var generation by remember(endpoint) { mutableLongStateOf(0) }
 
     fun message(exception: Exception) =
-        (exception as? ApiException)?.message ?: "无法连接宴序服务，请检查连接后重试。"
+        (exception as? ApiException)?.message ?: "无法连接宴序服务，请检查连接后重试"
 
     fun denyCurrent(notice: String?, revoke: Boolean) {
         val previous = session
@@ -105,7 +105,7 @@ internal fun AccountGate(
             } catch (e: Exception) {
                 if (jobGeneration == generation) {
                     if (e is ApiException && e.status in setOf(401, 403)) {
-                        denyCurrent("登录已失效，请重新登录。", revoke = false)
+                        denyCurrent("登录已失效，请重新登录", revoke = false)
                     } else {
                         retryRequired = true
                         error = message(e)
@@ -157,6 +157,13 @@ internal fun AccountGate(
     }
 
     val current = session
+    LaunchedEffect(current?.token) {
+        if (current != null) com.yanxu.android.data.LocalApi.rejectedAccountSession.collect { token ->
+            if (token == current.token && session?.token == token) {
+                denyCurrent("登录已失效，请重新登录", revoke = false)
+            }
+        }
+    }
     when {
         current == null && (checking || retryRequired) -> FarmhouseTheme {
             Column(Modifier.fillMaxSize().background(FarmColors.Paper)) {
@@ -176,7 +183,7 @@ internal fun AccountGate(
             DisposableEffect(graphOwner) { onDispose { graphOwner.viewModelStore.clear() } }
             CompositionLocalProvider(LocalViewModelStoreOwner provides graphOwner) {
                 signedIn(current, { denyCurrent(null, revoke = true) }, {
-                    if (session === current) denyCurrent("登录已失效，请重新登录。", revoke = false)
+                    if (session === current) denyCurrent("登录已失效，请重新登录", revoke = false)
                 })
             }
             if (checking || retryRequired) FarmhouseTheme {

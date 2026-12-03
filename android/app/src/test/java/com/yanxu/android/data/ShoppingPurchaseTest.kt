@@ -174,6 +174,36 @@ class ShoppingPurchaseTest {
         assertTrue(coordinator.state.value.unresolved)
         assertEquals(0,repo.calls.size)
     }
+    @Test fun householdStockRetriesTheSameGapAcrossReopeningWithoutCreatingAPurchase() = runTest {
+        val partial = line().copy(requiredQuantity = "100", coveredByStockQuantity = "40")
+        val original = list(pending = listOf(partial))
+        val covered = InStockLine(7, "番茄", "蔬菜", "克", "100", "100")
+        val ready = list(5, emptyList()).copy(inStockLines = listOf(covered))
+        val keys = mutableListOf<String>()
+        var current = original
+        val repo = object : FoodRepository() {
+            override suspend fun shopping(id: Long) = current
+            override suspend fun useHouseholdStock(line: ShoppingLine, operationKey: String) {
+                assertEquals("60", line.quantity)
+                assertEquals(4L, line.version)
+                keys += operationKey
+                if (keys.size == 1) throw SocketTimeoutException()
+                current = ready
+            }
+        }
+        val first = ShoppingPurchaseCoordinator(10, repo, backgroundScope, MemoryJournal())
+        first.sync(original)
+        assertTrue(first.useHouseholdStock(partial))
+        assertFalse(first.useHouseholdStock(partial))
+        runCurrent()
+        val reopened = ShoppingPurchaseCoordinator(10, repo, backgroundScope, MemoryJournal())
+        reopened.sync(original)
+        assertTrue(reopened.useHouseholdStock(partial))
+        runCurrent()
+        assertEquals(listOf(keys.first(), keys.first()), keys)
+        assertEquals(ready, reopened.state.value.shopping)
+        assertTrue(reopened.state.value.shopping!!.purchasedLines.isEmpty())
+    }
     private class MemoryJournal(var value:ShoppingJournalSnapshot=ShoppingJournalSnapshot()):ShoppingPurchaseJournal {
         var failWrite=false
         override fun read()=value

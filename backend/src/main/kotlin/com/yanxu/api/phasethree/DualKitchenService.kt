@@ -1,7 +1,9 @@
 package com.yanxu.api.phasethree
 
+import com.yanxu.api.ops.WorkspaceRequestContext
 import com.yanxu.api.phaseone.PersonAppearance
 import com.yanxu.api.phasetwo.Conflict
+import com.yanxu.api.phasetwo.MealService
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.support.GeneratedKeyHolder
@@ -18,7 +20,7 @@ import java.time.Clock
 /** Kitchen operators are separate from the meal's dining participants. */
 @Service
 class DualKitchenService(private val jdbc: JdbcTemplate, private val events: CookingEvents, private val clock: Clock,
-                         private val cooking: CookingService, private val json: JsonMapper) {
+                         private val cooking: CookingService, private val json: JsonMapper, private val meals: MealService) {
     private val random = SecureRandom()
     private val secretPattern = Regex("^[0-9a-f]{64}$")
     private val codePattern = Regex("^[0-9]{6}$")
@@ -36,16 +38,20 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         } }, keys)
         return requireNotNull(keys.key).toLong()
     }
-    private data class MealLock(val status: String, val version: Long, val mode: String)
+    private data class MealLock(val status: String, val version: Long, val mode: String, val workspaceId: Long)
     private fun lockMeal(mealId: Long): MealLock = jdbc.query(
-        "SELECT status,version,cooking_mode FROM meals WHERE id=? FOR UPDATE",
-        { rs, _ -> MealLock(rs.getString(1), rs.getLong(2), rs.getString(3)) }, mealId,
+        "SELECT status,version,cooking_mode,workspace_id FROM meals WHERE id=? FOR UPDATE",
+        { rs, _ -> MealLock(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getLong(4)) }, mealId,
     ).firstOrNull() ?: throw NoSuchElementException("聚餐不存在")
     private data class Session(val id: Long, val state: String, val revision: Long, val structure: Long, val proposal: Long?)
-    private fun session(mealId: Long, lock: Boolean = false): Session = jdbc.query(
-        "SELECT id,state,revision,structure_revision,proposed_plan_id FROM kitchen_sessions WHERE meal_id=?${if (lock) " FOR UPDATE" else ""}",
-        { rs, _ -> Session(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getLong(5).takeUnless { rs.wasNull() }) }, mealId,
-    ).firstOrNull() ?: throw NoSuchElementException("双人厨房不存在")
+    private fun session(mealId: Long, lock: Boolean = false, member: Long? = null): Session {
+        val filter = if (member == null) "open_meal_id=?" else "meal_id=? AND id=(SELECT session_id FROM kitchen_members WHERE id=?)"
+        val args = if (member == null) arrayOf(mealId) else arrayOf(mealId, member)
+        return jdbc.query(
+            "SELECT id,state,revision,structure_revision,proposed_plan_id FROM kitchen_sessions WHERE $filter${if (lock) " FOR UPDATE" else ""}",
+            { rs, _ -> Session(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getLong(5).takeUnless { rs.wasNull() }) }, *args,
+        ).firstOrNull() ?: throw NoSuchElementException("双人厨房不存在")
+    }
     internal fun memberFor(mealId: Long, secret: String?): Long {
         if (secret == null || !secretPattern.matches(secret)) throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先恢复厨房成员身份")
         return jdbc.query("""SELECT m.id FROM kitchen_device_sessions d JOIN kitchen_members m ON m.id=d.member_id
@@ -149,7 +155,7 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
     fun operation(mealId: Long, secret: String?, key: String): KitchenView {
         validateOperationKey(key)
         val member = memberIncludingLeft(mealId, secret).first
-        val s = session(mealId)
+        val s = session(mealId, member = member)
         val count = jdbc.queryForObject("SELECT COUNT(*) FROM kitchen_operations WHERE session_id=? AND member_id=? AND operation_key=?", Int::class.java, s.id, member, key) ?: 0
         if (count == 0) throw NoSuchElementException("操作尚未记录，请重试原请求")
         return view(mealId, member)
@@ -281,6 +287,8 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
 
     @Transactional
     fun start(mealId: Long, secret: String?, input: KitchenStartInput): KitchenView {
+        // Stock reconciliation and both cooking modes acquire the catalog lock before a meal row.
+        meals.lockFoodCatalog()
         lockMeal(mealId); val member = memberFor(mealId, secret); requireHost(member); val s = session(mealId, true)
         val hash = digest("START|${input.expectedStructureRevision}")
         if (alreadyDone(s.id, member, input.operationKey, hash)) return view(mealId, member)
@@ -434,7 +442,7 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
 
     @Transactional
     fun leave(mealId: Long, secret: String?, input: KitchenStartInput): KitchenView {
-        lockMeal(mealId); val (member, state) = memberIncludingLeft(mealId, secret); val s = session(mealId, true)
+        lockMeal(mealId); val (member, state) = memberIncludingLeft(mealId, secret); val s = session(mealId, true, member)
         val hash = digest("LEAVE|${input.expectedStructureRevision}")
         if (alreadyDone(s.id, member, input.operationKey, hash)) return view(mealId, member)
         require(state == "ACTIVE") { "成员已经离开" }
@@ -451,11 +459,11 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
 
     @Transactional
     fun rejoin(mealId: Long, secret: String?, input: KitchenStartInput): KitchenView {
-        val meal = lockMeal(mealId); val (member, state) = memberIncludingLeft(mealId, secret); val s = session(mealId, true)
+        val meal = lockMeal(mealId); val (member, state) = memberIncludingLeft(mealId, secret); val s = session(mealId, true, member)
         val hash = digest("REJOIN|${input.expectedStructureRevision}")
         if (alreadyDone(s.id, member, input.operationKey, hash)) return view(mealId, member)
         checkStructure(s, input.expectedStructureRevision)
-        require(state == "LEFT" && s.state != "COMPLETED" && memberIds(s.id).size == 1) { "当前席位不能重新加入" }
+        require(state == "LEFT" && s.state !in setOf("SOLO", "COMPLETED") && memberIds(s.id).size == 1) { "当前席位不能重新加入" }
         val role = jdbc.queryForObject("SELECT role FROM kitchen_members WHERE id=?", String::class.java, member)
         if (role == "FORMER_HOST") jdbc.update("UPDATE kitchen_members SET role='GUEST' WHERE id=?", member)
         jdbc.update("UPDATE kitchen_members SET state='ACTIVE' WHERE id=?", member)
@@ -512,11 +520,66 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         notify(mealId, s.id)
         return view(mealId, member)
     }
+
+    @Transactional
+    fun returnToSolo(mealId: Long, secret: String?, input: KitchenSoloInput): KitchenView {
+        val meal = lockMeal(mealId)
+        if (meal.workspaceId != WorkspaceRequestContext.workspaceId()) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "只有本餐所属账号可以改为单人做饭")
+        }
+        val member = memberIncludingLeft(mealId, secret).first
+        val room = session(mealId, lock = true, member = member)
+        val decisions = input.runningDecisions.toSortedMap()
+        val hash = digest("SOLO|${input.expectedStructureRevision}|$decisions")
+        if (alreadyDone(room.id, member, input.operationKey, hash)) return view(mealId, member)
+        checkStructure(room, input.expectedStructureRevision)
+        require(room.state != "SOLO" && meal.mode == "DUAL" && meal.status in setOf("READY", "COOKING")) {
+            "当前餐次无法改为单人做饭"
+        }
+        val running = jdbc.query("""SELECT id,actual_started_epoch_millis FROM cooking_tasks
+            WHERE meal_id=? AND state='RUNNING' ORDER BY id""",
+            { rs, _ -> rs.getLong(1) to rs.getLong(2).takeUnless { rs.wasNull() } }, mealId)
+        require(decisions.keys == running.map { it.first }.toSet() && decisions.values.all { it in setOf("CONTINUE", "COMPLETE", "RESET") }) {
+            "请逐项核对正在进行的步骤，再改为单人做饭"
+        }
+        val now = clock.instant().toEpochMilli()
+        running.forEach { (task, started) ->
+            val decision = decisions.getValue(task)
+            jdbc.update("INSERT INTO kitchen_audit(session_id,member_id,task_id,event_type,detail_json,created_epoch_millis) VALUES(?,?,?,?,?,?)",
+                room.id, member, task, "SOLO_RECONCILE", json.writeValueAsString(mapOf("startedAtEpochMillis" to started, "decision" to decision)), now)
+            if (decision != "CONTINUE") cooking.dualReconcileTask(mealId, task, decision)
+        }
+
+        jdbc.update("UPDATE schedule_plans SET plan_state='SUPERSEDED' WHERE meal_id=? AND plan_state IN ('ACTIVE','PROPOSED')", mealId)
+        jdbc.update("UPDATE meals SET cooking_mode='SOLO',active_plan_id=NULL,schedule_anchor_at=NULL,version=version+1 WHERE id=?", mealId)
+        jdbc.update("UPDATE kitchen_members SET state='LEFT' WHERE session_id=?", room.id)
+        jdbc.update("UPDATE kitchen_handoffs SET state='EXPIRED',version=version+1,resolved_epoch_millis=? WHERE session_id=? AND state='PENDING'", now, room.id)
+        jdbc.update("""UPDATE kitchen_sessions SET state='SOLO',proposed_plan_id=NULL,invite_hash=NULL,
+            invite_expires_epoch_millis=NULL,structure_revision=structure_revision+1 WHERE id=?""", room.id)
+        val current = lockMeal(mealId)
+        if (current.status == "COOKING") {
+            val proposal = cooking.propose(mealId, ProposeScheduleInput(current.version, "SPEED"))
+            if (proposal.solverStatus in setOf("FEASIBLE", "OPTIMAL")) {
+                cooking.adopt(mealId, requireNotNull(proposal.planId), AdoptScheduleInput(current.version))
+            }
+        }
+        record(room.id, member, input.operationKey, hash, "RETURNED_TO_SOLO")
+        events.disconnectAfterCommit(mealId)
+        notify(mealId, room.id)
+        return view(mealId, member)
+    }
+
     private fun view(mealId: Long, memberId: Long): KitchenView {
-        val s = session(mealId)
+        val s = session(mealId, member = memberId)
+        val ownsMeal = jdbc.queryForObject("SELECT workspace_id FROM meals WHERE id=?", Long::class.java, mealId) == WorkspaceRequestContext.workspaceId()
+        val now = clock.instant().toEpochMilli()
         val members = jdbc.query("SELECT id,role,display_name,avatar_key,state FROM kitchen_members WHERE session_id=? ORDER BY id",
             { rs, _ -> KitchenMemberView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), events.memberConnected(mealId, rs.getLong(1))) }, s.id)
-        val activePlan = jdbc.queryForObject("SELECT active_plan_id FROM meals WHERE id=?", Long::class.java, mealId)
+        if (s.state == "SOLO") return KitchenView(mealId, s.id, s.state, s.revision, s.structure, memberId, members,
+            null, null, now, mealOwner = ownsMeal)
+        val (activePlan, mealStatus) = jdbc.query("SELECT active_plan_id,status FROM meals WHERE id=?", { rs, _ ->
+            rs.getLong(1).takeUnless { rs.wasNull() } to rs.getString(2)
+        }, mealId).single()
         val selectedPlan = when (s.state) {
             "LOBBY" -> null
             "PROPOSED" -> s.proposal
@@ -529,6 +592,8 @@ class DualKitchenService(private val jdbc: JdbcTemplate, private val events: Coo
         val confirmed = jdbc.query("SELECT member_id FROM kitchen_confirmations WHERE session_id=? AND structure_revision=?", { rs, _ -> rs.getLong(1) }, s.id, s.structure)
         val handoffs = jdbc.query("SELECT id,task_id,from_member_id,to_member_id,kind,state,version FROM kitchen_handoffs WHERE session_id=? ORDER BY id",
             { rs, _ -> KitchenHandoffView(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getString(5), rs.getString(6), rs.getLong(7)) }, s.id)
-        return KitchenView(mealId, s.id, s.state, s.revision, s.structure, memberId, members, s.proposal, activePlan, clock.instant().toEpochMilli(), schedule, assignmentViews, confirmed, handoffs, if (selectedPlan != null) cooking.dualEquipment(mealId) else emptyList())
+        return KitchenView(mealId, s.id, s.state, s.revision, s.structure, memberId, members,
+            s.proposal, activePlan, now, schedule, assignmentViews, confirmed, handoffs,
+            if (selectedPlan != null) cooking.dualEquipment(mealId) else emptyList(), mealOwner = ownsMeal, mealStatus = mealStatus)
     }
 }

@@ -66,15 +66,15 @@ internal fun RecipeMealPicker(recipeId: Long, vm: FoodViewModel, onClose: () -> 
                     }
                     Triple(mealRead.await(), recipeRead.await(), sessionRead.await())
                 }
-                require(meal.canEditArrangement()) { "这顿聚餐已不能改菜单，请返回选择其他聚餐。" }
-                require(recipe.str("status") == "USABLE") { "这份菜谱当前不能加入菜单，请选择已发布版本。" }
+                require(meal.canEditArrangement()) { "这顿聚餐已不能改菜单，请返回选择其他聚餐" }
+                require(recipe.str("status") == "USABLE") { "这份菜谱当前不能加入菜单，请选择已发布的菜谱" }
                 var session = latest
                 if (session == null || session.str("stage") == "APPLIED") {
                     session = post(root, JSONObject(newMenuSessionFields(UUID.randomUUID().toString(), meal.version)))
                 }
                 var draft = requireNotNull(session)
-                require(draft.getLong("mealVersion") == meal.version) { "本餐条件已变化，请先进入菜单同步条件，再加入菜谱。" }
-                require(draft.str("runStatus") != "RUNNING") { "这顿聚餐正在生成菜单，请稍后再加入。" }
+                require(draft.getLong("mealVersion") == meal.version) { "本餐条件已变化，请先进入菜单同步条件，再加入菜谱" }
+                require(draft.str("runStatus") != "RUNNING") { "这顿聚餐正在生成菜单，请稍后再加入" }
                 suspend fun turn(action: String, extra: JSONObject = JSONObject()) {
                     val body = JSONObject().put("operationKey", UUID.randomUUID().toString())
                         .put("expectedSessionVersion", draft.getLong("version")).put("action", action)
@@ -85,7 +85,7 @@ internal fun RecipeMealPicker(recipeId: Long, vm: FoodViewModel, onClose: () -> 
                 while (draft.str("stage") in setOf("SCENE", "CONSTRAINTS")) turn("ANSWER")
                 if (draft.list("items").none { it.optLong("recipeId") == recipeId }) {
                     if (draft.str("stage") == "REVIEW") turn("BACK")
-                    require(draft.str("stage") in setOf("ANCHORS", "REFINE")) { "请先在菜单页核对这顿聚餐的草稿。" }
+                    require(draft.str("stage") in setOf("ANCHORS", "REFINE")) { "请先在菜单页核对这顿聚餐的草稿" }
                     if (draft.str("recipeScope") != "ALL" && draft.list("candidates").none { it.optLong("recipeId") == recipeId }) {
                         turn("SET_RECIPE_SCOPE", JSONObject().put("recipeScope", "ALL"))
                     }
@@ -107,7 +107,7 @@ internal fun RecipeMealPicker(recipeId: Long, vm: FoodViewModel, onClose: () -> 
             if (meals == null && error == null) BusyState()
             if (selected != null) {
                 Text(selected.title, style = MaterialTheme.typography.titleLarge)
-                Text("先加入草稿，确认整桌菜单后再采用。", color = FarmColors.Quiet)
+                Text("先加入草稿，确认整桌菜单后再采用", color = FarmColors.Quiet)
             }
             meals.orEmpty().forEach { meal -> key(meal.id) {
                 FarmChoice(meal.title, selectedId == meal.id, {
@@ -118,7 +118,7 @@ internal fun RecipeMealPicker(recipeId: Long, vm: FoodViewModel, onClose: () -> 
             if (meals?.isEmpty() == true) Text("还没有可以调整菜单的聚餐", style = MaterialTheme.typography.titleLarge)
             HorizontalDivider(color = FarmColors.Border)
             FarmButton("新建聚餐", onCreateMeal, primary = false, enabled = !busy && pendingBody.isBlank(), icon = Glyph.Plus)
-            Text("创建后从菜谱加入。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            Text("创建后从菜谱加入", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
             if (error != null && selected != null && pendingBody.isBlank()) {
                 FarmRow("前往本餐菜单核对", Glyph.List, { onNavigateMeal(selected.id) })
             }

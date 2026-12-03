@@ -81,6 +81,7 @@ class LayoutReworkCareTest {
         click("全部聚餐")
         click(hasTestTag("meal-card-${f.mealId}"))
         click("继续定菜单")
+        click("本餐核对")
         click("看看每个人的饮食要求")
         available(hasTestTag("care-dish-${f.original}"))
     }

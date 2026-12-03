@@ -37,7 +37,7 @@ import java.util.Locale
                 if(!disposed){
                     val language=if(status==TextToSpeech.SUCCESS)engine?.setLanguage(Locale.SIMPLIFIED_CHINESE) else null
                     ready=language!=null&&language>=TextToSpeech.LANG_AVAILABLE
-                    if(!ready)error="这台设备的中文朗读暂不可用，可在系统文字转语音设置中添加中文语音。"
+                    if(!ready)error="这台设备的中文朗读暂不可用，可在系统文字转语音设置中添加中文语音"
                 }
             }}
             engine=reader
@@ -54,7 +54,7 @@ import java.util.Locale
                 if(task!=null&&key!=spoken){
                     val text="${if(task.state=="RUNNING")"当前"else"接下来"}，${task.dish}，${task.title}。${task.completionCriteria}${nowNext?.let{"。下一步，${it.dish}，${it.title}"}.orEmpty()}"
                     if(engine?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"step-$key")==TextToSpeech.SUCCESS)spoken=key
-                    else error="朗读未开始，请检查系统语音与媒体音量。"
+                    else error="朗读未开始，请检查系统语音与媒体音量"
                 }
                 nowRunning.filter{it.state=="RUNNING"&&remainingSeconds(it.remaining,nowFetched,SystemClock.elapsedRealtime())==0L}.forEach{due->
                     val dueKey="|${due.id}|"

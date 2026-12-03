@@ -20,16 +20,20 @@ fun actionAssetKey(art:Art):String?=when(art){
     else->null
 }
 @Composable fun Artwork(art:Art,modifier:Modifier=Modifier){
+    if (art == Art.Cloche) {
+        RecipePhoto("", modifier, trimTransparent = true)
+        return
+    }
     val key=actionAssetKey(art)
     if(key==null)LegacyArtwork(art,modifier)
     else PixelAsset(key,com.yanxu.android.data.PixelAssetRegistry.labels[key].orEmpty(),modifier){LegacyArtwork(art,Modifier.fillMaxSize())}
 }
 @Composable private fun LegacyArtwork(art:Art,modifier:Modifier){
     Image(painterResource(when(art){
-        Art.Cloche->R.drawable.art_cloche; Art.Basket->R.drawable.art_basket
+        Art.Basket->R.drawable.art_basket
         Art.Wok->R.drawable.art_wok; Art.Steam->R.drawable.art_steam
         Art.Pan->R.drawable.art_pan; Art.Fry->R.drawable.art_fry
-        Art.Prep->R.drawable.art_prep; Art.Rice->R.drawable.art_rice
+        Art.Prep, Art.Cloche->R.drawable.art_prep; Art.Rice->R.drawable.art_rice
         Art.CutTools->R.drawable.cooking_cut_tools_v2
         Art.WashTools->R.drawable.cooking_wash_tools_v2
         Art.PrepareTools->R.drawable.cooking_prepare_tools_v2

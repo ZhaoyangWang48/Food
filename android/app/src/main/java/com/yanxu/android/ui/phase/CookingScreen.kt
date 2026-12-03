@@ -100,9 +100,9 @@ fun CookingScreen() {
             proposal?.let { next ->
                 Text("提案 v${next.optInt("planVersion")} · ${next.str("solverStatus")}")
                 if (next.str("solverStatus") in listOf("OPTIMAL", "FEASIBLE")) {
-                    Text("预计用时 ${next.optInt("estimatedFinishSeconds")} 秒，请确认后采用。")
+                    Text("预计用时 ${next.optInt("estimatedFinishSeconds")} 秒，请确认后采用")
                     if (next.str("suggestedStartAt").isNotBlank()) Text("建议开始：${next.str("suggestedStartAt")}")
-                    if (next.optLong("latenessSeconds") > 0) Text("预计迟到 ${next.optLong("latenessSeconds")} 秒；不会缩短必要步骤。")
+                    if (next.optLong("latenessSeconds") > 0) Text("预计迟到 ${next.optLong("latenessSeconds")} 秒；不会缩短必要步骤")
                     Button(onClick = {
                         scope.launch {
                             try {
@@ -111,7 +111,7 @@ fun CookingScreen() {
                             } catch (error: Throwable) { message = errorText(error) }
                         }
                     }) { Text("确认采用此排程") }
-                } else Text("没有可行方案，请检查厨房设备和菜谱步骤。")
+                } else Text("没有可行方案，请检查厨房设备和菜谱步骤")
             }
             if (meal?.str("status") == "READY" && current?.str("planState") == "ACTIVE") {
                 Button(onClick = {
@@ -136,7 +136,7 @@ fun CookingScreen() {
                             Text("${task.str("dishName")} · 步骤 ${task.optInt("stepOrder")} · ${task.str("state")}")
                             Text(task.str("instruction"))
                             Text("计划 ${task.optInt("plannedStartSeconds")}–${task.optInt("plannedEndSeconds")} 秒；剩余 $secondsLeft 秒")
-                            if (task.str("state") == "RUNNING" && secondsLeft == 0L) Text("计时已到，请确认步骤完成；系统不会自动标记完成。")
+                            if (task.str("state") == "RUNNING" && secondsLeft == 0L) Text("计时已到，请确认步骤完成；系统不会自动标记完成")
                             if (task.str("reminderNote").isNotBlank()) Text("提醒：${task.str("reminderNote")}")
                             if (meal?.str("status") == "COOKING" && task.str("state") in listOf("NOT_STARTED", "RUNNING")) {
                                 val action = if (task.str("state") == "RUNNING") "complete" else "start"

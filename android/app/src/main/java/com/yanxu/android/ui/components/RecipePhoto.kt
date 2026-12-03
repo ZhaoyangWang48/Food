@@ -6,22 +6,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.yanxu.android.data.PixelAssetRegistry
 
-/** Dedicated dish sprites take priority. Other recipes show a labelled ingredient or technique from the same pixel set. */
+private const val platedFallback = "recipe_covers/plated_dish.png"
+
+private val showcaseIllustrations = mapOf(
+    "清炒时蔬" to "stir_fried_vegetables",
+    "香煎鸡胸肉" to "pan_chicken",
+)
+
+private val dishKeysByName = PixelAssetRegistry.labels.filterKeys { it.startsWith("dish.") }
+    .entries.associate { (key, name) -> name to key }
+
+internal fun recipeCoverPath(recipeName: String, assetKey: String? = null): String? =
+    PixelAssetRegistry.path(dishKeysByName[recipeName])
+        ?: showcaseIllustrations[recipeName]?.let { "recipe_covers/$it.png" }
+        ?: PixelAssetRegistry.path(assetKey?.takeIf { it.startsWith("dish.") })
+
+/** Recipe covers show served dishes, including a labelled illustration when no dedicated art exists. */
 @Composable
 fun RecipePhoto(recipeName: String, modifier: Modifier = Modifier, assetKey: String? = null, trimTransparent: Boolean = false) {
-    val key = remember(recipeName, assetKey) {
-        assetKey?.takeIf { it.startsWith("dish.") && PixelAssetRegistry.path(it) != null }
-            ?: PixelAssetRegistry.labels.entries.firstOrNull { it.key.startsWith("dish.") && it.value == recipeName }?.key
-            ?: PixelAssetRegistry.labels.entries.firstOrNull { it.key.startsWith("ingredient.") && recipeName.contains(it.value) }?.key
-            ?: when {
-                "蒸" in recipeName -> "action.steam"
-                "烤" in recipeName -> "action.bake"
-                "炒" in recipeName -> "action.stir_fry"
-                "煎" in recipeName -> "action.pan_fry"
-                "汤" in recipeName || "炖" in recipeName || "粥" in recipeName -> "action.boil"
-                else -> "action.prepare"
-            }
+    val path = remember(recipeName, assetKey) { recipeCoverPath(recipeName, assetKey) }
+    val fallbackLabel = recipeName.takeIf { it.isNotBlank() }?.let { "$it · 摆盘示意" }.orEmpty()
+    if (path == null) {
+        BundledArtwork(platedFallback, fallbackLabel, modifier, trimTransparent) {}
+        return
     }
-    val label = if (key.startsWith("dish.")) recipeName else "$recipeName · ${PixelAssetRegistry.labels[key]}示意"
-    PixelAsset(key, label, modifier, trimTransparent) { androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize()) }
+    val label = if (recipeName in dishKeysByName || recipeName in showcaseIllustrations) recipeName else fallbackLabel
+    BundledArtwork(path, label, modifier, trimTransparent) {
+        BundledArtwork(platedFallback, fallbackLabel, Modifier.fillMaxSize(), trimTransparent) {}
+    }
 }

@@ -1,5 +1,6 @@
 package com.yanxu.api.phasethree
 
+import com.yanxu.api.ops.WorkspaceRequestContext
 import com.yanxu.api.phasetwo.Conflict
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -40,10 +41,10 @@ class RehearsalService(private val jdbc: JdbcTemplate, private val json: JsonMap
         val row = jdbc.query(
             """SELECT m.title,m.version,m.status,m.active_plan_id,p.plan_version,p.based_on_meal_version,
                 p.plan_state,p.mode,p.solver_status,p.estimated_finish_seconds,p.kitchen_snapshot
-                FROM schedule_plans p JOIN meals m ON m.id=p.meal_id WHERE m.id=? AND p.id=?""",
+                FROM schedule_plans p JOIN meals m ON m.id=p.meal_id WHERE m.id=? AND p.id=? AND m.workspace_id=?""",
             { rs, _ -> PlanRow(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getObject(4, Long::class.javaObjectType),
                 rs.getInt(5), rs.getLong(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getInt(10), rs.getString(11)) },
-            mealId, planId,
+            mealId, planId, WorkspaceRequestContext.workspaceId(),
         ).singleOrNull() ?: throw RehearsalNotFound()
         if (row.mealStatus in setOf("COOKING", "COMPLETED"))
             throw Conflict("本餐已开始制作，完整计划彩排仅在开工前可用。", "REHEARSAL_MEAL_STARTED")
@@ -54,8 +55,9 @@ class RehearsalService(private val jdbc: JdbcTemplate, private val json: JsonMap
             }) throw Conflict("排程已变化，请返回本餐查看最新计划。", "REHEARSAL_PLAN_CHANGED")
         if (row.solver !in setOf("OPTIMAL", "FEASIBLE") || row.finish <= 0) unavailable()
         val kitchen = jdbc.query(
-            "SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs ORDER BY id LIMIT 1",
+            "SELECT stove_burners,woks,steamers,rice_cookers,ovens FROM kitchen_configs WHERE workspace_id=(SELECT workspace_id FROM meals WHERE id=?) ORDER BY id LIMIT 1",
             { rs, _ -> KitchenCapacity(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)) },
+            mealId,
         ).singleOrNull()
         if (kitchen == null || kitchen.snapshot() != row.kitchen)
             throw Conflict("厨房设备已变化，请重新生成排程后彩排。", "REHEARSAL_KITCHEN_CHANGED")

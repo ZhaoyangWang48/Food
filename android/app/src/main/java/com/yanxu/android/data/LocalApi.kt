@@ -2,6 +2,8 @@ package com.yanxu.android.data
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -14,19 +16,39 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
-class ApiException(val status:Int,message:String,val code:String?=null):IllegalStateException(message)
+class ApiException(val status:Int,message:String,val code:String?=null):
+    IllegalStateException(userMessage(message, "服务暂时无法完成请求，请稍后再试"))
 
 /** Debug API endpoint is configurable at build time; HTTP is allowed only in debug. */
 object LocalApi {
-    private val baseUrl = ApiEndpoint.restBaseUrl
+    private val baseUrl get() = ApiEndpoint.restBaseUrl
     @Volatile private var accountToken: String? = null
-    fun setAccountSession(token: String?) { accountToken = token }
+    private val rejectedToken = MutableStateFlow<String?>(null)
+    internal val rejectedAccountSession = rejectedToken.asStateFlow()
+
+    @Synchronized fun setAccountSession(token: String?) {
+        if (token != accountToken) rejectedToken.value = null
+        accountToken = token
+    }
+
+    @Synchronized private fun reportAccountRejection(authorization: String?) {
+        val current = accountToken ?: return
+        if (authorization == "Bearer $current") rejectedToken.value = current
+    }
     internal fun accountTokenForSocket(): String? = accountToken
     private val client=OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val response = chain.proceed(request)
+            if (response.code == 401 && response.header("WWW-Authenticate") == "Bearer realm=\"yanxu-account\"") {
+                reportAccountRejection(request.header("Authorization"))
+            }
+            response
+        }
         .connectTimeout(8,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
 
-    private val purchaseVisionClient by lazy { client.newBuilder().callTimeout(42, TimeUnit.SECONDS).readTimeout(38, TimeUnit.SECONDS).build() }
+    private val visionClient by lazy { client.newBuilder().callTimeout(55, TimeUnit.SECONDS).readTimeout(50, TimeUnit.SECONDS).build() }
 
     suspend fun objectRequest(method: String, path: String, body: JSONObject? = null, secret: String? = null): JSONObject =
         request(method, path, body, secret) as JSONObject
@@ -41,7 +63,8 @@ object LocalApi {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw ApiException(response.code, "服务返回 HTTP ${response.code}，请检查地址和服务")
                 val text = response.body.string()
-                try { JSONObject(text).getString("status") == "ready" } catch (_: Exception) { throw IllegalStateException("地址可以访问，但响应不是宴序服务，请检查端口") }
+                val status = try { JSONObject(text).optString("status") } catch (_: org.json.JSONException) { "" }
+                check(status == "ready") { "服务尚未就绪或地址不是宴序服务，请检查端口和服务状态" }
             }
         }
         Unit
@@ -82,7 +105,7 @@ object LocalApi {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    require(out.size() + count <= 2 * 1024 * 1024) { "照片超过 2 MB，请重新拍摄。" }
+                    require(out.size() + count <= 2 * 1024 * 1024) { "照片超过 2 MB，请重新拍摄" }
                     out.write(buffer, 0, count)
                 }
                 out.toByteArray()
@@ -94,17 +117,18 @@ object LocalApi {
                 .header("Accept", "application/json").post(body)
             accountToken?.let { request.header("Authorization", "Bearer " + it) }
             KitchenSecrets.secretFor(mealId)?.let { request.header("X-Yanxu-Kitchen-Secret", it) }
-            purchaseVisionClient.newCall(request.build()).execute().use { response ->
+            visionClient.newCall(request.build()).execute().use { response ->
                 val text = response.body.string()
                 if (!response.isSuccessful) throw ApiException(response.code,
-                    serverErrorMessage(text).ifBlank { "采购照片分析暂时不可用，请稍后再试。" })
+                    serverErrorMessage(text).ifBlank { "采购照片分析暂时不可用，请稍后再试" })
                 JSONObject(text)
             }
         }
 
     /** Private image bytes use the same transport and remain bounded like uploads. */
-    suspend fun photoBytes(mealId:Long,photoId:Long):ByteArray = withContext(Dispatchers.IO){
-        val builder=Request.Builder().url("$baseUrl/meals/$mealId/photos/$photoId").get()
+    suspend fun photoBytes(mealId: Long, photoId: Long, thumbnail: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
+        val path = "/meals/$mealId/photos/$photoId" + if (thumbnail) "/thumbnail" else ""
+        val builder = Request.Builder().url(baseUrl + path).get()
         accountToken?.let { builder.header("Authorization", "Bearer $it") }
         KitchenSecrets.secretFor(mealId)?.let { builder.header("X-Yanxu-Kitchen-Secret", it) }
         val request=builder.build()
@@ -135,7 +159,7 @@ object LocalApi {
         else if (credential != null && mealId != null) builder.header("X-Yanxu-Kitchen-Secret", credential)
         val request=builder.build()
         val transport = if (method == "POST" && Regex("^/meals/[0-9]+/photos/[0-9]+/analyze$").matches(path))
-            purchaseVisionClient else client
+            visionClient else client
         recoverInterruptedRead(method, { client.connectionPool.evictAll() }) {
             transport.newCall(request).execute().use{response->
                 val text=response.body.string()
@@ -160,6 +184,6 @@ fun JSONObject.decimal(name: String): String = if (isNull(name)) "" else get(nam
 internal fun serverErrorMessage(text:String):String {
     val body=runCatching{JSONObject(text)}.getOrNull()?:return ""
     return listOf("message","detail","error").firstNotNullOfOrNull{key->
-        if(body.isNull(key))null else body.optString(key).takeIf{it.isNotBlank()&&it!="null"}
+        userMessage(body.opt(key) as? String, "").takeIf { it.isNotEmpty() }
     }.orEmpty()
 }

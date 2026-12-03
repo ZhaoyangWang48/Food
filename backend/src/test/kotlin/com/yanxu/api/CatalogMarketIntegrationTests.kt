@@ -6,6 +6,7 @@ import com.yanxu.api.phaseone.*
 import com.yanxu.api.phasetwo.Conflict
 import com.yanxu.api.phasetwo.MealInput
 import com.yanxu.api.phasetwo.MealService
+import com.yanxu.api.phasetwo.RestrictionEvaluator
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -13,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
+import java.io.File
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -54,9 +56,30 @@ class PriceParsingTests {
 class CatalogMarketIntegrationTests @Autowired constructor(
     private val jdbc:JdbcTemplate,private val market:MarketPriceService,private val controller:PhaseOneController,
     private val templates:CatalogTemplateService,private val meals:MealService,private val mapper:tools.jackson.databind.ObjectMapper,
+    private val restrictions: RestrictionEvaluator,
 ) {
     private fun ingredient(name:String)=jdbc.queryForObject("SELECT id FROM ingredients WHERE name=?",Long::class.java,name)!!
     private fun reference(id:Long,price:String="2.85",date:LocalDate=LocalDate.now(marketZone))=ImportPricesRequest("price-${UUID.randomUUID()}","110000","FARMERS_RETAIL","隔离测试价格","",listOf(ImportQuote(id,"test-product","标准规格","元/500克",BigDecimal(price),date)))
+
+    @Test fun everyBuiltInIngredientSharesItsIllustrationWithTheMarket() {
+        val custom = controller.createIngredient(IngredientRequest("目录回归-${UUID.randomUUID()}", category = "自定义", baseUnit = "克"))
+        val contract = listOf(File("../shared/pixel-assets-v1.json"), File("shared/pixel-assets-v1.json")).single { it.isFile }
+        val bindings = mapper.readTree(contract).required("assets").filter { it.path("category").asText() == "ingredient" }
+        assertTrue(bindings.isNotEmpty())
+        val catalog = controller.listIngredients().associateBy { it.name }
+        val byId = market.priceList("110000", "FARMERS_RETAIL").items.associateBy { it.ingredientId }
+        bindings.forEach { binding ->
+            val name = binding.required("binding").required("standardIngredientName").asText()
+            val key = binding.required("assetKey").asText()
+            val standard = catalog.getValue(name)
+            assertTrue(key.isNotBlank(), name)
+            assertEquals(key, standard.assetKey, name)
+            val item = mapper.readTree(mapper.writeValueAsString(byId.getValue(standard.id)))
+            assertEquals(key, item.required("assetKey").asText(), name)
+        }
+        assertNull(catalog.getValue(custom.name).assetKey)
+        assertNull(byId.getValue(custom.id).assetKey)
+    }
 
     @Test fun marketAuditTimesPreserveDatabaseInstantsWithAnExplicitBeijingOffset() {
         val id=ingredient("番茄")
@@ -149,7 +172,7 @@ class CatalogMarketIntegrationTests @Autowired constructor(
     @Test fun templatesAreReadOnlyUntilCopiedAndRetryDoesNotDuplicatePeople() {
         val before=jdbc.queryForObject("SELECT COUNT(*) FROM person_profiles",Int::class.java)
         val all=templates.templates()
-        assertEquals(12,all.profiles.size)
+        assertEquals(18,all.profiles.size)
         assertEquals(8,all.occasions.size)
         assertEquals(before,jdbc.queryForObject("SELECT COUNT(*) FROM person_profiles",Int::class.java))
         val request=CopyProfileTemplateRequest("示例复制测试","copy-${UUID.randomUUID()}")
@@ -158,6 +181,35 @@ class CatalogMarketIntegrationTests @Autowired constructor(
         assertEquals(first.id,second.id)
         assertEquals(listOf("甲壳类"),first.allergies)
         assertEquals(before!!+1,jdbc.queryForObject("SELECT COUNT(*) FROM person_profiles",Int::class.java))
+    }
+
+    @Test fun databaseExamplesKeepConfirmedAllergiesAndDislikesWhenCopiedToAMeal() {
+        val count = jdbc.queryForObject("SELECT COUNT(*) FROM profile_catalog_examples", Int::class.java)
+        assertEquals(6, count)
+        val examples = templates.templates().profiles.filter { it.id.startsWith("guest-") }
+        assertEquals(6, examples.size)
+        assertTrue(examples.all { it.profile.displayName.startsWith("示例·") && it.profile.dislikedIngredientIds.orEmpty().size >= 4 })
+        val request = CopyProfileTemplateRequest(operationKey = "copy-${UUID.randomUUID()}")
+        val profile = templates.copy("guest-qin", request)
+        val replay = templates.copy("guest-qin", request)
+        assertEquals(profile, replay)
+        assertEquals(setOf("蛋类", "花生", "甲壳类"), profile.allergies.toSet())
+        assertEquals(listOf("猪肉"), profile.dietaryRestrictions)
+        assertEquals(3, profile.allergySelection?.conceptIds?.size)
+        assertTrue(profile.allergySelection?.pendingText.orEmpty().isEmpty())
+        assertEquals(setOf("大蒜", "洋葱", "青椒", "南瓜", "胡萝卜", "香菇"), profile.dislikedIngredients.map { it.name }.toSet())
+
+        val meal = meals.createMeal(MealInput("示例档案验收", "家庭聚餐", profileIds = listOf(profile.id)))
+        val recipeIds = controller.listRecipes().filter {
+            it.status == RecipeStatus.USABLE && it.name in setOf("番茄炒蛋", "花生拌黄瓜", "青椒肉丝", "姜香蒸南瓜")
+        }.map { it.id }
+        assertEquals(4, recipeIds.size)
+        val result = restrictions.evaluate(recipeIds, meal.participants, meal.id)
+        assertTrue(result.conflicts.any { it.recipeName == "番茄炒蛋" && it.source == "ALLERGY" && it.severity == "HARD" })
+        assertTrue(result.conflicts.any { it.recipeName == "花生拌黄瓜" && it.source == "ALLERGY" })
+        assertTrue(result.conflicts.any { it.recipeName == "青椒肉丝" && it.source == "DIETARY_RESTRICTION" })
+        assertTrue(result.warnings.any { it.recipeName == "姜香蒸南瓜" && it.matchedIngredient == "南瓜" && it.severity == "SOFT" })
+        assertFalse(result.conflicts.any { it.recipeName == "姜香蒸南瓜" })
     }
     @Test fun detailedRecipesAreLatestFamiliesAndOldVersionStaysAddressable() {
         val catalog=controller.listRecipes().filter { it.catalogOrigin in setOf("BUILTIN","SHOWCASE") && it.status==RecipeStatus.USABLE }

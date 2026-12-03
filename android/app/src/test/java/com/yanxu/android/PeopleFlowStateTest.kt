@@ -81,10 +81,9 @@ class PeopleFlowStateTest {
     }
 
     @Test fun editingPeoplePreservesAnUnsetDishCountUntilTheUserExplicitlyChangesIt() {
-        assertNull(resolvePeopleDishCount(edit = true, edited = false, text = ""))
-        assertEquals(5, resolvePeopleDishCount(edit = true, edited = false, text = "5"))
-        assertEquals(2, resolvePeopleDishCount(edit = true, edited = true, text = "2"))
-        assertThrows(IllegalArgumentException::class.java) { resolvePeopleDishCount(edit = true, edited = true, text = "") }
-        assertThrows(IllegalArgumentException::class.java) { resolvePeopleDishCount(edit = false, edited = false, text = "") }
+        assertNull(resolvePeopleDishCount(null))
+        assertEquals(5, resolvePeopleDishCount("5"))
+        assertEquals(2, resolvePeopleDishCount("2"))
+        assertThrows(IllegalArgumentException::class.java) { resolvePeopleDishCount("") }
     }
 }

@@ -1,5 +1,6 @@
 package com.yanxu.android
 
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,7 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,9 +23,10 @@ class PeoplePreviewActivity:ComponentActivity(){
     var previewPersonJson by mutableStateOf("")
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        useWarmSystemBars()
         previewMode=intent.getStringExtra("mode")?:"cards"
         previewPersonJson=fixturePerson().apply{if(previewMode=="edit_manual")put("avatarMode","MANUAL").put("avatarKey","avatar.child.feminine")}.toString()
-        setContent{Theme{Surface(Modifier.fillMaxSize()){
+        setContent{FarmhouseTheme{Surface(Modifier.fillMaxSize()){
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("人员界面离线预览",style=MaterialTheme.typography.titleLarge)
                 Text("模拟人员 · 未连接后端 · 不写入档案或餐次",style=MaterialTheme.typography.bodySmall)

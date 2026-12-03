@@ -13,7 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.Segments
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -70,7 +70,7 @@ class PhaseFourUiTest {
             id
         }
         ui.runOnUiThread{vm.select(id)}
-        ui.setContent{Theme{MainScreen(vm=vm)}}
+        ui.setContent{FarmhouseTheme{MainScreen(vm=vm)}}
         ui.waitUntil(20000){vm.state.meal?.id==id&&!vm.state.loading}
         click("查看采购")
         val initial=runBlocking{vm.repository.shopping(id)}
@@ -126,7 +126,7 @@ class PhaseFourUiTest {
     }
     @Test fun segmentDragOnlyChangesSelection(){
         var selected by mutableIntStateOf(0);var changes=0
-        ui.setContent{Theme{Column(Modifier.fillMaxWidth()){Segments(listOf("待购买","已买到"),selected,{selected=it;changes++},accent=true)}}}
+        ui.setContent{FarmhouseTheme{Column(Modifier.fillMaxWidth()){Segments(listOf("待购买","已买到"),selected,{selected=it;changes++},accent=true)}}}
         ui.onNodeWithText("待购买").performTouchInput{swipeRight(startX=centerX,endX=width.toFloat()*2,durationMillis=400)}
         ui.waitForIdle()
         Assert.assertEquals(1,selected);Assert.assertEquals(1,changes)

@@ -30,23 +30,113 @@ class FarmhouseRehearsalTest {
     private val evidence get() = File(instrument.targetContext.getExternalFilesDir(null), "farmhouse-stage3-rehearsal").apply { mkdirs() }
 
     @Test
-    fun proposalPlaybackRestoresAndLeavesCookingUntouched() {
+    fun releaseParallelRehearsalAndServing() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("releaseKitchenJourney") == "true")
+        assertTrue(BuildConfig.APPLICATION_ID.endsWith(".review"))
+        assertEquals("http://127.0.0.1:8089/api/v1", ApiEndpoint.restBaseUrl)
+        available(hasText("我的") and hasClickAction())
+        val catalog = runBlocking {
+            if (LocalApi.arrayRequest("/kitchens").length() == 0) {
+                LocalApi.objectRequest("POST", "/kitchens", JSONObject().put("name", "家里厨房")
+                    .put("stoveBurners", 2).put("woks", 1).put("steamers", 1).put("riceCookers", 1).put("ovens", 1))
+            }
+            LocalApi.arrayRequest("/recipes?scope=FEATURED").objects()
+        }
+        val recipes = listOf("白米饭", "番茄炒蛋").map { name -> catalog.first { it.str("name") == name } }
+        val meal = prepare(recipes, "米饭和家常小炒")
+        val timeline = runBlocking {
+            val proposal = repository.propose(repository.meal(meal), "SPEED")
+            repository.adopt(proposal)
+            RehearsalTimeline(repository.rehearsal(meal, checkNotNull(proposal.planId)))
+        }
+        val before = facts(meal, recipes)
+        val overlap = timeline.nodes.first { at ->
+            val frame = timeline.frameAt(at)
+            frame.active != null && frame.waiting.isNotEmpty() && frame.cookStation(timeline.stations)?.resource == RehearsalResource.BURNER
+        }
+        selectMeal(meal)
+        click("进入做饭空间")
+        click("查看完整计划")
+        click("开饭彩排")
+        val scene = available(hasTestTag("rehearsal-kitchen"))
+        val controls = available(hasTestTag("rehearsal-play"))
+        val root = ui.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(scene.getUnclippedBoundsInRoot().bottom <= controls.getUnclippedBoundsInRoot().top)
+        assertTrue(controls.getUnclippedBoundsInRoot().bottom <= root.bottom)
+        assertEquals("00:00 / ${clockText(timeline.finishMs / 1000)}", position())
+        val cook = available(hasTestTag("rehearsal-cook"))
+        val prepX = cook.fetchSemanticsNode().boundsInRoot.center.x
+        com.yanxu.android.acceptanceEvidence("06a-rehearsal-initial")
+        click(hasTestTag("rehearsal-speed"))
+        available(hasTestTag("rehearsal-speed") and hasText("2×"))
+        click(hasTestTag("rehearsal-speed"))
+        available(hasTestTag("rehearsal-speed") and hasText("4×"))
+        click(hasTestTag("rehearsal-speed"))
+        progress((overlap + 1).toFloat() / timeline.finishMs)
+        val working = timeline.frameAt(overlap).active!!
+        available(hasTestTag("rehearsal-current-step") and hasText(working.title, substring = true))
+        cook.assert(hasContentDescription("灶眼", substring = true))
+        assertTrue(cook.fetchSemanticsNode().boundsInRoot.center.x > prepX)
+        ui.mainClock.autoAdvance = false
+        try {
+            click(hasTestTag("rehearsal-play"))
+            ui.mainClock.advanceTimeBy(120)
+            available(hasTestTag("rehearsal-playback-time") and hasText("播放中"))
+            cook.assert(hasContentDescription("灶眼", substring = true))
+            com.yanxu.android.acceptanceEvidence("06b-rehearsal-parallel-hob")
+            click(hasTestTag("rehearsal-play"))
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+        progress((timeline.nodes[timeline.nodes.lastIndex - 1] + 1).toFloat() / timeline.finishMs)
+        click(hasContentDescription("下一节点"))
+        available(hasText("已完成 2 / 2")).assertIsDisplayed()
+        assertEquals("${clockText(timeline.finishMs / 1000)} / ${clockText(timeline.finishMs / 1000)}", position())
+        com.yanxu.android.acceptanceEvidence("06c-rehearsal-served")
+        assertEquals(before, facts(meal, recipes))
+
+        back()
+        back()
+        click(hasTestTag("cook-start"))
+        ui.waitUntil(20_000) { runBlocking { repository.meal(meal).status == "COOKING" } }
+        var snapshot = runBlocking { repository.schedule(meal) }
+        var actions = 0
+        while (snapshot.parallelWaiting.isEmpty()) {
+            val step = checkNotNull(snapshot.currentAction).task
+            assertTrue("应在本餐步骤内进入并行等待", actions++ < timeline.orderedTasks.size * 2)
+            click(hasTestTag("cook-current-${step.id}"))
+            ui.waitUntil(20_000) {
+                runBlocking { repository.schedule(meal).tasks.any { it.id == step.id && it.version != step.version } }
+            }
+            snapshot = runBlocking { repository.schedule(meal) }
+        }
+        available(hasTestTag("cook-parallel-wait")).performScrollTo().assertIsDisplayed()
+        com.yanxu.android.acceptanceEvidence("08a-solo-parallel-wait")
+    }
+
+    @Test
+    fun adoptedPlanPlaybackRestoresAndLeavesCookingUntouched() {
         isolate()
         val catalog = runBlocking { LocalApi.arrayRequest("/recipes?scope=FEATURED").objects() }
         val recipes = listOf("番茄炒蛋", "白米饭").map { name -> catalog.first { it.str("name") == name } }
         val meal = prepare(recipes, "两道家常菜")
         selectMeal(meal)
         click("安排做饭")
+        val choice = hasText("紧凑安排") and hasClickAction()
+        available(choice or (hasText("选择安排") and hasClickAction()))
+        if (ui.onAllNodes(choice).fetchSemanticsNodes().isEmpty()) click("选择安排")
+        click("紧凑安排")
+        click("选好")
         click(hasTestTag("schedule-generate"))
-        available(hasTestTag("schedule-adopt") and isEnabled())
+        available(hasText("本餐完整计划") and hasClickAction() and isEnabled())
         val before = facts(meal, recipes)
-        click("更多安排")
         click("开饭彩排")
         available(hasTestTag("rehearsal-kitchen"))
-        available(hasText("排程提案 · 2 道菜 · 90 秒"))
+        available(hasText("正式计划"))
+        available(hasText("2 道菜 · 约 ", substring = true))
         assertEquals("00:00", position().substringBefore(" / "))
         ui.onAllNodes(hasText("操作中") or hasText("等待中")).assertCountEquals(0)
-        screenshot("rehearsal-proposal-initial")
+        screenshot("rehearsal-playback-initial")
 
         ui.mainClock.autoAdvance = false
         try {
@@ -77,11 +167,10 @@ class FarmhouseRehearsalTest {
         click(hasContentDescription("上一节点"))
         val previous = position()
         assertNotEquals(next, previous)
-        screenshot("rehearsal-proposal-paused")
+        screenshot("rehearsal-playback-paused")
         back()
-        if (ui.onAllNodes(hasText("开饭彩排") and hasClickAction()).fetchSemanticsNodes().isEmpty()) click("更多安排")
         click("开饭彩排")
-        available(hasText("已恢复上次位置，当前暂停。"))
+        available(hasText("已恢复上次位置，当前暂停"))
         assertEquals(previous, position())
 
         ui.mainClock.autoAdvance = false
@@ -95,7 +184,7 @@ class FarmhouseRehearsalTest {
             ui.mainClock.autoAdvance = true
         }
         assertEquals(before, facts(meal, recipes))
-        File(evidence, "proposal-receipt.txt").writeText("meal=$meal\npaused=$previous\nreadOnly=true\n")
+        File(evidence, "playback-receipt.txt").writeText("meal=$meal\npaused=$previous\nreadOnly=true\n")
     }
 
     @Test
@@ -115,7 +204,8 @@ class FarmhouseRehearsalTest {
         click("进入做饭空间")
         click("查看完整计划")
         click("开饭彩排")
-        available(hasText("正式计划 · 1 道菜 · 90 秒"))
+        available(hasText("正式计划"))
+        available(hasText("1 道菜 · 约 2 分钟"))
         available(hasTestTag("rehearsal-kitchen"))
         val unknown = plan.tasks.single { it.title == "核对风味层次" }
         val missingDish = plan.dishes.single()
@@ -141,8 +231,18 @@ class FarmhouseRehearsalTest {
 
     private fun selectMeal(id: Long) {
         ui.activityRule.scenario.recreate()
-        click("全部聚餐")
-        click(hasTestTag("meal-card-$id"))
+        val allMeals = hasText("全部聚餐") and hasClickAction()
+        val chooseMeal = hasText("选择聚餐") and hasClickAction()
+        val more = hasText("更多本餐操作") and hasClickAction()
+        available(allMeals or chooseMeal or more)
+        when {
+            ui.onAllNodes(allMeals).fetchSemanticsNodes().isNotEmpty() -> click(allMeals)
+            ui.onAllNodes(chooseMeal).fetchSemanticsNodes().isNotEmpty() -> click(chooseMeal)
+            else -> { click(more); click(allMeals) }
+        }
+        val card = hasTestTag("meal-card-$id")
+        available(hasTestTag("meal-list")).performScrollToNode(card)
+        click(card)
     }
 
     private fun progress(value: Float) {
@@ -182,7 +282,7 @@ class FarmhouseRehearsalTest {
     }
 
     private fun prepare(recipes: List<JSONObject>, case: String): Long = runBlocking {
-        val title = "阶段三彩排-$case-${UUID.randomUUID().toString().take(6)}"
+        val title = case
         val guests = JSONArray(listOf(JSONObject().put("displayName", "彩排来宾").put("ageGroup", "成人")))
         val meal = LocalApi.objectRequest("POST", "/meals", JSONObject().put("title", title).put("occasion", "朋友聚餐")
             .put("guests", guests).put("restrictionsConfirmed", true).put("targetDishCount", recipes.size))

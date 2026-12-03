@@ -29,7 +29,7 @@ class ResumeVisualUiTest{
         var count by mutableIntStateOf(8)
         var scale by mutableFloatStateOf(1f)
         var width by mutableIntStateOf(393)
-        ui.setContent{val normal=LocalDensity.current;CompositionLocalProvider(LocalDensity provides Density(normal.density,scale),LocalReduceMotion provides true){Theme{Box(Modifier.width(width.dp)){PageColumn{DiningTablePreview(scene,"清爽家常",count,onAdd={count++},onRemove={count--})}}}}}
+        ui.setContent{val normal=LocalDensity.current;CompositionLocalProvider(LocalDensity provides Density(normal.density,scale),LocalReduceMotion provides true){FarmhouseTheme{Box(Modifier.width(width.dp)){PageColumn{DiningTablePreview(scene,"清爽家常",count,onAdd={count++},onRemove={count--})}}}}}
         for(s in scenes){ui.runOnUiThread{scene=s};ui.waitForIdle();ui.onNodeWithContentDescription("${diningTheme(s,"清爽家常").label}，8 个座位，清爽家常").assertExists();screenshot("table-${diningTheme(s,"清爽家常").name}")}
         for(n in listOf(0,1,12,13,25))for(font in listOf(1f,2f)){
             ui.runOnUiThread{count=n;width=320;scale=font};ui.waitForIdle()
@@ -43,7 +43,7 @@ class ResumeVisualUiTest{
     @Test fun allToolIllustrationsRenderWithoutFoodSpecificAssets(){
         val tools=listOf(Art.CutTools,Art.WashTools,Art.PrepareTools,Art.WokTools,Art.PanTools,Art.FryTools,Art.BoilTools,Art.SteamTools,Art.OvenTools,Art.WaitTools)
         var art by mutableStateOf(tools.first())
-        ui.setContent{Theme{Column{TextForTest(art.name);Artwork(art,Modifier.fillMaxWidth().height(280.dp))}}}
+        ui.setContent{FarmhouseTheme{Column{TextForTest(art.name);Artwork(art,Modifier.fillMaxWidth().height(280.dp))}}}
         tools.forEach{a->ui.runOnUiThread{art=a};ui.waitForIdle();ui.onNodeWithText(a.name).assertExists();screenshot("tools-${a.name}")}
     }
 }

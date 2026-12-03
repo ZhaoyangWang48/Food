@@ -35,11 +35,12 @@ class PhaseFiveLayoutTest {
         val next=task.copy(id=920002,dish="香煎鸡胸肉",instruction="放入鸡胸肉，先煎至表面金黄再翻面。",shortTitle="香煎鸡胸肉",state="NOT_STARTED",remaining=300,duration=300,version=0)
         val rice=task.copy(id=920003,dish="米饭",instruction="保持锅盖合拢，等待焖饭完成。",shortTitle="焖饭并检查",state="RUNNING",active=false,equipment="电饭煲",remaining=1200,duration=1800)
         val meal=MealData(9200,"周末家宴","周末家宴","",null,"COOKING",6,true,listOf("家人一","家人二","朋友一","朋友二").map{Participant(it,"成人",emptyList(),emptyList())},emptyList())
+        val partialPurchase=ShoppingLine(9001,1,"青菜","蔬果","500","克",null,"","",true,"100","0.02",canPurchase=true,suggestedPurchaseQuantity="600")
         val shopping=ShoppingData(900,"OPEN",listOf(
-            ShoppingLine(9001,1,"青菜","蔬果","500","克",null,"","",false,null,null,canPurchase=true,suggestedPurchaseQuantity="500"),
+            partialPurchase,
             ShoppingLine(9002,2,"鸡胸肉","肉类","400","克",null,"","",false,null,null,canPurchase=true,suggestedPurchaseQuantity="400"),
             ShoppingLine(9003,3,"番茄","蔬果","300","克",null,"","",false,null,null,canPurchase=true,suggestedPurchaseQuantity="300")
-        ),null,3,false,mealVersion=6)
+        ),null,3,false,purchasedLines=listOf(partialPurchase),mealVersion=6)
         val plan=ScheduleData(9200,6,900,1,"SPEED","OPTIMAL","ACTIVE",1800,"","",null,listOf(task,next,rice),CookingAction(task,"COMPLETE","完成并继续",true),CookingAction(next,"START","接下来",false,"当前步骤完成后检查依赖与厨具"),listOf(CookingAction(rice,"WAIT","等待",true)),serverNowEpochMillis=System.currentTimeMillis(),totalTaskCount=3)
         val repo=object:FoodRepository(){
             override suspend fun meals()=listOf(meal)
@@ -54,7 +55,7 @@ class PhaseFiveLayoutTest {
     @After fun close(){ui.runOnUiThread{store.clear()}}
     @Test fun allCoreLayoutsHaveReadableActionsAtFourWidthsAndThreeFontScales(){
         val screenPixels=ui.activity.resources.displayMetrics.widthPixels
-        ui.setContent{Theme{
+        ui.setContent{FarmhouseTheme{
             CompositionLocalProvider(LocalDensity provides Density(screenPixels/profile.first.toFloat(),profile.second),LocalReduceMotion provides true,LocalHaptics provides false){
                 key(profile){when(profile.third){
                     "home"->MainScreen(vm=vm)
@@ -99,17 +100,18 @@ class PhaseFiveLayoutTest {
             ui.runOnUiThread{profile=Triple(width,scale,page)}
             ui.waitForIdle();Thread.sleep(100)
             val prefix="$page-${width}dp-font$scale"
-            capture(prefix)
+            if (width == 393 && scale == 1f) capture(prefix)
             textLayouts(page,width,scale,"top")
-            val matcher=when(page){"home"->(hasText("进入做饭空间") or hasContentDescription("进入做饭空间")) and hasClickAction();"shopping"->hasContentDescription("青菜，买到了，立即入库");else->hasText("完成并继续")}
+            if(page=="shopping")ui.onNodeWithText("0/3 项已购买").assertIsDisplayed()
+            val matcher=when(page){"home"->(hasText("进入做饭空间") or hasContentDescription("进入做饭空间")) and hasClickAction();"shopping"->hasContentDescription("青菜，买到了，立即入库");else->hasText("这步完成")}
             try {
                 if(page=="shopping")ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(matcher)
                 val action=ui.onNode(matcher)
-                if(page=="home")action.assertIsDisplayed().assertIsEnabled()
-                else action.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                if (page == "shopping" && !action.isDisplayed()) action.performScrollTo()
+                action.assertIsDisplayed().assertIsEnabled()
                 val bounds=action.fetchSemanticsNode().boundsInRoot
                 Assert.assertTrue("$page $width $scale action outside width: $bounds",bounds.left>=-1&&bounds.right<=screenPixels+1)
-                capture("$prefix-action")
+                if (width == 393 && scale == 1f) capture("$prefix-action")
                 textLayouts(page,width,scale,"action")
             }catch(e:AssertionError){failures+="$page $width $scale action: ${e.message}"}
             java.io.File(folder,"text-layout-diagnostics.json").writeText(diagnostics.toString(2))
@@ -121,14 +123,14 @@ class PhaseFiveLayoutTest {
         var exitCount=0
         val before=vm.state.schedule!!.tasks.map{Triple(it.id,it.state,it.version)}
         ui.runOnUiThread{vm.preferences(readSteps=true)}
-        ui.setContent{Theme{CompositionLocalProvider(LocalReduceMotion provides true,LocalHaptics provides false){CookingSpace(vm,{exitCount++},{})}}}
-        ui.onNodeWithText("完成并继续").performScrollTo().assertIsEnabled()
+        ui.setContent{FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true,LocalHaptics provides false){CookingSpace(vm,{exitCount++},{})}}}
+        ui.onNodeWithText("这步完成").assertIsEnabled()
         Thread.sleep(2500)
         ui.runOnIdle{Assert.assertEquals(0,operationRequests);Assert.assertEquals(before,vm.state.schedule!!.tasks.map{Triple(it.id,it.state,it.version)})}
         ui.runOnUiThread{vm.preferences(readSteps=false)}
         ui.waitForIdle()
         ui.onNodeWithText("这台设备的中文朗读暂不可用",substring=true).assertDoesNotExist()
-        ui.onNodeWithText("退出做饭空间").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("返回").performClick()
         ui.runOnIdle{Assert.assertEquals(1,exitCount);Assert.assertFalse(vm.speech);Assert.assertEquals(0,operationRequests)}
     }
 

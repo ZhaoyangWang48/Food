@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.LocalApi
 import com.yanxu.android.data.list
 import com.yanxu.android.data.objects
+import com.yanxu.android.data.statusLabel
 import com.yanxu.android.data.str
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -81,20 +82,20 @@ fun RecipeScreen() {
 
     PhaseColumn {
         Text("详细菜谱")
-        Text("草稿可以逐步填写；发布后如需修改，先新建版本。")
+        Text("菜谱发布后，复制为草稿即可修改")
         if (message.isNotBlank()) Text(message)
         Button(onClick = { load(null) }) { Text("新建菜谱草稿") }
         recipes.forEach { item ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${item.str("name")} · v${item.optInt("versionNumber")} · ${item.str("status")}")
+                    Text("${item.str("name")} · ${statusLabel(item.str("status"))}")
                     Text("食材 ${item.list("ingredients").size} 项，步骤 ${item.list("steps").size} 项")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { load(item) }) { Text("查看/编辑") }
                         if (item.str("status") == "DRAFT") {
                             TextButton(onClick = { scope.launch { try { LocalApi.objectRequest("POST", "/recipes/${item.getLong("id")}/publish"); refresh++ } catch (error: Throwable) { message = errorText(error) } } }) { Text("发布") }
                         } else {
-                            TextButton(onClick = { scope.launch { try { load(LocalApi.objectRequest("POST", "/recipes/${item.getLong("id")}/versions")); refresh++ } catch (error: Throwable) { message = errorText(error) } } }) { Text("新版本") }
+                            TextButton(onClick = { scope.launch { try { load(LocalApi.objectRequest("POST", "/recipes/${item.getLong("id")}/versions")); refresh++ } catch (error: Throwable) { message = errorText(error) } } }) { Text("复制为草稿") }
                         }
                     }
                 }

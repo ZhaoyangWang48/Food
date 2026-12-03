@@ -8,7 +8,7 @@ plugins {
 
 val yanxuApiBaseUrl = providers.gradleProperty("yanxuApiBaseUrl")
     .orElse(providers.environmentVariable("YANXU_ANDROID_API_BASE_URL"))
-    .orElse("http://10.0.2.2:8085/api/v1")
+    .orElse("http://127.0.0.1:8080/api/v1")
     .get().trimEnd('/')
 val parsedApiUrl = URI(yanxuApiBaseUrl)
 require(parsedApiUrl.scheme in setOf("http", "https") && parsedApiUrl.host != null &&
@@ -25,8 +25,8 @@ android {
         minSdk = 26
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.5.1"
         buildConfigField("String", "API_BASE_URL", "\"$yanxuApiBaseUrl\"")
     }
 

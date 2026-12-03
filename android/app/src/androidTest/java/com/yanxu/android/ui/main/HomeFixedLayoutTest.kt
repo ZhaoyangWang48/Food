@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import org.junit.*
 import java.io.IOException
 
@@ -45,7 +45,7 @@ class HomeFixedLayoutTest {
         ui.waitUntil(5000) { !vm.state.loading }
         ui.setContent {
             val density = ui.activity.resources.displayMetrics.widthPixels / 320f
-            Theme { CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+            FarmhouseTheme { CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 Box(Modifier.size(320.dp, heightDp.dp)) { MainScreen(vm = vm) }
             } }
         }
@@ -94,7 +94,7 @@ class HomeFixedLayoutTest {
     }
     @Test fun shortOfflineHomeShowsConnectionExplanation() {
         launch(offline=true, heightDp=340)
-        ui.onNodeWithText("服务连接已中断，请重新连接。").assertIsDisplayed()
+        ui.onNodeWithText("服务连接已中断，请重新连接").assertIsDisplayed()
         ui.onNodeWithContentDescription("重新连接").assertIsDisplayed()
         ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)).assertCountEquals(0)
     }    @Test fun cachedMealAndRefreshErrorKeepPrimaryActionVisible() {
@@ -102,7 +102,7 @@ class HomeFixedLayoutTest {
         ui.runOnUiThread { failReads=true; activeViewModel.refresh() }
         ui.waitUntil(5000) { activeViewModel.state.error!=null }
         ui.onNodeWithText("周末家宴").assertIsDisplayed()
-        ui.onNodeWithText("服务连接已中断，请重新连接。").assertIsDisplayed()
+        ui.onNodeWithText("服务连接已中断，请重新连接").assertIsDisplayed()
         ui.onNodeWithContentDescription("完善人员").assertIsDisplayed()
         ui.onNodeWithContentDescription("重新连接").assertIsDisplayed()
         ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)).assertCountEquals(0)

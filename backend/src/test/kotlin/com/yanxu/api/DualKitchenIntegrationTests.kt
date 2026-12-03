@@ -3,6 +3,7 @@ package com.yanxu.api
 import com.yanxu.api.phasethree.*
 import com.yanxu.api.phasetwo.*
 import com.yanxu.api.phasefive.FeedbackService
+import com.yanxu.api.ops.WorkspaceRequestContext
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,10 +23,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** These tests write uniquely named meals only to the dedicated dual-kitchen test schema. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["yanxu.accounts.require-workspace=true"])
 class DualKitchenIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService, private val kitchens: DualKitchenService, private val feedback: FeedbackService,
     private val accounts: com.yanxu.api.ops.OperationsAccounts, private val workspaces: com.yanxu.api.ops.PersonalWorkspaces,
+    private val cooking: CookingService,
 ) {
     @LocalServerPort private var port: Int = 0
     private fun key() = UUID.randomUUID().toString()
@@ -70,6 +72,81 @@ class DualKitchenIntegrationTests @Autowired constructor(
         assertThrows(IllegalArgumentException::class.java) { kitchens.renewInvite(f.mealId, f.hostSecret) }
     }
 
+    @Test fun ownerCanReturnToSoloBeforeStartingAndOpenANewRoom() {
+        val account = accounts.register("solo-" + key().take(12), "kitchen-regression-password")
+        val identity = workspaces.requireWorkspace(account.token)
+        WorkspaceRequestContext.install(identity)
+        try {
+            addKitchen(identity.workspaceId)
+            val f = fixture(joinGuest = false)
+            val operation = key()
+            assertEquals(200, returnToSolo(f, account.token, f.room.structureRevision, operationKey = operation))
+            assertEquals(200, returnToSolo(f, account.token, f.room.structureRevision, operationKey = operation))
+            assertEquals("SOLO", meals.getMeal(f.mealId).cookingMode)
+            assertEquals("SOLO", kitchens.operation(f.mealId, f.hostSecret, operation).state)
+            assertThrows(NoSuchElementException::class.java) {
+                kitchens.join(JoinKitchenInput(f.inviteCode, KitchenIdentityInput("搭档", "avatar.adult.neutral", f.guestSecret)))
+            }
+            val reopenedSecret = secret()
+            val reopened = kitchens.create(f.mealId, CreateKitchenInput(meals.getMeal(f.mealId).version,
+                KitchenIdentityInput("发起人", "avatar.adult.neutral", reopenedSecret)))
+            assertNotEquals(f.room.sessionId, reopened.kitchen.sessionId)
+            assertEquals("LOBBY", reopened.kitchen.state)
+            assertEquals("SOLO", kitchens.recovery(f.mealId, f.hostSecret).state)
+            val joined = kitchens.join(JoinKitchenInput(reopened.inviteCode,
+                KitchenIdentityInput("搭档", "avatar.adult.neutral", secret())))
+            val plan = kitchens.propose(f.mealId, reopenedSecret, KitchenProposalInput(key(), joined.structureRevision))
+            assertTrue(plan.assignments.isNotEmpty())
+            val secondExit = key()
+            assertEquals(200, returnToSolo(f.copy(hostSecret = reopenedSecret), account.token, plan.structureRevision, operationKey = secondExit))
+            meals.confirmMenu(f.mealId)
+            assertEquals("READY", meals.getMeal(f.mealId).status)
+            assertEquals("SOLO", kitchens.operation(f.mealId, reopenedSecret, secondExit).state)
+        } finally { WorkspaceRequestContext.install(null) }
+    }
+
+    @Test fun soloTransitionKeepsProgressAndRequiresTheMealOwner() {
+        val account = accounts.register("solo-" + key().take(12), "kitchen-regression-password")
+        val identity = workspaces.requireWorkspace(account.token)
+        val guestAccount = accounts.register("guest-" + key().take(12), "kitchen-regression-password")
+        WorkspaceRequestContext.install(identity)
+        try {
+            addKitchen(identity.workspaceId)
+            val f = fixture()
+            val started = prepare(f)
+            val task = started.schedule!!.currentAction!!.task
+            val running = kitchens.taskAction(f.mealId, task.id, f.hostSecret,
+                KitchenTaskInput(key(), started.structureRevision, task.version), false)
+            assertEquals(403, returnToSolo(f, guestAccount.token, running.structureRevision, "{}"))
+            assertEquals(400, returnToSolo(f, account.token, running.structureRevision, "{}"))
+            assertEquals(200, returnToSolo(f, account.token, running.structureRevision, """{"${task.id}":"CONTINUE"}"""))
+            assertEquals("SOLO", meals.getMeal(f.mealId).cookingMode)
+            val schedule = cooking.active(f.mealId)
+            val resumed = schedule.tasks.single { it.id == task.id }
+            assertEquals("RUNNING", resumed.state)
+            assertEquals(running.schedule!!.tasks.single { it.id == task.id }.actualStartedEpochMillis, resumed.actualStartedEpochMillis)
+            assertNotEquals(running.activePlanId, schedule.planId)
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM inventory_allocations WHERE meal_id=?", Int::class.java, f.mealId))
+            assertNull(kitchens.recovery(f.mealId, f.guestSecret).schedule)
+            cooking.advance(f.mealId, CookingAdvanceInput(key(), schedule.mealVersion, task.id, resumed.version))
+            assertEquals("COMPLETED", cooking.active(f.mealId).tasks.single { it.id == task.id }.state)
+        } finally { WorkspaceRequestContext.install(null) }
+    }
+
+    private fun addKitchen(workspaceId: Long) {
+        jdbc.update("""INSERT INTO kitchen_configs(name,stove_burners,woks,steamers,rice_cookers,ovens,workspace_id)
+            VALUES('家中厨房',2,1,1,1,1,?)""", workspaceId)
+    }
+
+    private fun returnToSolo(f: Fixture, token: String, revision: Long, decisions: String = "{}", operationKey: String = key()): Int {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/api/v1/meals/${f.mealId}/kitchen/solo"))
+            .header("Authorization", "Bearer $token").header("X-Yanxu-Kitchen-Secret", f.hostSecret)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"operationKey":"$operationKey","expectedStructureRevision":$revision,"runningDecisions":$decisions}"""))
+            .build()
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
+    }
+
     @Test fun concurrentJoinClaimsOnlyOneGuestSeat() {
         val f = fixture(joinGuest = false)
         val candidates = listOf(KitchenIdentityInput("小李", "avatar.adult.feminine", secret()), KitchenIdentityInput("小周", "avatar.adult.neutral", secret()))
@@ -112,6 +189,27 @@ class DualKitchenIntegrationTests @Autowired constructor(
         assertEquals("COOKING", kitchens.start(f.mealId, f.hostSecret, start).state)
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM inventory_allocations WHERE meal_id=?", Int::class.java, f.mealId))
         return started
+    }
+
+    @Test fun stockShortageInvalidatesAnUnstartedDualPlanAndKeepsBothMembers() {
+        val f = fixture()
+        val proposed = kitchens.propose(f.mealId, f.hostSecret, KitchenProposalInput(key(), f.room.structureRevision))
+        kitchens.confirm(f.mealId, f.hostSecret, KitchenRevisionInput(key(), proposed.structureRevision))
+        kitchens.confirm(f.mealId, f.guestSecret, KitchenRevisionInput(key(), proposed.structureRevision))
+        val adopted = kitchens.adopt(f.mealId, f.hostSecret, KitchenRevisionInput(key(), proposed.structureRevision))
+
+        meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal("-1"), key(), "家中盘点"))
+        assertEquals("SHOPPING", meals.getMeal(f.mealId).status)
+        val waiting = kitchens.current(f.mealId, f.guestSecret)
+        assertEquals("LOBBY", waiting.state)
+        assertEquals(2, waiting.members.size)
+        assertTrue(waiting.confirmations.isEmpty() && waiting.assignments.isEmpty())
+        assertNull(waiting.proposedPlanId)
+        assertNull(cooking.active(f.mealId).planId)
+        assertThrows(Conflict::class.java) { kitchens.start(f.mealId, f.hostSecret, KitchenStartInput(key(), adopted.structureRevision)) }
+        meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "补齐家中库存"))
+        val newPlan = kitchens.propose(f.mealId, f.hostSecret, KitchenProposalInput(key(), waiting.structureRevision))
+        assertNotEquals(adopted.proposedPlanId, newPlan.proposedPlanId)
     }
 
     @Test fun changedBurnersCanRefreshConfirmedAndRunningPlansWithoutLosingAssignmentsOrStock() {

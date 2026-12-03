@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.theme.LocalReduceMotion
 import kotlin.math.*
 
@@ -43,16 +43,16 @@ fun diningSeatGroups(peopleCount:Int):List<Int> {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text(theme.label,style=MaterialTheme.typography.titleMedium)
-                Text("${peopleCount.coerceAtLeast(0)} 位用餐人员"+(if(groups.size>1)" · ${groups.size} 桌"else ""),style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+                Text("${peopleCount.coerceAtLeast(0)} 位用餐人员"+(if(groups.size>1)" · ${groups.size} 桌"else ""),style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
             }
-            if(onRemove!=null)IconButton(onClick=onRemove,enabled=peopleCount>0,modifier=Modifier.semantics{contentDescription="减少用餐人数"}){Canvas(Modifier.size(24.dp)){drawLine(FoodColors.Ink,Offset(3.dp.toPx(),size.height/2),Offset(size.width-3.dp.toPx(),size.height/2),2.dp.toPx(),StrokeCap.Round)}}
+            if(onRemove!=null)IconButton(onClick=onRemove,enabled=peopleCount>0,modifier=Modifier.semantics{contentDescription="减少用餐人数"}){Canvas(Modifier.size(24.dp)){drawLine(FarmColors.Ink,Offset(3.dp.toPx(),size.height/2),Offset(size.width-3.dp.toPx(),size.height/2),2.dp.toPx(),StrokeCap.Round)}}
             if(onAdd!=null)IconButton(onClick=onAdd,modifier=Modifier.semantics{contentDescription="增加用餐人数"}){AppIcon(Glyph.Plus)}
         }
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val motion=rememberDiningMotion(peopleCount.coerceAtLeast(0),maxWidth.value,reduced)
             DiningScene(motion,theme,style)
         }
-        if(groups.size>1)Text("人数较多，按每桌最多12位展示",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+        if(groups.size>1)Text("人数较多，按每桌最多12位展示",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
     }
 }
 

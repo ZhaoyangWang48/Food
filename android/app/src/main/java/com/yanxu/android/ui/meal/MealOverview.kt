@@ -1,6 +1,8 @@
 package com.yanxu.android.ui.meal
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,8 +16,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import com.yanxu.android.Detail
 import com.yanxu.android.data.*
@@ -40,7 +44,7 @@ private fun nextMealStep(meal: MealData, schedule: ScheduleData?): MealNext {
 }
 
 @Composable
-fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
+fun MealOverview(vm: FoodViewModel, browseRecipes: (() -> Unit)? = null, navigate: (Detail) -> Unit) {
     val state = vm.state
     val meal = state.meal
     var draftDishes by remember(meal?.id) { mutableStateOf(emptyList<MenuItem>()) }
@@ -69,14 +73,16 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
             else Detail(if (hasOpenMeals) "meals" else "create"),
         )
     }
+    var tableOpen by rememberSaveable(meal?.id) { mutableStateOf(false) }
     FarmPage(
+        scrollable = false,
         header = if (meal != null && next != null) ({
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(meal.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(next.status, style = MaterialTheme.typography.labelMedium, color = FarmColors.OliveDark)
+                FarmTag(next.status, warm = meal.status == "COOKING")
             }
-            Text(mealSummary(meal), style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            if (meal.status != "CANCELLED") MealStageRail(stageOf(meal, state.schedule))
         }) else null,
         footer = if (starting) null else ({
             Column {
@@ -84,7 +90,7 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     if (meal != null) {
                         TextButton(onClick = { more = true }) { Text("更多本餐操作") }
-                        if (meal.status == "READY" || meal.cookingMode == "DUAL") {
+                        if (meal.status == "READY" && meal.capabilities?.stockShortage != true || meal.cookingMode == "DUAL") {
                             TextButton(onClick = { navigate(Detail("dual", meal.id)) }) {
                                 Text(if (meal.cookingMode == "DUAL") "进入双人厨房" else "邀请搭档做饭")
                             }
@@ -93,8 +99,6 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
                         }
                     } else {
                         if (hasOpenMeals) TextButton(onClick = { navigate(Detail("create")) }) { Text("新建聚餐") }
-                        TextButton(onClick = { navigate(Detail("history")) }) { Text("历史聚餐") }
-                        TextButton(onClick = { navigate(Detail("dualJoin")) }) { Text("加入双人厨房") }
                     }
                 }
             }
@@ -104,22 +108,59 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
         if (starting) {
             BusyState()
         } else if (meal == null || next == null) {
-            EmptyDiningTable()
-            Text(if (hasOpenMeals) "选择要继续准备的一餐" else "还没有聚餐",
-                Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            if (state.meals.isNotEmpty() && !hasOpenMeals) FarmRow("全部聚餐", Glyph.List, { navigate(Detail("meals")) })
+            FarmPanel(Modifier.fillMaxWidth().weight(1f), selected = false) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    val tableWidth = minOf(maxWidth, (maxHeight - 32.dp) / .75f, 330.dp)
+                    if (tableWidth >= 200.dp) ParticipantDiningTables(emptyList(), onPerson = {},
+                        modifier = Modifier.width(tableWidth), simple = true)
+                }
+                Text(if (hasOpenMeals) "选择要继续准备的一餐" else "还没有聚餐",
+                    Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center)
+                if (!hasOpenMeals) Text("下次围桌，从这里开始",
+                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
+                    color = FarmColors.Quiet, textAlign = TextAlign.Center)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FarmShortcut("加入双人厨房", Glyph.People, { navigate(Detail("dualJoin")) }, Modifier.weight(1f))
+                FarmShortcut("历史回忆", Glyph.Book, { navigate(Detail("history")) }, Modifier.weight(1f))
+                FarmShortcut("逛逛菜谱", Glyph.Chef, browseRecipes ?: { navigate(Detail("recipes")) }, Modifier.weight(1f))
+            }
+            if (state.meals.isNotEmpty() && !hasOpenMeals)
+                FarmRow("全部聚餐", Glyph.List, { navigate(Detail("meals")) })
         } else {
             val people = remember(meal.participants) { meal.participants.map { it.snapshotJson() } }
-            if (validDiningKeys(people.map(::diningParticipantKey))) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    ParticipantDiningTables(
-                        people, onPerson = { navigate(Detail("editPeople", meal.id)) },
-                        modifier = Modifier.widthIn(max = 390.dp), simple = true, dishes = visibleDishes,
-                    )
+            FarmPanel(Modifier.fillMaxWidth()) {
+                Text("本餐一览", Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MealMetric("用餐", "${meal.participants.size} 位", Modifier.weight(1f))
+                    MealMetric("菜品", "${visibleDishes.size} 道", Modifier.weight(1f))
+                    MealMetric("预算", meal.budget?.let { "¥${numberText(it)}" } ?: "未设", Modifier.weight(1f))
                 }
-            } else {
-                Notice("人员座位暂不可用，请重新读取本餐资料。", vm::refresh)
+                if (meal.serveAt.isNotBlank())
+                    Text("开饭 · ${displayTime(meal.serveAt)}", Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet, textAlign = TextAlign.Center)
             }
+            val keys = people.map(::diningParticipantKey)
+            if (validDiningKeys(keys)) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val scale = LocalDensity.current.fontScale
+                    val width = remember(keys, maxWidth, maxHeight, scale) {
+                        (minOf(maxWidth.value.toInt(), 390) downTo 200 step 4).firstOrNull {
+                            participantDiningLayout(keys, it.toFloat(), scale).height + 24 <= maxHeight.value
+                        }
+                    }
+                    if (width != null && people.size <= 8) {
+                        ParticipantDiningTables(people, { navigate(Detail("editPeople", meal.id)) },
+                            modifier = Modifier.width(width.dp), simple = true, dishes = visibleDishes)
+                    } else FarmButton("查看餐桌", { tableOpen = true }, primary = false, icon = Glyph.People)
+                }
+                if (tableOpen) PersonPanel("本餐座位", { tableOpen = false }) {
+                    FarmPage { ParticipantDiningTables(people, { tableOpen = false; navigate(Detail("editPeople", meal.id)) },
+                        simple = true, dishes = visibleDishes) }
+                }
+            } else Notice("人员座位暂不可用，请重新读取本餐资料", vm::refresh)
         }
     }
     if (meal != null && more) FarmOptionsDialog("本餐操作", { more = false }) {
@@ -135,13 +176,35 @@ fun MealOverview(vm: FoodViewModel, navigate: (Detail) -> Unit) {
         FarmRow("加入双人厨房", Glyph.People, { open("dualJoin", null) })
     }
 }
+
 @Composable
-private fun EmptyDiningTable() {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        ParticipantDiningTables(emptyList(), onPerson = {}, modifier = Modifier.widthIn(max = 330.dp), simple = true)
+private fun MealStageRail(stage: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("选人", "定菜", "采购", "排程", "开做").forEachIndexed { index, label ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val color = when {
+                    index < stage -> FarmColors.Olive
+                    index == stage -> FarmColors.Amber
+                    else -> FarmColors.Border
+                }
+                Box(Modifier.fillMaxWidth().height(5.dp).background(color, RoundedCornerShape(8.dp)))
+                Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                    color = if (index == stage) FarmColors.Ink else FarmColors.Quiet, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
+@Composable
+private fun MealMetric(label: String, value: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = FarmColors.Quiet, textAlign = TextAlign.Center)
+        Text(value, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
 private fun mealSummary(meal: MealData): String = buildList {
     if (meal.serveAt.isNotBlank()) add(displayTime(meal.serveAt))
     add("${meal.participants.size} 人")

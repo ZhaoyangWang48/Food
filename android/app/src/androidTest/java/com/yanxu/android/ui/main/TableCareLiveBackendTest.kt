@@ -10,7 +10,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.LocalReduceMotion
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.meal.MenuScreen
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -104,7 +104,7 @@ class TableCareLiveBackendTest {
             val vm = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[FoodViewModel::class.java]
             ui.runOnUiThread { vm.select(id) }
             ui.waitUntil(30000) { vm.state.meal?.id == id && !vm.state.loading }
-            ui.setContent { Theme { CompositionLocalProvider(LocalReduceMotion provides true) { MenuScreen(vm, navigate = { navigated = it }) } } }
+            ui.setContent { FarmhouseTheme { CompositionLocalProvider(LocalReduceMotion provides true) { MenuScreen(vm, navigate = { navigated = it }) } } }
             click("一桌照顾")
             ready(hasTestTag("care-person-${roster.getJSONObject(0).getString("participantKey")}")).performClick()
             shot("01-person")

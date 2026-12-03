@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
+import com.yanxu.android.theme.warmSheetProperties
 import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import java.time.LocalDateTime
@@ -67,7 +68,7 @@ internal fun ScheduleTimeline(plan: ScheduleData) {
     val scroll = rememberScrollState()
     var selectedId by rememberSaveable(plan.planId) { mutableStateOf<Long?>(null) }
     if (tracks.isEmpty()) {
-        Text("当前步骤尚未排好时间，请重新安排。", color = FarmColors.Quiet)
+        Text("当前步骤尚未排好时间，请重新安排", color = FarmColors.Quiet)
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             TimelineLegend("动手操作", FarmColors.Selected)
@@ -149,7 +150,7 @@ internal fun ScheduleTimeline(plan: ScheduleData) {
     }
     selectedId?.let { id ->
         plan.tasks.firstOrNull { it.id == id }?.let { task ->
-            ModalBottomSheet(onDismissRequest = { selectedId = null },
+            ModalBottomSheet(properties = warmSheetProperties, onDismissRequest = { selectedId = null },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = FarmColors.Surface) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {

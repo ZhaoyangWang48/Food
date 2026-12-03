@@ -1,10 +1,12 @@
 package com.yanxu.api.phasetwo
 
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowCallbackHandler
 import org.springframework.jdbc.support.GeneratedKeyHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import com.yanxu.api.phasethree.KitchenCapacity
+import com.yanxu.api.phasethree.CookingEvents
 import com.yanxu.api.phasethree.snapshot
 import com.yanxu.api.market.MarketPriceService
 import tools.jackson.databind.json.JsonMapper
@@ -31,12 +33,15 @@ class Conflict(message: String, val code: String? = null, val details: Map<Strin
 
 data class GuestInput(val displayName: String, val ageGroup: String, val allergies: List<String> = emptyList(), val dietaryRestrictions: List<String> = emptyList(), val notes: String = "", val participantKey: String? = null, val gender: Gender? = null, val avatarMode: AvatarMode? = null, val avatarKey: String? = null, val dislikedIngredientIds: List<Long>? = null, val profileId: Long? = null, val hometown: String? = null, val cuisinePreferences: List<String>? = null, val flavorPreferences: List<String>? = null, val allergySelection: FoodRequirementSelection? = null, val dietarySelection: FoodRequirementSelection? = null)
 data class MealInput(val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null, val participants: List<GuestInput>? = null)
-data class EditMealInput(val expectedVersion: Long, val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null, val participants: List<GuestInput>? = null)
+data class EditMealInput(val expectedVersion: Long, val title: String, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null, val profileIds: List<Long> = emptyList(), val guests: List<GuestInput> = emptyList(), val restrictionsConfirmed: Boolean = false, val targetDishCount: Int? = null, val participants: List<GuestInput>? = null, val clearTargetDishCount: Boolean = false) {
+    fun effectiveDishCount(previous: Int?): Int? = if (clearTargetDishCount) null else targetDishCount ?: previous
+}
 data class ConfirmParticipantsInput(val expectedVersion: Long)
 data class ScenarioUpdateInput(val expectedVersion: Long, val occasion: String, val serveAt: LocalDateTime? = null, val budgetAmount: BigDecimal? = null)
 data class MenuItemInput(val recipeId: Long, val servings: BigDecimal, val locked: Boolean = false)
 data class MenuInput(val expectedVersion: Long, val items: List<MenuItemInput>, val allowUnlock: Boolean = false)
-data class InventoryAdjustInput(val ingredientId: Long, val deltaQuantity: BigDecimal, val operationKey: String, val note: String)
+data class InventoryAdjustInput(val ingredientId: Long, val deltaQuantity: BigDecimal, val operationKey: String, val note: String,
+    val shoppingLineId: Long? = null, val expectedLineVersion: Long? = null)
 data class PurchaseLineInput(val lineId: Long, val checked: Boolean, val boughtQuantity: BigDecimal? = null, val actualUnitPrice: BigDecimal? = null)
 data class PurchaseCompleteInput(val batchId: Long, val operationKey: String, val lines: List<PurchaseLineInput>)
 data class ShoppingEstimateInput(val expectedMealVersion: Long, val estimatedUnitPrice: BigDecimal?, val source: String? = null)
@@ -54,11 +59,16 @@ data class MealSummaryView(val id: Long, val title: String, val occasion: String
     val budgetAmount: BigDecimal?, val status: String, val version: Long, val restrictionsConfirmed: Boolean,
     val participants: List<ParticipantView>, val items: List<MenuItemView>, val targetDishCount: Int?, val cookingMode: String)
 data class InventoryView(val ingredientId: Long, val ingredientName: String, val category: String, val quantity: BigDecimal, val unit: String, val assetKey: String? = null)
-data class ShoppingLineView(val id: Long, val ingredientId: Long, val ingredientName: String, val category: String, val requestedQuantity: BigDecimal, val unit: String, val estimatedUnitPrice: BigDecimal?, val priceSource: String?, val priceUpdatedAt: LocalDateTime?, val checked: Boolean, val boughtQuantity: BigDecimal?, val actualUnitPrice: BigDecimal?, val version: Long = 0, val canPurchase: Boolean = false, val purchaseReason: String? = null, val canUndo: Boolean = false, val undoReason: String? = null, val reversibleQuantity: BigDecimal = BigDecimal.ZERO, val consumedQuantity: BigDecimal? = null, val suggestedPurchaseQuantity: BigDecimal = BigDecimal.ZERO, val consumptionRecords: List<ConsumptionRecordView> = emptyList())
-data class ShoppingView(val batchId: Long?, val status: String, val lines: List<ShoppingLineView>, val estimatedTotal: BigDecimal?, val unpricedCount: Int, val budgetAmount: BigDecimal?, val budgetExceeded: Boolean?, val purchasedLines: List<ShoppingLineView> = emptyList(), val mealVersion: Long = 0)
+data class ShoppingLineView(val id: Long, val ingredientId: Long, val ingredientName: String, val category: String, val requestedQuantity: BigDecimal, val unit: String, val estimatedUnitPrice: BigDecimal?, val priceSource: String?, val priceUpdatedAt: LocalDateTime?, val checked: Boolean, val boughtQuantity: BigDecimal?, val actualUnitPrice: BigDecimal?, val version: Long = 0, val canPurchase: Boolean = false, val purchaseReason: String? = null, val canUndo: Boolean = false, val undoReason: String? = null, val reversibleQuantity: BigDecimal = BigDecimal.ZERO, val consumedQuantity: BigDecimal? = null, val suggestedPurchaseQuantity: BigDecimal = BigDecimal.ZERO, val consumptionRecords: List<ConsumptionRecordView> = emptyList(),
+    val requiredQuantity: BigDecimal = requestedQuantity, val coveredByStockQuantity: BigDecimal = BigDecimal.ZERO)
+data class InStockLineView(val ingredientId: Long, val ingredientName: String, val category: String, val unit: String,
+    val requiredQuantity: BigDecimal, val coveredByStockQuantity: BigDecimal)
+data class ShoppingView(val batchId: Long?, val status: String, val lines: List<ShoppingLineView>, val estimatedTotal: BigDecimal?, val unpricedCount: Int, val budgetAmount: BigDecimal?, val budgetExceeded: Boolean?, val purchasedLines: List<ShoppingLineView> = emptyList(), val mealVersion: Long = 0,
+    val inStockLines: List<InStockLineView> = emptyList())
 
 @Service
-class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryLedger, private val restrictions: RestrictionEvaluator, private val json: JsonMapper, private val market: MarketPriceService, private val foodCatalog: FoodCatalogService, private val requirementStorage: FoodRequirementStorage, private val foodLabels: FoodLabelService) {
+class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryLedger, private val restrictions: RestrictionEvaluator, private val json: JsonMapper, private val market: MarketPriceService, private val foodCatalog: FoodCatalogService, private val requirementStorage: FoodRequirementStorage, private val foodLabels: FoodLabelService,
+    private val cookingEvents: CookingEvents) {
     /** Call before any consistent read in an outer transaction that will later mutate a menu. */
     @Transactional
     fun lockFoodCatalog() = foodCatalog.lockRelease()
@@ -271,7 +281,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             jdbc.update("UPDATE schedule_plans SET based_on_meal_version=? WHERE meal_id=? AND plan_state='PROPOSED' AND based_on_meal_version=?", current.version + 1, id, current.version)
         }
         val needsReview = impact.scheduleInvalidated
-        jdbc.update("UPDATE meals SET title=?,occasion=?,serve_at=?,budget_amount=?,restrictions_confirmed=TRUE,target_dish_count=?,status=?,version=version+1 WHERE id=?", input.title.trim(), input.occasion.trim(), input.serveAt, input.budgetAmount, input.targetDishCount ?: current.targetDishCount, if (needsReview) "DRAFT" else current.status, id)
+        jdbc.update("UPDATE meals SET title=?,occasion=?,serve_at=?,budget_amount=?,restrictions_confirmed=TRUE,target_dish_count=?,status=?,version=version+1 WHERE id=?", input.title.trim(), input.occasion.trim(), input.serveAt, input.budgetAmount, input.effectiveDishCount(current.targetDishCount), if (needsReview) "DRAFT" else current.status, id)
         return getMeal(id)
     }
 
@@ -357,9 +367,9 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         requireSafeMenu(reviewedMeal)
         val amounts = demand(mealId)
         require(amounts.isNotEmpty()) { "菜单没有可计算的食材用量" }
-        ledger.lockIngredients(amounts.keys)
+        val balances = ledger.lockIngredients(amounts.keys)
         clearSchedules(mealId)
-        reconcileShopping(mealId, amounts, confirming = true)
+        reconcileShopping(mealId, amounts, confirming = true, balances = balances)
         jdbc.update("UPDATE meals SET version=version+1 WHERE id=?", mealId)
         return shopping(mealId)
     }
@@ -375,15 +385,34 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         require(input.deltaQuantity.compareTo(zero) != 0) { "调整数量不能为零" }
         validQuantity(input.deltaQuantity.abs())
         require(input.note.isNotBlank()) { "请填写调整原因" }
+        require((input.shoppingLineId == null) == (input.expectedLineVersion == null)) { "请刷新采购清单后再确认家中库存" }
+        if (input.shoppingLineId != null) require(input.deltaQuantity > zero) { "家中已有的数量须大于零" }
+        // Match confirmation, purchasing and cooking lock order before reading a stock snapshot.
+        foodCatalog.lockRelease()
         val ingredient = jdbc.query("SELECT name,category,base_unit FROM ingredients WHERE id=?", { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getString(3)) }, input.ingredientId).firstOrNull() ?: throw NoSuchElementException("食材 #${input.ingredientId} 不存在")
         val current = ledger.lockIngredients(listOf(input.ingredientId)).getValue(input.ingredientId)
-        val previous = jdbc.query("SELECT delta_quantity,source_type,note FROM inventory_movements WHERE operation_key=? AND ingredient_id=? AND workspace_id=? FOR UPDATE", { rs, _ -> Triple(rs.getBigDecimal(1), rs.getString(2), rs.getString(3)) }, input.operationKey, input.ingredientId, WorkspaceRequestContext.workspaceId()).firstOrNull()
+        val previous = jdbc.query("SELECT delta_quantity,source_type,note,source_id FROM inventory_movements WHERE operation_key=? AND ingredient_id=? AND workspace_id=? FOR UPDATE", { rs, _ ->
+            rs.getBigDecimal(1).compareTo(input.deltaQuantity) == 0 && rs.getString(2) == "ADJUSTMENT" &&
+                rs.getString(3) == input.note.trim() && rs.getLong(4).takeUnless { rs.wasNull() } == input.shoppingLineId
+        }, input.operationKey, input.ingredientId, WorkspaceRequestContext.workspaceId()).firstOrNull()
         if (previous != null) {
-            if (previous.first.compareTo(input.deltaQuantity) != 0 || previous.second != "ADJUSTMENT" || previous.third != input.note.trim()) throw Conflict("操作标识已被用于其他库存调整", "OPERATION_KEY_REUSED")
+            if (!previous) throw Conflict("操作标识已被用于其他库存调整", "OPERATION_KEY_REUSED")
             return InventoryView(input.ingredientId, ingredient.first, ingredient.second, current, ingredient.third)
         }
-        if (input.deltaQuantity > zero) ledger.receive(input.ingredientId, input.deltaQuantity, ingredient.third, "ADJUSTMENT", null, input.operationKey, input.note.trim())
+        if (input.shoppingLineId != null) {
+            val line = jdbc.query("""SELECT m.id,pl.version FROM purchase_lines pl JOIN purchase_batches pb ON pb.id=pl.batch_id
+                JOIN meals m ON m.id=pb.meal_id WHERE pl.id=? AND pl.ingredient_id=? AND m.workspace_id=?
+                AND pl.is_current=TRUE AND m.status IN ('SHOPPING','READY')
+                AND pb.id=(SELECT MAX(latest.id) FROM purchase_batches latest WHERE latest.meal_id=m.id) FOR UPDATE""",
+                { rs, _ -> rs.getLong(1) to rs.getLong(2) }, input.shoppingLineId, input.ingredientId, WorkspaceRequestContext.workspaceId()).singleOrNull()
+            if (line == null || line.second != input.expectedLineVersion ||
+                demand(line.first).getOrDefault(input.ingredientId, zero).subtract(current).compareTo(input.deltaQuantity) != 0) {
+                throw Conflict("库存或菜单已有变化，请按最新缺口确认", "VERSION_CONFLICT")
+            }
+        }
+        if (input.deltaQuantity > zero) ledger.receive(input.ingredientId, input.deltaQuantity, ingredient.third, "ADJUSTMENT", input.shoppingLineId, input.operationKey, input.note.trim())
         else ledger.consume(input.ingredientId, input.deltaQuantity.negate(), ingredient.third, "ADJUSTMENT", null, input.operationKey, input.note.trim())
+        reconcileWorkspaceStock()
         return InventoryView(input.ingredientId, ingredient.first, ingredient.second, current.add(input.deltaQuantity), ingredient.third)
     }
 
@@ -392,12 +421,13 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         val meal = getMeal(mealId)
         val batches = jdbc.query("SELECT id,status,entry_mode FROM purchase_batches WHERE meal_id=? ORDER BY id DESC LIMIT 1", { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }, mealId)
         val batch = batches.firstOrNull() ?: return ShoppingView(null, "NONE", emptyList(), null, 0, meal.budgetAmount, null, mealVersion = meal.version)
-        // A read-only projection follows shared stock without mutating other meals or acquiring their locks.
-        val shortages = if (meal.status in editableStates) try { demand(mealId).mapValues { (id, quantity) -> quantity.subtract(balance(id)).max(zero) } } catch (_: IllegalArgumentException) { emptyMap() } else emptyMap()
+        val coverage = shoppingCoverage(meal)
         val manualEstimateIds = jdbc.query("SELECT id FROM purchase_lines WHERE batch_id=? AND is_current=TRUE AND estimated_manually=TRUE", { rs, _ -> rs.getLong(1) }, batch.first).toSet()
         val pendingLines = shoppingLines("pl.batch_id=? AND pl.is_current=TRUE ORDER BY i.category,i.name", batch.first, meal).map { line ->
-            val remaining = shortages[line.ingredientId] ?: zero
-            line.copy(requestedQuantity = remaining, suggestedPurchaseQuantity = (line.boughtQuantity ?: zero).add(remaining))
+            val item = coverage[line.ingredientId]
+            val remaining = if (meal.status in editableStates) item?.missing ?: zero else zero
+            line.copy(requestedQuantity = remaining, suggestedPurchaseQuantity = (line.boughtQuantity ?: zero).add(remaining),
+                requiredQuantity = item?.required ?: zero, coveredByStockQuantity = item?.household ?: zero)
         }.filter { it.requestedQuantity > zero }
         val lines = if (pendingLines.isEmpty()) pendingLines else {
             val context = market.mealContext(mealId)
@@ -412,10 +442,50 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             }
         }
         val projectedStatus = if (lines.isNotEmpty()) "OPEN" else "COMPLETED"
-        val purchasedLines = shoppingLines("pb.meal_id=? AND pl.checked_item=TRUE AND pl.bought_quantity>0 ORDER BY pb.id DESC,i.category,i.name", mealId, meal)
+        val purchasedLines = shoppingLines("pb.meal_id=? AND pl.checked_item=TRUE AND pl.bought_quantity>0 ORDER BY pb.id DESC,i.category,i.name", mealId, meal).map { line ->
+            val item = coverage[line.ingredientId]
+            line.copy(requiredQuantity = item?.required ?: zero, coveredByStockQuantity = item?.household ?: zero)
+        }
+        val inStock = coverage.values.filter { it.required > zero && it.household.compareTo(it.required) == 0 }
+            .map { InStockLineView(it.ingredientId, it.name, it.category, it.unit, it.required, it.household) }
         val missingPrices = lines.count { it.estimatedUnitPrice == null }
         val total = if (lines.isNotEmpty() && missingPrices == 0) lines.fold(zero) { sum, line -> sum.add(line.requestedQuantity.multiply(requireNotNull(line.estimatedUnitPrice))) }.setScale(2, RoundingMode.HALF_UP) else null
-        return ShoppingView(batch.first, projectedStatus, lines, total, missingPrices, meal.budgetAmount, if (total != null && meal.budgetAmount != null) total > meal.budgetAmount else null, purchasedLines, meal.version)
+        return ShoppingView(batch.first, projectedStatus, lines, total, missingPrices, meal.budgetAmount, if (total != null && meal.budgetAmount != null) total > meal.budgetAmount else null, purchasedLines, meal.version, inStock)
+    }
+
+    @Transactional
+    fun reconcileShoppingList(mealId: Long): ShoppingView {
+        foodCatalog.lockRelease()
+        reconcileWaitingMeal(mealId)
+        return shopping(mealId)
+    }
+
+    /** Project the same FIFO lots used on start. After cooking, the recorded allocations are authoritative. */
+    private fun shoppingCoverage(meal: MealView): Map<Long, ShoppingCoverage> {
+        val required = try { demand(meal.id) } catch (_: IllegalArgumentException) { return emptyMap() }
+        if (required.isEmpty()) return emptyMap()
+        val cooked = meal.status in setOf("COOKING", "COMPLETED")
+        val source = if (cooked) """SELECT l.id,l.ingredient_id,l.purchase_line_id,a.quantity
+            FROM inventory_allocations a JOIN inventory_lots l ON a.lot_id=l.id
+            WHERE l.workspace_id=? AND a.meal_id=? AND a.source_type='COOKING'"""
+        else """SELECT id,ingredient_id,purchase_line_id,remaining_quantity AS quantity
+            FROM inventory_lots WHERE workspace_id=? AND remaining_quantity>0"""
+        val args = mutableListOf<Any>(WorkspaceRequestContext.workspaceId())
+        if (cooked) args.add(meal.id)
+        args.addAll(required.keys)
+        val coverage = linkedMapOf<Long, ShoppingCoverage>()
+        jdbc.query("""SELECT i.id,i.name,i.category,i.base_unit,l.quantity,pb.meal_id FROM ingredients i
+            LEFT JOIN ($source) l ON l.ingredient_id=i.id
+            LEFT JOIN purchase_lines pl ON pl.id=l.purchase_line_id LEFT JOIN purchase_batches pb ON pb.id=pl.batch_id
+            WHERE i.id IN (${required.keys.joinToString { "?" }}) ORDER BY i.category,i.name,l.id""",
+            RowCallbackHandler { rs ->
+                val id = rs.getLong(1)
+                val item = coverage.getOrPut(id) { ShoppingCoverage(id, rs.getString(2), rs.getString(3), rs.getString(4), required.getValue(id)) }
+                val available = (rs.getBigDecimal(5) ?: zero).min(item.missing)
+                item.missing = item.missing.subtract(available)
+                if (rs.getLong(6).takeUnless { rs.wasNull() } != meal.id) item.household = item.household.add(available)
+            }, *args.toTypedArray())
+        return coverage
     }
 
     private fun shoppingLines(where: String, id: Long, meal: MealView): List<ShoppingLineView> = jdbc.query(
@@ -480,6 +550,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             jdbc.update("UPDATE purchase_lines SET checked_item=?,bought_quantity=?,actual_unit_price=?,version=version+1 WHERE id=?", target > zero, target, price, lineId)
             if (meal.status in editableStates) reconcileShopping(mealId, amounts)
             jdbc.update("UPDATE meals SET version=version+1 WHERE id=?", mealId)
+            if (delta.signum() != 0) reconcileWorkspaceStock(setOf(row.ingredientId), mealId)
         }
         val result = shopping(mealId)
         jdbc.update("UPDATE purchase_operations SET response_json=? WHERE operation_key=?", json.writeValueAsString(result), input.operationKey)
@@ -489,7 +560,8 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
     @Transactional(readOnly = true)
     fun purchaseOperation(mealId: Long, operationKey: String): ShoppingView {
         validKey(operationKey)
-        val response = jdbc.query("SELECT response_json FROM purchase_operations WHERE operation_key=? AND meal_id=?", { rs, _ -> rs.getString(1) }, operationKey, mealId).firstOrNull() ?: throw NoSuchElementException("尚未查询到这次采购操作的已提交结果")
+        val response = jdbc.query("""SELECT p.response_json FROM purchase_operations p JOIN meals m ON m.id=p.meal_id
+            WHERE p.operation_key=? AND p.meal_id=? AND m.workspace_id=?""", { rs, _ -> rs.getString(1) }, operationKey, mealId, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw NoSuchElementException("尚未查询到这次采购操作的已提交结果")
         return json.readValue(response, ShoppingView::class.java)
     }
 
@@ -550,6 +622,8 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             remainingDemand.forEach { (ingredientId, quantity) -> insertPurchaseLine(nextBatch, ingredientId, quantity.subtract(currentBalances.getValue(ingredientId)).max(zero), ingredientUnit(ingredientId)) }
             jdbc.update("UPDATE meals SET status='SHOPPING',version=version+1 WHERE id=?", mealId)
         } else jdbc.update("UPDATE meals SET status='READY',version=version+1 WHERE id=?", mealId)
+        val received = existing.filter { line -> input.lines.any { it.lineId == line.id && it.checked } }.map { it.ingredientId }
+        if (received.isNotEmpty()) reconcileWorkspaceStock(received, mealId)
         return shopping(mealId)
     }
 
@@ -570,14 +644,19 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         if (plannedKitchen != kitchen.snapshot()) throw Conflict("厨房设备已变化，请重新排程后开始")
         val reviewedMeal = getMeal(mealId)
         requireSafeMenu(reviewedMeal)
-        if (restrictions.requiresVerifiedPeople()) saveFoodReviewSnapshot(reviewedMeal)
         val amounts = demand(mealId)
         require(amounts.isNotEmpty()) { "菜单没有食材需求" }
-        ledger.lockIngredients(amounts.keys)
+        val balances = ledger.lockIngredients(amounts.keys)
+        val missing = amounts.filter { (id, quantity) -> balances.getValue(id) < quantity }.map { (id, quantity) ->
+            mapOf("ingredientId" to id, "unit" to ingredientUnit(id), "missingQuantity" to quantity.subtract(balances.getValue(id)))
+        }
+        if (missing.isNotEmpty()) throw Conflict("食材库存有缺口，请到采购清单补齐后重新安排", "INSUFFICIENT_STOCK", mapOf("shortages" to missing))
+        if (restrictions.requiresVerifiedPeople()) saveFoodReviewSnapshot(reviewedMeal)
         amounts.toSortedMap().forEach { (ingredientId, quantity) ->
             ledger.consume(ingredientId, quantity, ingredientUnit(ingredientId), "COOKING", mealId, input.operationKey, "本餐总需求扣减（FIFO 记账分摊）", mealId)
         }
         jdbc.update("UPDATE meals SET status='COOKING',start_operation_key=?,schedule_anchor_at=?,version=version+1 WHERE id=?", input.operationKey, LocalDateTime.now(), mealId)
+        reconcileWorkspaceStock(amounts.keys, mealId)
         return getMeal(mealId)
     }
 
@@ -587,6 +666,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         }, mealId)
         val result = mutableMapOf<Long, BigDecimal>()
         rows.forEach { part ->
+            require(part.baseServings > zero) { "菜谱的基准份量无效，请修正菜谱" }
             val ingredientId = part.ingredientId ?: throw IllegalArgumentException("菜谱包含未标准化的食材，不能生成采购清单")
             val baseUnit = part.baseUnit ?: throw IllegalArgumentException("标准食材 #$ingredientId 不存在")
             val quantity = convert(part.quantity, part.unit, baseUnit).multiply(part.servings).divide(part.baseServings, 18, RoundingMode.HALF_UP)
@@ -631,15 +711,25 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         // Never delete a task that records an executed fact.
         require(jdbc.queryForObject("SELECT COUNT(*) FROM cooking_tasks WHERE meal_id=? AND state<>'NOT_STARTED'", Int::class.java, mealId) == 0) { "已执行的步骤不能被重新安排覆盖" }
         jdbc.update("UPDATE meals SET active_plan_id=NULL,schedule_anchor_at=NULL WHERE id=?", mealId)
+        // Keep room membership and receipts. An unstarted two-person plan needs fresh assignments and confirmations.
+        val invalidatedRooms = jdbc.update("""UPDATE kitchen_sessions SET proposed_plan_id=NULL,
+            state=CASE WHEN state IN ('PROPOSED','CONFIRMED') THEN 'LOBBY' ELSE state END,
+            revision=revision+1,structure_revision=structure_revision+1 WHERE meal_id=? AND proposed_plan_id IS NOT NULL""", mealId)
+        jdbc.update("DELETE c FROM kitchen_confirmations c JOIN kitchen_sessions s ON s.id=c.session_id WHERE s.meal_id=? AND s.state<>'SOLO'", mealId)
+        jdbc.update("DELETE a FROM kitchen_assignments a JOIN kitchen_sessions s ON s.id=a.session_id WHERE s.meal_id=?", mealId)
+        jdbc.update("DELETE h FROM kitchen_handoffs h JOIN kitchen_sessions s ON s.id=h.session_id WHERE s.meal_id=?", mealId)
+        jdbc.update("UPDATE kitchen_audit a JOIN kitchen_sessions s ON s.id=a.session_id SET a.task_id=NULL WHERE s.meal_id=? AND a.task_id IS NOT NULL", mealId)
         jdbc.update("DELETE spt FROM schedule_plan_tasks spt JOIN schedule_plans sp ON sp.id=spt.plan_id WHERE sp.meal_id=?", mealId)
         jdbc.update("DELETE FROM schedule_plans WHERE meal_id=?", mealId)
         jdbc.update("DELETE FROM cooking_tasks WHERE meal_id=?", mealId)
+        if (invalidatedRooms > 0) cookingEvents.publishAfterCommit(mealId, "KITCHEN_CHANGED")
     }
     private val editableStates = setOf("DRAFT", "SHOPPING", "READY")
 
     private fun checkEdit(current: MealView, input: EditMealInput) {
         if (current.version != input.expectedVersion) throw Conflict("本餐已变化，请刷新并保留输入后重新核对", "VERSION_CONFLICT", mapOf("currentVersion" to current.version))
         require(input.targetDishCount == null || input.targetDishCount in 1..12) { "菜品数量须在1到12之间" }
+        require(!input.clearTargetDishCount || input.targetDishCount == null) { "请选择自动菜数或指定菜数" }
         require(current.status in editableStates) { "本餐已经开始制作，安排快照不能覆盖；可以复制安排另开一餐" }
         require(input.title.isNotBlank() && input.title.trim().length <= 120 && input.occasion.isNotBlank() && input.occasion.trim().length <= 80) { "名称和场景必填且不能过长" }
         require(input.budgetAmount == null || input.budgetAmount >= zero) { "预算不能为负数" }
@@ -663,7 +753,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             if (current.serveAt != input.serveAt) add("serveAt")
             if ((current.budgetAmount == null) != (input.budgetAmount == null) || (current.budgetAmount != null && input.budgetAmount != null && current.budgetAmount.compareTo(input.budgetAmount) != 0)) add("budgetAmount")
             if (peopleChanged) add("participants")
-            if (input.targetDishCount != null && current.targetDishCount != input.targetDishCount) add("targetDishCount")
+            if (current.targetDishCount != input.effectiveDishCount(current.targetDishCount)) add("targetDishCount")
         }
         val evaluation = restrictions.evaluate(current.items.map { it.recipeId }, people, current.id)
         val invalidated = participantKey(current.participants, false) != participantKey(people, false) || "serveAt" in changed
@@ -679,6 +769,7 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             if (evaluation.conflicts.isNotEmpty()) add("${evaluation.conflicts.map { it.recipeId }.distinct().size} 道菜需要替换，处理前不能确认菜单或开饭。")
             if (evaluation.unresolvedRestrictions.isNotEmpty()) add("存在尚未识别的限制，请补充对应食材后再确认菜单。")
             if (invalidated) add("原排程将失效，需要按新的安排重新排程。")
+            if ("targetDishCount" in changed) add(input.targetDishCount?.let { "本餐目标菜数将改为 ${it} 道。" } ?: "本餐将恢复自动配菜数。")
             if (changed == listOf("title")) add("只修改聚餐名称，保留现有菜单、采购和排程。")
         }
         return MealEditPreview(current.version, changed, peopleChanged, invalidated, if (invalidated) "人员、限制核对或用餐时间发生变化" else null, evaluation.conflicts, evaluation.unresolvedRestrictions, current.participants.size, people.size, suggestions, changes, messages, evaluation.warnings, evaluation.unresolvedDetails)
@@ -695,10 +786,16 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             else -> null
         }
         val purchaseReason = menuReason ?: if (meal.status == "DRAFT") "请先确认菜单，生成采购清单" else null
-        val stockReason = try {
+        var stockShortage = false
+        val stockReason = if (meal.status == "READY") try {
             val amounts = demand(meal.id)
-            if (amounts.isEmpty()) "菜单没有可计算用量" else if (amounts.any { (id, quantity) -> balance(id) < quantity }) "食材尚未备齐或库存已被其他餐次使用" else null
-        } catch (error: IllegalArgumentException) { error.message ?: "食材用量尚未标准化" }
+            stockShortage = amounts.any { (id, quantity) -> balance(id) < quantity }
+            when {
+                amounts.isEmpty() -> "菜单没有可计算用量"
+                stockShortage -> "食材库存有缺口，请到采购清单补齐"
+                else -> null
+            }
+        } catch (error: IllegalArgumentException) { error.message ?: "食材用量尚未标准化" } else null
         val planReason = when {
             meal.status == "COOKING" -> null
             menuReason != null -> menuReason
@@ -716,7 +813,8 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
         }
         val undo = jdbc.queryForObject("SELECT COUNT(*) FROM inventory_lots l JOIN purchase_lines pl ON pl.id=l.purchase_line_id JOIN purchase_batches pb ON pb.id=pl.batch_id WHERE pb.meal_id=? AND l.remaining_quantity>0", Int::class.java, meal.id)!! > 0
         return MealCapabilities(canEdit, if (canEdit) null else "本餐已经制作或结束；请复制安排另开一餐", purchaseReason == null, purchaseReason,
-            undo, if (undo) null else "暂无可追溯且未消耗的采购库存", menuReason == null, menuReason, planReason == null, planReason, startReason == null, startReason)
+            undo, if (undo) null else "暂无可追溯且未消耗的采购库存", menuReason == null, menuReason, planReason == null, planReason,
+            startReason == null, startReason, stockShortage)
     }
 
     private fun requireSafeMenu(meal: MealView) {
@@ -742,37 +840,95 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
             meal.id, meal.version, foodCatalog.catalogVersion(), json.writeValueAsString(evaluation), json.writeValueAsString(evidence))
     }
 
-    /** Updates the remaining shopping projection while preserving receipt and item identifiers. */
-    private fun reconcileShopping(mealId: Long, amounts: Map<Long, BigDecimal>, confirming: Boolean = false) {
-        val currentBalances = ledger.lockIngredients(amounts.keys)
-        val shortages = amounts.mapValues { (id, quantity) -> quantity.subtract(currentBalances.getValue(id)).max(zero) }
+    private fun reconcileWorkspaceStock(changedIngredients: Collection<Long>? = null, exceptMeal: Long? = null) {
+        val args = mutableListOf<Any>(WorkspaceRequestContext.workspaceId())
+        val filter = if (changedIngredients == null) "" else {
+            args.addAll(changedIngredients)
+            """ AND EXISTS (SELECT 1 FROM menu_items mi JOIN recipe_ingredients ri ON ri.recipe_id=mi.recipe_id
+                WHERE mi.meal_id=m.id AND ri.used_in_recipe=TRUE AND ri.ingredient_id IN (${changedIngredients.joinToString { "?" }}))"""
+        }
+        val ids = jdbc.query("SELECT m.id FROM meals m WHERE m.workspace_id=? AND m.status IN ('SHOPPING','READY')$filter ORDER BY m.id",
+            { rs, _ -> rs.getLong(1) }, *args.toTypedArray()).filter { it != exceptMeal }
+        if (ids.isEmpty()) return
+        // The originating ledger mutation already validated its lots. Read workspace balances once for all menus.
+        val balances = jdbc.query("SELECT ingredient_id,quantity FROM inventory_balances WHERE workspace_id=? FOR UPDATE",
+            { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2) }, WorkspaceRequestContext.workspaceId()).toMap()
+        ids.forEach { reconcileWaitingMeal(it, balances, skipInvalidDemand = true) }
+    }
+
+    @Transactional
+    internal fun reconcileHistoricalStock(mealId: Long) {
+        foodCatalog.lockRelease()
+        val balances = jdbc.query("SELECT ingredient_id,quantity FROM inventory_balances WHERE workspace_id=? FOR UPDATE",
+            { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2) }, WorkspaceRequestContext.workspaceId()).toMap()
+        reconcileWaitingMeal(mealId, balances, skipInvalidDemand = true)
+    }
+
+    private fun reconcileWaitingMeal(id: Long, balances: Map<Long, BigDecimal>? = null, skipInvalidDemand: Boolean = false) {
+        if (lockedMeal(id).status !in setOf("SHOPPING", "READY")) return
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM cooking_tasks WHERE meal_id=? AND state<>'NOT_STARTED'", Int::class.java, id) != 0) return
+        val amounts = try { demand(id) } catch (error: IllegalArgumentException) {
+            if (skipInvalidDemand) return
+            throw error
+        }
+        if (amounts.isNotEmpty() && reconcileShopping(id, amounts, balances = balances)) {
+            jdbc.update("UPDATE meals SET version=version+1 WHERE id=?", id)
+            cookingEvents.publishAfterCommit(id, "STOCK_CHANGED")
+        }
+    }
+
+    /** Updates only changed shortages, preserving receipt IDs, completion times and valid plans. */
+    private fun reconcileShopping(mealId: Long, amounts: Map<Long, BigDecimal>, confirming: Boolean = false, balances: Map<Long, BigDecimal>? = null): Boolean {
+        val currentBalances = balances ?: ledger.lockIngredients(amounts.keys)
+        val shortages = amounts.mapValues { (id, quantity) -> quantity.subtract(currentBalances[id] ?: zero).max(zero) }
+        val pending = shortages.any { it.value > zero }
+        val batchState = if (pending) "OPEN" else "COMPLETED"
+        val currentState = jdbc.queryForObject("SELECT status FROM meals WHERE id=?", String::class.java, mealId)!!
+        var changed = false
         var batch = jdbc.query("SELECT id,status,entry_mode FROM purchase_batches WHERE meal_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE", { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }, mealId).firstOrNull()
-        if (batch == null || (batch.third != "ITEM" && batch.second != "OPEN")) {
-            if (amounts.isNotEmpty()) {
+        // A closed legacy batch is an immutable receipt. Create a new batch only for a new menu or shortage.
+        val closedReceipt = batch != null && batch.third != "ITEM" && batch.second == "COMPLETED"
+        if (batch == null || closedReceipt) {
+            if (amounts.isNotEmpty() && (!closedReceipt || confirming || pending)) {
                 val id = insert("INSERT INTO purchase_batches(meal_id,status,entry_mode) VALUES(?,'OPEN','ITEM')", mealId)
                 batch = Triple(id, "OPEN", "ITEM")
+                changed = true
             } else batch = null
         }
         if (batch != null) {
             val batchId = batch.first
-            jdbc.update("UPDATE purchase_batches SET entry_mode='ITEM' WHERE id=?", batchId)
+            if (batch.third != "ITEM") {
+                jdbc.update("UPDATE purchase_batches SET entry_mode='ITEM' WHERE id=?", batchId)
+                changed = true
+            }
             val existing = jdbc.query("SELECT id,ingredient_id,requested_quantity,is_current,COALESCE(bought_quantity,0),estimated_manually FROM purchase_lines WHERE batch_id=? ORDER BY ingredient_id FOR UPDATE", { rs, _ -> CurrentShoppingLine(rs.getLong(1),rs.getLong(2),rs.getBigDecimal(3),rs.getBoolean(4),rs.getBigDecimal(5),rs.getBoolean(6)) }, batchId).associateBy { it.ingredient }
             existing.values.forEach { line ->
                 val requested = shortages[line.ingredient] ?: zero
                 val current = line.ingredient in shortages
-                if (requested.compareTo(line.requested) != 0 || current != line.current) jdbc.update("UPDATE purchase_lines SET requested_quantity=?,is_current=?,version=version+1 WHERE id=?", requested, current, line.id)
+                if (requested.compareTo(line.requested) != 0 || current != line.current) {
+                    jdbc.update("UPDATE purchase_lines SET requested_quantity=?,is_current=?,version=version+1 WHERE id=?", requested, current, line.id)
+                    changed = true
+                }
                 if (confirming && current && line.bought.compareTo(zero) == 0 && !line.manualEstimate) refreshReferencePrice(mealId, line.id, line.ingredient)
             }
-            shortages.filter { it.key !in existing }.forEach { (id, quantity) -> insertPurchaseLine(batchId, id, quantity, ingredientUnit(id)) }
-            val pending = shortages.any { it.value > zero }
-            jdbc.update("UPDATE purchase_batches SET status=?,completed_at=? WHERE id=?", if (pending) "OPEN" else "COMPLETED", if (pending) null else LocalDateTime.now(), batchId)
+            shortages.filter { it.key !in existing }.forEach { (id, quantity) ->
+                insertPurchaseLine(batchId, id, quantity, ingredientUnit(id))
+                changed = true
+            }
+            if (batch.second != batchState) {
+                jdbc.update("UPDATE purchase_batches SET status=?,completed_at=? WHERE id=?", batchState, if (pending) null else LocalDateTime.now(), batchId)
+                changed = true
+            }
         }
-        val currentState = jdbc.queryForObject("SELECT status FROM meals WHERE id=?", String::class.java, mealId)!!
         if (confirming || (currentState in editableStates && currentState != "DRAFT")) {
-            val next = if (shortages.any { it.value > zero }) "SHOPPING" else "READY"
-            if (currentState == "READY" && next == "SHOPPING") clearSchedules(mealId)
-            jdbc.update("UPDATE meals SET status=? WHERE id=?", next, mealId)
+            val next = if (pending) "SHOPPING" else "READY"
+            if (currentState != next) {
+                if (currentState == "READY" && pending) clearSchedules(mealId)
+                jdbc.update("UPDATE meals SET status=? WHERE id=?", next, mealId)
+                changed = true
+            }
         }
+        return changed
     }
 
     private fun validPrice(price: BigDecimal?, label: String) { require(price == null || (price >= zero && price <= BigDecimal("99999999.9999") && price.stripTrailingZeros().scale() <= 4)) { "${label}须为非负数、不超过99999999.9999，且最多支持四位小数" } }
@@ -783,9 +939,13 @@ class MealService(private val jdbc: JdbcTemplate, private val ledger: InventoryL
     private data class StoredPurchaseOperation(val mealId: Long, val lineId: Long, val hash: String, val response: String?)
     private data class PurchaseEditRow(val ingredientId: Long, val unit: String, val bought: BigDecimal, val price: BigDecimal?, val version: Long, val batchId: Long, val batchStatus: String)
     private data class CurrentShoppingLine(val id: Long, val ingredient: Long, val requested: BigDecimal, val current: Boolean, val bought: BigDecimal, val manualEstimate: Boolean)
+    private class ShoppingCoverage(val ingredientId: Long, val name: String, val category: String, val unit: String, val required: BigDecimal) {
+        var missing: BigDecimal = required
+        var household: BigDecimal = BigDecimal.ZERO
+    }
 
     private fun balance(id: Long): BigDecimal = jdbc.query("SELECT quantity FROM inventory_balances WHERE ingredient_id=? AND workspace_id=?", { rs, _ -> rs.getBigDecimal(1) }, id, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: zero
-    private fun lockedMeal(id: Long): LockedMeal = jdbc.query("SELECT status,version,restrictions_confirmed,start_operation_key FROM meals WHERE id=? FOR UPDATE", { rs, _ -> LockedMeal(rs.getString(1), rs.getLong(2), rs.getBoolean(3), rs.getString(4)) }, id).firstOrNull() ?: throw NoSuchElementException("聚餐 #$id 不存在")
+    private fun lockedMeal(id: Long): LockedMeal = jdbc.query("SELECT status,version,restrictions_confirmed,start_operation_key FROM meals WHERE id=? AND workspace_id=? FOR UPDATE", { rs, _ -> LockedMeal(rs.getString(1), rs.getLong(2), rs.getBoolean(3), rs.getString(4)) }, id, WorkspaceRequestContext.workspaceId()).firstOrNull() ?: throw NoSuchElementException("聚餐 #$id 不存在")
     private fun insert(sql: String, vararg values: Any?): Long { val holder = GeneratedKeyHolder(); jdbc.update({ connection -> connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS).apply { values.forEachIndexed { index, value -> setObject(index + 1, value) } } }, holder); return requireNotNull(holder.key).toLong() }
     private fun split(value: String?) = value.orEmpty().split('|').map(String::trim).filter(String::isNotBlank)
     private fun join(value: List<String>) = value.map(String::trim).filter(String::isNotBlank).distinct().joinToString("|")

@@ -9,7 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.lifecycle.ViewModelStore
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.meal.ShoppingScreen
 import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONObject
@@ -37,7 +37,7 @@ class IterationRegressionTest {
         ui.waitUntil(5000){!vm.state.loading}
     }
     @After fun cleanup(){ui.runOnUiThread{store.clear()}}
-    private fun launch(){restore.setContent{Theme{MainScreen(vm=vm)}}}
+    private fun launch(){restore.setContent{FarmhouseTheme{MainScreen(vm=vm)}}}
 
     @Test fun failedProfileLoadKeepsSnapshotsAndBlocksOnlyUnresolvedPeople(){
         repository.failProfiles=true
@@ -91,7 +91,7 @@ class IterationRegressionTest {
         ui.runOnUiThread{vm.refresh()}
         ui.waitUntil(5000){vm.state.error!=null}
         launch()
-        ui.onNodeWithText("无法连接聚餐服务。请在电脑上运行‘启动二阶段试用’，保持 Docker 与服务运行，再点击重试。").assertExists()
+        ui.onNodeWithText("无法连接聚餐服务。请在电脑上运行‘启动二阶段试用’，保持 Docker 与服务运行，再点击重试").assertExists()
         repository.readMeal={repository.first.copy(title="恢复后的聚餐")}
         ui.onNodeWithText("重新连接").assertIsDisplayed().performClick()
         ui.waitUntil(5000){vm.state.error==null&&vm.state.meal?.title=="恢复后的聚餐"}
@@ -132,8 +132,8 @@ class IterationRegressionTest {
         ui.onNodeWithText("已购买").performClick()
         ui.onNodeWithText("待购番茄").assertIsDisplayed()
         ui.onNodeWithText("旧购青菜").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("累计已购数量（克）").assertIsNotEnabled()
-        ui.onNodeWithContentDescription("实际单价（元/克，可稍后补）").assertIsEnabled()
+        ui.onNodeWithContentDescription("已买总量（克）").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("实付单价（元/克，可不填）").assertIsEnabled()
         ui.onNodeWithText("撤销购买").assertDoesNotExist()
         ui.onNodeWithContentDescription("收起购买信息").performScrollTo().performClick()
         ui.onNodeWithContentDescription("待购番茄，取消购买").performScrollTo().performClick()
@@ -157,13 +157,13 @@ class IterationRegressionTest {
         launch()
         ui.onNodeWithText("查看采购").assertIsDisplayed().performClick()
         ui.onNodeWithText("断网番茄").performClick()
-        ui.onNodeWithContentDescription("累计已购数量（克）").performTextReplacement("45")
-        ui.onNodeWithContentDescription("实际单价（元/克，可稍后补）").performTextReplacement("0.02")
+        ui.onNodeWithContentDescription("已买总量（克）").performTextReplacement("45")
+        ui.onNodeWithContentDescription("实付单价（元/克，可不填）").performTextReplacement("0.02")
         ui.onNodeWithText("保存并入库").performScrollTo().performClick()
-        ui.waitUntil(5000){ui.onAllNodesWithText("重试原操作").fetchSemanticsNodes().isNotEmpty()}
+        ui.waitUntil(5000){ui.onAllNodesWithText("重试").fetchSemanticsNodes().isNotEmpty()}
         restore.emulateSavedInstanceStateRestore()
-        ui.onNodeWithText("重试原操作").performScrollTo().performClick()
-        ui.waitUntil(5000){repository.commands.size==2&&ui.onAllNodesWithText("重试原操作").fetchSemanticsNodes().isEmpty()}
+        ui.onNodeWithText("重试").performScrollTo().performClick()
+        ui.waitUntil(5000){repository.commands.size==2&&ui.onAllNodesWithText("重试").fetchSemanticsNodes().isEmpty()}
         ui.onNodeWithText("已购买").performScrollTo().performClick()
         ui.onNodeWithText("断网番茄").assertIsDisplayed()
         ui.runOnIdle{

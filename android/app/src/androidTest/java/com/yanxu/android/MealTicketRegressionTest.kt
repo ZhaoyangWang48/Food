@@ -1,8 +1,8 @@
 package com.yanxu.android
 
 import android.content.Intent
-import android.app.Application
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.test.core.app.ActivityScenario
@@ -15,54 +15,119 @@ import com.yanxu.android.data.*
 import com.yanxu.android.ui.records.*
 import com.yanxu.android.ui.cooking.CookingSpace
 import com.yanxu.android.ui.main.FoodViewModel
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
+import org.junit.rules.TestName
 import java.io.File
+import java.time.Instant
+import java.util.UUID
 
 class MealTicketRegressionTest {
     @get:Rule val ui=createEmptyComposeRule()
+    @get:Rule val scenarioName = TestName()
     private val inst=InstrumentationRegistry.getInstrumentation()
     private val context get()=inst.targetContext
     private val args get()=InstrumentationRegistry.getArguments()
-    private val id get()=args.getString("mealId","3").toLong()
+    private var id = -1L
+    private val reviewRun get() = args.getString("ticketReviewRun")
+    private val reviewFixtures get() = context.getSharedPreferences(ApiEndpoint.scopedName("ticket-test-fixtures"), 0)
     private val evidence get()=File(context.getExternalFilesDir(null),"ticket-regression/${args.getString("case","default")}").apply{mkdirs()}
     private fun get()=runBlocking{LocalApi.objectRequest("GET","/meals/$id/ticket")}
-    private fun waitText(t:String){ui.waitUntil("出现 $t", 20000){ui.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty()}}
+    private fun waitFor(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        val nodes = ui.onAllNodes(matcher)
+        ui.waitUntil("出现 $matcher", 30_000) {
+            try {
+                nodes.fetchSemanticsNodes().isNotEmpty()
+            } catch (transition: IllegalStateException) {
+                if (transition.message?.startsWith("No compose hierarchies found") == true) false else throw transition
+            }
+        }
+        return nodes.onLast()
+    }
+    private fun waitText(t:String) = waitFor(hasText(t))
     private fun click(t:String){
-        val matches = ui.onAllNodes(hasText(t) and hasClickAction() and isEnabled())
-        ui.waitUntil("可以点击 $t", 20000) { matches.fetchSemanticsNodes().isNotEmpty() }
-        val node = matches.onLast()
+        val node = waitFor(hasText(t) and hasClickAction() and isEnabled())
         if(!node.isDisplayed())node.performScrollTo()
         node.performClick()
     }
-    private fun input(label:String,value:String){ui.onNode(hasSetTextAction() and hasText(label)).performScrollTo().performTextReplacement(value);androidx.test.espresso.Espresso.closeSoftKeyboard()}
+    private fun input(label:String,value:String){waitFor(hasSetTextAction() and (hasText(label) or hasContentDescription(label))).performScrollTo().performTextReplacement(value);androidx.test.espresso.Espresso.closeSoftKeyboard()}
     private fun shot(name:String){ui.waitForIdle();Thread.sleep(500);inst.uiAutomation.takeScreenshot().let{b->File(evidence,name).outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)}}}
     private fun launch()=ActivityScenario.launch<MealTicketActivity>(Intent(context,MealTicketActivity::class.java).putExtra("mealId",id))
     @Before fun setup(){
-        if (args.getString("farmhouseStage3") == "true") {
-            KitchenSecrets.configure(context)
+        ApiEndpoint.initialize(context)
+        KitchenSecrets.configure(context)
+        if (Build.VERSION.SDK_INT >= 37) inst.uiAutomation.grantRuntimePermission(context.packageName, "android.permission.ACCESS_LOCAL_NETWORK")
+        val run = reviewRun
+        if (run != null) {
+            assertTrue(BuildConfig.APPLICATION_ID.endsWith(".review"))
+            assertEquals("http://127.0.0.1:8089/api/v1", BuildConfig.API_BASE_URL)
             assertEquals("http://127.0.0.1:8089/api/v1", ApiEndpoint.restBaseUrl)
-            val meal = runBlocking { LocalApi.objectRequest("GET", "/meals/$id") }
-            assertTrue(meal.str("title").startsWith("阶段三饭票演练"))
-            assertEquals("COMPLETED", meal.str("status"))
-        } else assertTrue(ApiEndpoint.restBaseUrl.contains(":8086/"))
-        inst.uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.ACCESS_LOCAL_NETWORK").close()
+            require(run.matches(Regex("[A-Za-z0-9_-]{1,48}")))
+            require(args.getString("ticketTestDatabase").orEmpty().matches(Regex("[A-Za-z0-9_]+_test_[A-Za-z0-9_]+"))) { "需要已核实的隔离测试库名" }
+            val account = requireNotNull(args.getString("ticketReviewAccount")) { "需要已登录的测试账号名" }
+            runBlocking {
+                val token = requireNotNull(AccountSessionStore(context).load()) { "请先在 review 包登录隔离账号" }
+                val session = AccountApi().restore(token)
+                assertEquals(account, session.account.username)
+                ApiEndpoint.setAccountScope(session.account.id)
+                LocalApi.setAccountSession(session.token)
+                args.getString("ticketAccountStamp")?.let { expected ->
+                    val actual = LocalApi.objectRequest("GET", "/accounts/me")
+                    assertEquals("设备会话必须属于指定测试库里的账号", expected,
+                        "${actual.getLong("id")}@${Instant.parse(actual.getString("createdAt")).epochSecond}")
+                }
+                val title = "饭票历史回归-$run"
+                if (scenarioName.methodName == "firstCreationSelectionsAndDraft") {
+                    id = prepareTicketReviewMeal(title)
+                    check(reviewFixtures.edit().putLong(run, id).remove("$run-process").commit())
+                } else {
+                    id = reviewFixtures.getLong(run, -1L)
+                    check(id > 0) { "请先以同一个 ticketReviewRun 执行 firstCreationSelectionsAndDraft" }
+                    if (scenarioName.methodName == "restoreDraftAfterForceStop") {
+                        val origin = requireNotNull(reviewFixtures.getString("$run-process", null)) { "首次出票和草稿尚未完成" }
+                        assertNotEquals("请在两次 instrumentation 之间强制停止 review 包", origin, processInstance)
+                    }
+                }
+                val meal = LocalApi.objectRequest("GET", "/meals/$id")
+                assertEquals(title, meal.str("title"))
+                assertEquals("COMPLETED", meal.str("status"))
+            }
+        } else {
+            id = args.getString("mealId","3").toLong()
+            val stage3 = args.getString("farmhouseStage3") == "true"
+            if (stage3) assertEquals("http://127.0.0.1:8089/api/v1", ApiEndpoint.restBaseUrl)
+            else assertTrue(ApiEndpoint.restBaseUrl.contains(":8086/"))
+            runBlocking {
+                AccountSessionStore(context).load()?.let { token ->
+                    val session = AccountApi().restore(token)
+                    ApiEndpoint.setAccountScope(session.account.id)
+                    LocalApi.setAccountSession(session.token)
+                }
+            }
+            if (stage3) {
+                val meal = runBlocking { LocalApi.objectRequest("GET", "/meals/$id") }
+                assertTrue(meal.str("title").startsWith("阶段三饭票演练"))
+                assertEquals("COMPLETED", meal.str("status"))
+            }
+        }
     }
     @Test fun firstCreationSelectionsAndDraft(){
         val src=runBlocking{LocalApi.objectRequest("GET","/meals/$id/ticket/source")}
         assertTrue(src.isNull("serveDate"))
-        context.getSharedPreferences("food-ui",0).edit().putLong(ApiEndpoint.scopedName("current-meal"),id).commit()
+        assertTrue(src.list("people").size >= 2 && src.list("dishes").size >= 2)
+        assertTrue(context.getSharedPreferences(ApiEndpoint.scopedName("food-ui"),0).edit().putLong(ApiEndpoint.scopedName("current-meal"),id).commit())
         ActivityScenario.launch(MainActivity::class.java).use{
             waitText("查看餐后记录");click("查看餐后记录")
             // Current-meal history now opens this record directly.
-            waitText(src.getString("title"))
+            waitFor(hasTestTag("history-meal-$id"))
             waitText("制作像素饭票");click("制作像素饭票")
-            waitText("点击出票");click("点击出票");waitText("请填写有效用餐日期 YYYY-MM-DD")
-            input("用餐日期 YYYY-MM-DD","2026-02-30");click("点击出票");waitText("请填写有效用餐日期 YYYY-MM-DD")
-            input("用餐日期 YYYY-MM-DD","2026-11-06")
+            waitText("选日期");click("选日期");waitText("取消");click("取消")
+            waitText("点击出票");click("点击出票");waitText("请选择有效的用餐日期")
+            input("用餐日期","2026-02-30");click("点击出票");waitText("请选择有效的用餐日期")
+            input("用餐日期","2026-11-06")
             val tags=src.list("people").map{"person-${it.getLong("id")}"}+src.list("dishes").map{"dish-${it.getLong("id")}"}
             fun toggle(tag:String)=ui.onNode(isToggleable() and hasAnyAncestor(hasTestTag(tag))).performScrollTo().performClick()
             tags.forEach{toggle(it)};click("点击出票");waitText("至少留下一位人物或一道菜")
@@ -78,6 +143,7 @@ class MealTicketRegressionTest {
             click("返回餐后记录");waitText("查看像素饭票");click("查看像素饭票");waitText("再次编辑")
             click("再次编辑");input("给这一顿写句话（选填）","强制结束前的草稿😊");shot("draft-before-stop.png")
             File(evidence,"saved-before-stop.json").writeText(get().toString(2))
+            reviewRun?.let { check(reviewFixtures.edit().putString("$it-process", processInstance).commit()) }
         }
     }
     @Test fun restoreDraftAfterForceStop(){
@@ -108,8 +174,12 @@ class MealTicketRegressionTest {
             click("点击出票");waitText("选一枚章，亲手盖上")
             ui.onNodeWithText("下次再聚").performScrollTo().assertIsDisplayed();shot("stamp-layout.png")
             val layouts=mutableListOf<TextLayoutResult>()
-            ui.onAllNodes(hasText("下次再聚") or hasText("返回编辑")).fetchSemanticsNodes().forEach{node->if(node.config.contains(SemanticsActions.GetTextLayoutResult))node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)}
+            listOf("下次再聚", "返回编辑").forEach { label ->
+                ui.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> assertTrue(action(layouts)) }
+            }
             File(evidence,"text-metrics.txt").writeText(layouts.joinToString("\n"){"${it.layoutInput.text.text}: size=${it.size}, lines=${it.lineCount}, widthOverflow=${it.didOverflowWidth}, heightOverflow=${it.didOverflowHeight}, paragraphHeight=${it.multiParagraph.height}, end=${it.getLineEnd(it.lineCount-1)}"})
+            assertTrue(layouts.any { it.layoutInput.text.text == "下次再聚" })
             assertTrue(layouts.all{it.getLineEnd(it.lineCount-1)==it.layoutInput.text.length})
             click("返回编辑");click("返回餐后记录")
             assertEquals(before.toString(),get().toString())
@@ -119,27 +189,48 @@ class MealTicketRegressionTest {
     @Test fun cookingCompletedEntry(){
         var destination=""
         ActivityScenario.launch(ComponentActivity::class.java).use{host->
-            host.onActivity{activity->val vm=FoodViewModel(activity.application);vm.select(id);activity.setContent{Theme{CookingSpace(vm,{}, {destination=it})}}}
+            host.onActivity{activity->val vm=FoodViewModel(activity.application);vm.select(id);activity.setContent{FarmhouseTheme{CookingSpace(vm,{}, {destination=it})}}}
             waitText("查看餐后记录");click("查看餐后记录");assertEquals("history",destination)
             click("制作像素饭票");waitText("再次编辑");shot("cooking-entry.png")
+            click("返回做饭空间")
+            waitText("聚餐已完成")
         }
     }
     @Test fun historyListEntryAndSkip(){
         val before=get()
         ActivityScenario.launch(MainActivity::class.java).use{
-            waitText("全部聚餐");click("全部聚餐");click("已结束");click("历史详情与复制")
+            val allMeals = hasText("全部聚餐") and hasClickAction()
+            val more = hasText("更多本餐操作") and hasClickAction()
+            waitFor(allMeals or more)
+            if (ui.onAllNodes(allMeals).fetchSemanticsNodes().isEmpty()) click("更多本餐操作")
+            click("全部聚餐");click("已结束")
+            waitFor(hasTestTag("meal-list")).performScrollToNode(hasText("历史详情与复制"))
+            click("历史详情与复制")
             val title=before.getJSONObject("document").getJSONObject("source").getString("title")
+            input("搜索聚餐", title)
             waitText(title);click(title);waitText("查看像素饭票");click("查看像素饭票");waitText("再次编辑")
-            click("再次编辑");ui.onNodeWithText("点击出票").performScrollTo()
-            ui.mainClock.autoAdvance=false
-            ui.onNodeWithText("点击出票").performClick();ui.mainClock.advanceTimeBy(80)
-            ui.onNodeWithText("直接查看完整饭票").performClick();ui.mainClock.autoAdvance=true
+            click("再次编辑");skipAnimation("点击出票", "直接查看完整饭票")
             waitText("选一枚章，亲手盖上");click("返回编辑");click("返回餐后记录")
             waitText("查看像素饭票");click("查看像素饭票");waitText("重播出票")
-            ui.onNodeWithText("重播出票").performScrollTo();ui.mainClock.autoAdvance=false
-            ui.onNodeWithText("重播出票").performClick();ui.mainClock.advanceTimeBy(80)
-            ui.onNodeWithText("直接查看成品").performClick();ui.mainClock.autoAdvance=true
+            skipAnimation("重播出票", "直接查看成品")
             waitText("再次编辑");shot("history-skip.png");assertEquals(before.toString(),get().toString())
+            click("返回餐后记录");waitFor(hasTestTag("history-meal-$id"))
         }
+    }
+
+    private fun skipAnimation(start: String, skip: String) {
+        val action = waitFor(hasText(start) and hasClickAction() and isEnabled()).performScrollTo()
+        ui.mainClock.autoAdvance = false
+        try {
+            action.performClick()
+            ui.mainClock.advanceTimeBy(80)
+            ui.onNodeWithText(skip).performClick()
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
+    private companion object {
+        val processInstance = UUID.randomUUID().toString()
     }
 }

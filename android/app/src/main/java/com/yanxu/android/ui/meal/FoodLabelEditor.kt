@@ -31,12 +31,12 @@ internal fun FoodLabelIngredientPicker(onClose: () -> Unit, onSelect: (Long, Str
     }
     PersonPanel("选择要核对的食材", onClose) {
         FarmPage {
-            Text("可提前核对本餐使用的油、酱料等商品配料。", style = MaterialTheme.typography.bodyLarge)
+            Text("可提前核对本餐使用的油、酱料等商品配料", style = MaterialTheme.typography.bodyLarge)
             InputField("搜索食材", search, { search = it })
             error?.let { Notice("无法读取食材库：$it") { reload++ } }
             if (catalog == null && error == null) BusyState()
             val shown = catalog.orEmpty().filter { search.isBlank() || it.str("name").contains(search.trim(), true) || it.textList("aliases").any { a -> a.contains(search.trim(), true) } }
-            if (catalog != null && shown.isEmpty()) Text("没有找到需要核对的食材。", color = FarmColors.Quiet)
+            if (catalog != null && shown.isEmpty()) Text("没有找到需要核对的食材", color = FarmColors.Quiet)
             shown.forEach { item -> FarmRow(item.str("name"), Glyph.Leaf, { onSelect(item.getLong("ingredientId"), item.str("name")) }, "核对本餐实际商品的配料") }
         }
     }
@@ -100,16 +100,16 @@ internal fun FoodLabelEditor(mealId: Long, mealVersion: Long, ingredientId: Long
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { existingError = readableError(e) }
     }
-    fun back() { if (busy) error = "正在保存，请稍候。" else if (pendingBody.isNotBlank()) leavePending = true else onClose() }
+    fun back() { if (busy) error = "正在保存，请稍候" else if (pendingBody.isNotBlank()) leavePending = true else onClose() }
     fun send(body: JSONObject) {
         if (busy) return
         val serialized = body.toString()
-        if (!pendingPrefs.edit().putString(pendingKey, serialized).commit()) { error = "无法保存本次操作记录，请稍后重试。"; return }
+        if (!pendingPrefs.edit().putString(pendingKey, serialized).commit()) { error = "无法保存本次操作记录，请稍后重试"; return }
         busy = true; error = null; pendingBody = serialized
         scope.launch {
             try {
                 submitLabel("/meals/$mealId/food-labels", body)
-                if (!pendingPrefs.edit().remove(pendingKey).commit()) { error = "已收到保存结果，但本地记录尚未清除，请重试核对。"; return@launch }
+                if (!pendingPrefs.edit().remove(pendingKey).commit()) { error = "已收到保存结果，但本地记录尚未清除，请重试核对"; return@launch }
                 pendingBody = ""; onSaved()
             } catch (e: CancellationException) { throw e }
             catch (e: ApiException) {
@@ -122,11 +122,11 @@ internal fun FoodLabelEditor(mealId: Long, mealVersion: Long, ingredientId: Long
     }
     fun save() {
         if (pendingBody.isNotBlank()) { send(JSONObject(pendingBody)); return }
-        if (!existingReady) { error = "请先读取本餐已有配料记录。"; return }
-        if (product.isBlank() || labelText.isBlank()) { error = "请填写商品名称和包装上的配料表。"; return }
-        if (product.length > 160 || labelText.length > 2000) { error = "商品名称或配料表过长，请精简。"; return }
-        if (completeness == "COMPLETE" && (selected.isEmpty() || pending.isNotEmpty())) { error = "请逐项选择配料；有未找到的配料时不能选择已核对完整。"; return }
-        if (catalog == null) { error = "请先读取食材库。"; return }
+        if (!existingReady) { error = "请先读取本餐已有配料记录"; return }
+        if (product.isBlank() || labelText.isBlank()) { error = "请填写商品名称和包装上的配料表"; return }
+        if (product.length > 160 || labelText.length > 2000) { error = "商品名称或配料表过长，请精简"; return }
+        if (completeness == "COMPLETE" && (selected.isEmpty() || pending.isNotEmpty())) { error = "请逐项选择配料；有未找到的配料时不能选择已核对完整"; return }
+        if (catalog == null) { error = "请先读取食材库"; return }
         val label = JSONObject().put("ingredientId", ingredientId).put("productName", product.trim())
             .put("sourceNote", "用户核对商品包装配料表").put("labelText", labelText.trim())
             .put("completeness", completeness).put("allUsesSameProduct", sameProduct)
@@ -139,20 +139,20 @@ internal fun FoodLabelEditor(mealId: Long, mealVersion: Long, ingredientId: Long
                 if (pendingBody.isNotBlank()) save() else if (completeness == "COMPLETE") confirmComplete = true else save()
             }, enabled = !busy, busy = busy, icon = Glyph.Check)
         }) {
-            Text("请对照本餐实际使用的商品包装，逐项选择配料。此记录只用于本餐。", style = MaterialTheme.typography.bodyLarge)
-            Text("配料表和填写内容可能不包含交叉接触信息，请结合实际包装核对。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+            Text("请对照本餐实际使用的商品包装，逐项选择配料。此记录只用于本餐", style = MaterialTheme.typography.bodyLarge)
+            Text("配料表和填写内容可能不包含交叉接触信息，请结合实际包装核对", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
             error?.let { Notice(it) }
             existingError?.let { Notice("无法读取本餐已有记录：$it") { reloadExisting++ } }
-            if (pendingBody.isNotBlank()) Notice("上次保存结果尚未确认，请使用原请求重试。")
+            if (pendingBody.isNotBlank()) Notice("上次保存结果尚未确认，请使用原请求重试")
             InputField("商品名称", product, { product = it }, enabled = !locked)
             InputField("包装配料表原文", labelText, { labelText = it }, multiline = true, enabled = !locked)
-            CheckRow("本餐此食材全部使用同一商品", sameProduct, { sameProduct = it }, description = "如果使用多种商品，不能用这一份配料表代表全部用量。", enabled = !locked)
+            CheckRow("本餐此食材全部使用同一商品", sameProduct, { sameProduct = it }, description = "如果使用多种商品，不能用这一份配料表代表全部用量", enabled = !locked)
             Text("逐项选择包装上的配料", style = MaterialTheme.typography.titleLarge)
             InputField("搜索标准食材", search, { search = it }, enabled = !locked)
             loadError?.let { Notice("无法读取食材库：$it") { reload++ } }
             if (catalog == null && loadError == null) BusyState()
             val shown = catalog.orEmpty().filter { search.isBlank() || it.str("name").contains(search.trim(), true) || it.textList("aliases").any { a -> a.contains(search.trim(), true) } }
-            if (catalog != null && shown.isEmpty()) Text("没有找到匹配的标准食材。", color = FarmColors.Quiet)
+            if (catalog != null && shown.isEmpty()) Text("没有找到匹配的标准食材", color = FarmColors.Quiet)
             shown.forEach { item ->
                 val id = item.getLong("id")
                 CheckRow(item.str("name"), id in selected, { checked -> selectedJson = JSONArray(if (checked) (selected + id).distinct() else selected - id).toString() }, enabled = !locked)
@@ -167,7 +167,7 @@ internal fun FoodLabelEditor(mealId: Long, mealVersion: Long, ingredientId: Long
             InputField("未找到的配料名称", unknownText, { unknownText = it }, enabled = !locked)
             FarmButton("加入待核对", {
                 val value = unknownText.trim()
-                if (value.isEmpty() || value.length > 500) error = "请填写不超过 500 字的配料名称。"
+                if (value.isEmpty() || value.length > 500) error = "请填写不超过 500 字的配料名称"
                 else { pendingJson = JSONArray((pending + value).distinct()).toString(); unknownText = ""; if (completeness == "COMPLETE") completeness = "PARTIAL" }
             }, primary = false, enabled = !locked && unknownText.isNotBlank())
             Text("配料核对状态", style = MaterialTheme.typography.titleMedium)
@@ -177,11 +177,11 @@ internal fun FoodLabelEditor(mealId: Long, mealVersion: Long, ingredientId: Long
             }
         }
         if (confirmComplete) AlertDialog(onDismissRequest = { confirmComplete = false }, title = { Text("确认逐项核对？") },
-            text = { Text("请确认已按照本餐实际商品包装选择全部配料。系统仍无法排除包装外的交叉接触。") },
+            text = { Text("请确认已按照本餐实际商品包装选择全部配料。系统仍无法排除包装外的交叉接触") },
             confirmButton = { TextButton(onClick = { confirmComplete = false; save() }) { Text("已核对，保存") } },
             dismissButton = { TextButton(onClick = { confirmComplete = false }) { Text("返回检查") } }, containerColor = FarmColors.Surface)
         if (leavePending) AlertDialog(onDismissRequest = { leavePending = false }, title = { Text("稍后核对保存结果？") },
-            text = { Text("原请求会保留。重新打开此食材时，请先核对上次保存结果。") },
+            text = { Text("原请求会保留。重新打开此食材时，请先核对上次保存结果") },
             confirmButton = { TextButton(onClick = { leavePending = false; onClose() }) { Text("稍后处理") } },
             dismissButton = { TextButton(onClick = { leavePending = false }) { Text("继续核对") } }, containerColor = FarmColors.Surface)
     }

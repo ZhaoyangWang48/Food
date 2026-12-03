@@ -164,6 +164,248 @@
       }
     },
     {
+      "assetKey": "dish.stir_fried_celtuce",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "清炒油麦菜",
+      "androidPath": "recipe_covers/stir_fried_celtuce.png",
+      "binding": {
+        "sourceRecipeName": "清炒油麦菜",
+        "catalogKey": "recipe.stir_fried_celtuce"
+      }
+    },
+    {
+      "assetKey": "dish.millet_porridge",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "小米粥",
+      "androidPath": "recipe_covers/millet_porridge.png",
+      "binding": {
+        "sourceRecipeName": "小米粥",
+        "catalogKey": "recipe.millet_porridge"
+      }
+    },
+    {
+      "assetKey": "dish.stir_fried_spinach",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "清炒菠菜",
+      "androidPath": "recipe_covers/stir_fried_spinach.png",
+      "binding": {
+        "sourceRecipeName": "清炒菠菜",
+        "catalogKey": "recipe.stir_fried_spinach"
+      }
+    },
+    {
+      "assetKey": "dish.tomato_beef_soup",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "番茄牛腩汤",
+      "androidPath": "recipe_covers/tomato_beef_soup.png",
+      "binding": {
+        "sourceRecipeName": "番茄牛腩汤",
+        "catalogKey": "recipe.tomato_beef_soup"
+      }
+    },
+    {
+      "assetKey": "dish.seaweed_egg_soup",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "紫菜蛋花汤",
+      "androidPath": "recipe_covers/seaweed_egg_soup.png",
+      "binding": {
+        "sourceRecipeName": "紫菜蛋花汤",
+        "catalogKey": "recipe.seaweed_egg_soup"
+      }
+    },
+    {
+      "assetKey": "dish.carrot_pork",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "胡萝卜炒肉片",
+      "androidPath": "recipe_covers/carrot_pork.png",
+      "binding": {
+        "sourceRecipeName": "胡萝卜炒肉片",
+        "catalogKey": "recipe.carrot_pork"
+      }
+    },
+    {
+      "assetKey": "dish.steamed_pumpkin",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "蒸南瓜",
+      "androidPath": "recipe_covers/steamed_pumpkin.png",
+      "binding": {
+        "sourceRecipeName": "蒸南瓜",
+        "catalogKey": "recipe.steamed_pumpkin"
+      }
+    },
+    {
+      "assetKey": "dish.mushroom_chicken",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "香菇炖鸡",
+      "androidPath": "recipe_covers/mushroom_chicken.png",
+      "binding": {
+        "sourceRecipeName": "香菇炖鸡",
+        "catalogKey": "recipe.mushroom_chicken"
+      }
+    },
+    {
+      "assetKey": "dish.egg_rice",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "蛋炒饭",
+      "androidPath": "recipe_covers/egg_rice.png",
+      "binding": {
+        "sourceRecipeName": "蛋炒饭",
+        "catalogKey": "recipe.egg_rice"
+      }
+    },
+    {
+      "assetKey": "dish.potato_shreds",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "酸辣土豆丝",
+      "androidPath": "recipe_covers/potato_shreds.png",
+      "binding": {
+        "sourceRecipeName": "酸辣土豆丝",
+        "catalogKey": "recipe.potato_shreds"
+      }
+    },
+    {
+      "assetKey": "dish.homestyle_tofu",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "家常豆腐",
+      "androidPath": "recipe_covers/homestyle_tofu.png",
+      "binding": {
+        "sourceRecipeName": "家常豆腐",
+        "catalogKey": "recipe.homestyle_tofu"
+      }
+    },
+    {
+      "assetKey": "dish.roast_chicken",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "烤鸡腿",
+      "androidPath": "recipe_covers/roast_chicken.png",
+      "binding": {
+        "sourceRecipeName": "烤鸡腿",
+        "catalogKey": "recipe.roast_chicken"
+      }
+    },
+    {
+      "assetKey": "dish.beef_potato",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "土豆炖牛肉",
+      "androidPath": "recipe_covers/beef_potato.png",
+      "binding": {
+        "sourceRecipeName": "土豆炖牛肉",
+        "catalogKey": "recipe.beef_potato"
+      }
+    },
+    {
+      "assetKey": "dish.broccoli",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "蒜蓉西兰花",
+      "androidPath": "recipe_covers/broccoli.png",
+      "binding": {
+        "sourceRecipeName": "蒜蓉西兰花",
+        "catalogKey": "recipe.broccoli"
+      }
+    },
+    {
+      "assetKey": "dish.shrimp_egg",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "虾仁滑蛋",
+      "androidPath": "recipe_covers/shrimp_egg.png",
+      "binding": {
+        "sourceRecipeName": "虾仁滑蛋",
+        "catalogKey": "recipe.shrimp_egg"
+      }
+    },
+    {
+      "assetKey": "dish.salmon",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "香煎三文鱼",
+      "androidPath": "recipe_covers/salmon.png",
+      "binding": {
+        "sourceRecipeName": "香煎三文鱼",
+        "catalogKey": "recipe.salmon"
+      }
+    },
+    {
+      "assetKey": "dish.steamed_egg",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "蒸蛋羹",
+      "androidPath": "recipe_covers/steamed_egg.png",
+      "binding": {
+        "sourceRecipeName": "蒸蛋羹",
+        "catalogKey": "recipe.steamed_egg"
+      }
+    },
+    {
+      "assetKey": "dish.pepper_pork",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "青椒肉丝",
+      "androidPath": "recipe_covers/pepper_pork.png",
+      "binding": {
+        "sourceRecipeName": "青椒肉丝",
+        "catalogKey": "recipe.pepper_pork"
+      }
+    },
+    {
+      "assetKey": "dish.cold_tofu",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "凉拌豆腐",
+      "androidPath": "recipe_covers/cold_tofu.png",
+      "binding": {
+        "sourceRecipeName": "凉拌豆腐",
+        "catalogKey": "recipe.cold_tofu"
+      }
+    },
+    {
+      "assetKey": "dish.onion_egg",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "洋葱炒鸡蛋",
+      "androidPath": "recipe_covers/onion_egg.png",
+      "binding": {
+        "sourceRecipeName": "洋葱炒鸡蛋",
+        "catalogKey": "recipe.onion_egg"
+      }
+    },
+    {
+      "assetKey": "dish.garlic_shrimp",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "蒜蓉粉丝蒸虾",
+      "androidPath": "recipe_covers/garlic_shrimp.png",
+      "binding": {
+        "sourceRecipeName": "蒜蓉粉丝蒸虾",
+        "catalogKey": "recipe.garlic_shrimp"
+      }
+    },
+    {
+      "assetKey": "dish.braised_wings",
+      "assetVersion": 1,
+      "category": "dish",
+      "label": "红烧鸡翅",
+      "androidPath": "recipe_covers/braised_wings.png",
+      "binding": {
+        "sourceRecipeName": "红烧鸡翅",
+        "catalogKey": "recipe.braised_wings"
+      }
+    },
+    {
       "assetKey": "ingredient.tomato",
       "assetVersion": 1,
       "category": "ingredient",
@@ -368,6 +610,213 @@
       "label": "香油",
       "binding": {
         "standardIngredientName": "香油"
+      }
+    },
+    {
+      "assetKey": "ingredient.water",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "水",
+      "binding": {
+        "standardIngredientName": "水"
+      }
+    },
+    {
+      "assetKey": "ingredient.shrimp",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "虾仁",
+      "binding": {
+        "standardIngredientName": "虾仁"
+      }
+    },
+    {
+      "assetKey": "ingredient.salmon",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "三文鱼",
+      "binding": {
+        "standardIngredientName": "三文鱼"
+      }
+    },
+    {
+      "assetKey": "ingredient.laver",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "紫菜",
+      "binding": {
+        "standardIngredientName": "紫菜"
+      }
+    },
+    {
+      "assetKey": "ingredient.pork_tenderloin",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "猪里脊",
+      "binding": {
+        "standardIngredientName": "猪里脊"
+      }
+    },
+    {
+      "assetKey": "ingredient.beef_brisket",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "牛腩",
+      "binding": {
+        "standardIngredientName": "牛腩"
+      }
+    },
+    {
+      "assetKey": "ingredient.chicken_wing",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "鸡翅",
+      "binding": {
+        "standardIngredientName": "鸡翅"
+      }
+    },
+    {
+      "assetKey": "ingredient.chicken_leg",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "鸡腿",
+      "binding": {
+        "standardIngredientName": "鸡腿"
+      }
+    },
+    {
+      "assetKey": "ingredient.shiitake",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "香菇",
+      "binding": {
+        "standardIngredientName": "香菇"
+      }
+    },
+    {
+      "assetKey": "ingredient.wood_ear",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "木耳",
+      "binding": {
+        "standardIngredientName": "木耳"
+      }
+    },
+    {
+      "assetKey": "ingredient.lettuce",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "油麦菜",
+      "binding": {
+        "standardIngredientName": "油麦菜"
+      }
+    },
+    {
+      "assetKey": "ingredient.garlic",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "大蒜",
+      "binding": {
+        "standardIngredientName": "大蒜"
+      }
+    },
+    {
+      "assetKey": "ingredient.potato",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "土豆",
+      "binding": {
+        "standardIngredientName": "土豆"
+      }
+    },
+    {
+      "assetKey": "ingredient.broccoli",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "西兰花",
+      "binding": {
+        "standardIngredientName": "西兰花"
+      }
+    },
+    {
+      "assetKey": "ingredient.spinach",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "菠菜",
+      "binding": {
+        "standardIngredientName": "菠菜"
+      }
+    },
+    {
+      "assetKey": "ingredient.onion",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "洋葱",
+      "binding": {
+        "standardIngredientName": "洋葱"
+      }
+    },
+    {
+      "assetKey": "ingredient.carrot",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "胡萝卜",
+      "binding": {
+        "standardIngredientName": "胡萝卜"
+      }
+    },
+    {
+      "assetKey": "ingredient.cooking_wine",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "料酒",
+      "binding": {
+        "standardIngredientName": "料酒"
+      }
+    },
+    {
+      "assetKey": "ingredient.black_pepper",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "黑胡椒",
+      "binding": {
+        "standardIngredientName": "黑胡椒"
+      }
+    },
+    {
+      "assetKey": "ingredient.oyster_sauce",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "蚝油",
+      "binding": {
+        "standardIngredientName": "蚝油"
+      }
+    },
+    {
+      "assetKey": "ingredient.dried_chili",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "干辣椒",
+      "binding": {
+        "standardIngredientName": "干辣椒"
+      }
+    },
+    {
+      "assetKey": "ingredient.millet",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "小米",
+      "binding": {
+        "standardIngredientName": "小米"
+      }
+    },
+    {
+      "assetKey": "ingredient.glass_noodles",
+      "assetVersion": 1,
+      "category": "ingredient",
+      "label": "粉丝",
+      "binding": {
+        "standardIngredientName": "粉丝"
       }
     },
     {

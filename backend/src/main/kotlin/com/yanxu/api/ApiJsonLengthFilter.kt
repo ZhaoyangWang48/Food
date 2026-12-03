@@ -19,12 +19,14 @@ import org.springframework.web.util.ContentCachingResponseWrapper
 class ApiJsonLengthFilter(
     @Qualifier("requestMappingHandlerMapping") private val mappings: ObjectProvider<RequestMappingHandlerMapping>,
 ) : OncePerRequestFilter() {
+    private val binaryPhotoPath = Regex("^/api/v1/meals/[0-9]+/photos/[0-9]+(?:/thumbnail)?$")
+
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val path = request.requestURI.removePrefix(request.contextPath)
         if (!path.startsWith("/api/v1/") || request.isAsyncStarted ||
             request.getHeader("Upgrade").equals("websocket", ignoreCase = true) ||
             request.getHeader("Accept").orEmpty().contains("text/event-stream") ||
-            (request.method == "GET" && Regex("^/api/v1/meals/[0-9]+/photos/[0-9]+$").matches(path))) return true
+            (request.method in setOf("GET", "HEAD") && binaryPhotoPath.matches(path))) return true
         // Resolve declared async/streaming handlers before wrapping; MVC retains its response across dispatches.
         val method = try { mappings.getObject().getHandler(request)?.handler as? HandlerMethod } catch (_: Exception) { null }
         val signature = method?.returnType?.genericParameterType?.typeName.orEmpty()

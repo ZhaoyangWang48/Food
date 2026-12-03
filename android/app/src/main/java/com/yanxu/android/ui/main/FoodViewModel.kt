@@ -66,6 +66,7 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
             val meals=repository.meals()
             val id=requested?.takeIf{key->meals.any{it.id==key}}?:meals.filter{it.status !in listOf("COMPLETED","CANCELLED")}.singleOrNull()?.id
             if(selectionRevision!=revision)return
+            state=state.copy(meals=meals)
             val meal=id?.let{repository.meal(it)}
             if(selectionRevision!=revision)return
             val shopping=id?.let{repository.shopping(it)}
@@ -81,28 +82,34 @@ class FoodViewModel @JvmOverloads constructor(app:Application,val repository:Foo
                     fetchedAt=if(keepSchedule) state.fetchedAt else SystemClock.elapsedRealtime(),error=null)
             }
         } catch(e:CancellationException){throw e} catch(e:Exception){
-            if(selectionRevision==revision)state=state.copy(loading=false,error=if(e is java.net.SocketTimeoutException)"读取超时，当前保留上次确认的内容。请重新连接。"else readableError(e))
+            if(selectionRevision==revision)state=state.copy(loading=false,error=if(e is java.net.SocketTimeoutException)"读取超时，当前保留上次确认的内容。请重新连接"else readableError(e))
         }
     }
     fun action(receipt:String="已保存",onSuccess:()->Unit={},refreshBeforeSuccess:Boolean=true,block:suspend()->Unit) {
         if(state.submitting)return
         state=state.copy(submitting=true,error=null,receipt=null)
         viewModelScope.launch {
-            try{block();if(refreshBeforeSuccess)reads.request().await();state=state.copy(receipt=receipt);onSuccess()}
+            val saved = try {
+                block()
+                if (refreshBeforeSuccess) reads.request().await()
+                state = state.copy(receipt = receipt)
+                true
+            }
             catch(e:CancellationException){throw e}
-            catch(e:Exception){val message=readableError(e);reads.request().await();state=state.copy(error=message)}
+            catch(e:Exception){val message=readableError(e);reads.request().await();state=state.copy(error=message);false}
             finally{state=state.copy(submitting=false)}
+            if (saved) onSuccess()
         }
     }
     fun clearReceipt(){state=state.copy(receipt=null)}
 }
 fun readableError(e:Throwable):String=when(e){
-    is java.net.ConnectException->"无法连接聚餐服务。请检查服务器是否运行，并在“我的 → 连接与版本”检查地址。"
-    is java.net.UnknownHostException->"无法解析服务地址。请检查网络与‘我的 → 连接与版本’中的地址。"
-    is SecurityException->"本地网络访问未获允许。请在系统应用设置中允许‘附近的设备’，返回软件后重试。"
-    is java.net.ProtocolException,is java.io.EOFException->"服务响应未完整读取。请重新连接核实当前状态，避免重复提交上次操作。"
-    is java.net.SocketTimeoutException->"请求超时，结果待确认。请先刷新正式状态，输入已保留。"
-    is java.io.IOException->if(e.message?.contains("unexpected end of stream",ignoreCase=true)==true)"服务连接已中断，请重新连接。"else e.message?.takeIf{it.isNotBlank()}?:"服务连接中断，请重试。"
-    else->e.message?.takeIf{it.isNotBlank()}?:"操作未完成，请重试。"
+    is java.net.ConnectException->"无法连接聚餐服务。请检查服务器是否运行，并在“我的 → 连接与版本”检查地址"
+    is java.net.UnknownHostException->"无法解析服务地址。请检查网络与‘我的 → 连接与版本’中的地址"
+    is SecurityException->"本地网络访问未获允许。请在系统应用设置中允许‘附近的设备’，返回软件后重试"
+    is java.net.ProtocolException,is java.io.EOFException->"服务响应未完整读取。请重新连接核实当前状态，避免重复提交上次操作"
+    is java.net.SocketTimeoutException->"请求超时，结果待确认。请先刷新正式状态，输入已保留"
+    is java.io.IOException->if(e.message?.contains("unexpected end of stream",ignoreCase=true)==true)"服务连接已中断，请重新连接"else userMessage(e.message, "服务连接中断，请重试")
+    else->userMessage(e.message, "操作未完成，请重试")
 }
 

@@ -39,7 +39,8 @@ class AccountLoginPageTest {
             }
         }
         compose.onNodeWithTag("account-mode-toggle").performClick()
-        compose.onNodeWithTag("account-username").performTextInput("x")
+        compose.onNodeWithTag("account-username").performTextInput("小宴")
+        compose.onNodeWithText("用 3–40 位字母、数字或 . _ -，开头用字母或数字").assertExists()
         compose.onNodeWithTag("account-password").performTextInput("short")
         compose.onNodeWithTag("account-password-confirm").performTextInput("short")
         compose.onNodeWithTag("account-submit").assertIsNotEnabled()
@@ -57,5 +58,14 @@ class AccountLoginPageTest {
         compose.onNodeWithTag("account-password-confirm").performTextInput("registration-password-12")
         compose.onNodeWithTag("account-submit").performClick()
         compose.runOnIdle { assertEquals("new-user", submitted) }
+    }
+
+    @Test fun passwordVisibilityCanBeToggled() {
+        compose.setContent {
+            AccountLoginPage(false, error = null, onLogin = { _, _ -> }, onRegister = { _, _ -> }, onServerSettings = {})
+        }
+        compose.onNodeWithContentDescription("显示密码").performClick()
+        compose.onNodeWithContentDescription("隐藏密码").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("显示密码").assertIsDisplayed()
     }
 }

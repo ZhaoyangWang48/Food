@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -23,6 +24,7 @@ import com.yanxu.android.data.*
 import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.FoodViewModel
+import com.yanxu.android.ui.records.CompletedMenuNutrition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -38,7 +40,16 @@ private val avatars = listOf(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, editKitchen: (() -> Unit)? = null, openHistory: (Long) -> Unit) {
+fun DualKitchenScreen(
+    vm: FoodViewModel,
+    initialMealId: Long?,
+    editKitchen: (() -> Unit)? = null,
+    returnToSolo: (Long) -> Unit,
+    leaveRoom: () -> Unit,
+    openJournal: ((Long) -> Unit)? = null,
+    openShopping: ((Long) -> Unit)? = null,
+    openHistory: (Long) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -49,8 +60,9 @@ fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, editKitchen: (() 
     var joining by rememberSaveable(initialMealId) { mutableStateOf(initialMealId == null) }
     val selectedMeal = vm.state.meal?.takeIf { it.id == (room?.optLong("mealId") ?: initialMealId) }
 
-    LaunchedEffect(id, token, lifecycle) {
-        if (id != null && token != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    val closed = room?.str("state") == "SOLO"
+    LaunchedEffect(id, token, lifecycle, closed) {
+        if (id != null && token != null && !closed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 client.recover()
                 client.refresh()
@@ -66,19 +78,31 @@ fun DualKitchenScreen(vm: FoodViewModel, initialMealId: Long?, editKitchen: (() 
         }
     }
     DisposableEffect(client) { onDispose { client.close() } }
+    LaunchedEffect(closed, client.pending) {
+        if (closed && !client.pending && room != null) {
+            val closedMealId = room.getLong("mealId")
+            runCatching { client.clearClosedRoom(closedMealId) }
+            if (room.optBoolean("mealOwner")) returnToSolo(closedMealId) else leaveRoom()
+        }
+    }
     LaunchedEffect(room?.optLong("mealId")) {
         val roomMealId = room?.optLong("mealId") ?: return@LaunchedEffect
         if (vm.state.meal?.id == roomMealId) vm.refresh()
         else if (vm.state.meals.any { it.id == roomMealId }) vm.select(roomMealId)
     }
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        if (room == null) {
+        if (closed) {
+            if (client.pending) FarmPage {
+                Text("本餐已改为单人做饭")
+                FarmButton("核对上次操作", client::recover, primary = false, enabled = !client.busy)
+            }
+        } else if (room == null) {
             KitchenEnrollment(client, vm, selectedMeal, joining, token != null) {
                 joining = true
                 client.joinAnother()
             }
         } else {
-            KitchenRoom(room, client, selectedMeal, joining, editKitchen) { openHistory(room.getLong("mealId")) }
+            KitchenRoom(room, client, selectedMeal, joining, editKitchen, leaveRoom, openJournal, openShopping) { openHistory(room.getLong("mealId")) }
         }
     }
 }
@@ -107,7 +131,7 @@ private fun KitchenEnrollment(
             }
         }
     }
-    val hostCanCreate = meal?.status == "READY" && meal.cookingMode != "DUAL"
+    val hostCanCreate = meal?.status == "READY" && meal.cookingMode != "DUAL" && meal.capabilities?.stockShortage != true
     val recoverOnly = hasIdentity && !hostCanCreate
     val blocked = client.busy || client.pending
     val pendingJoin = joining && client.hasPendingJoin()
@@ -130,13 +154,13 @@ private fun KitchenEnrollment(
         client.error?.let { Notice(it) }
         when {
             recoverOnly -> {
-                Text("正在恢复本机成员身份。", color = FarmColors.Quiet)
+                Text("正在恢复本机成员身份", color = FarmColors.Quiet)
                 if (!client.pending) FarmRow("输入其他厨房的加入码", Glyph.People, enterCode)
             }
             !joining && !hostCanCreate -> {
                 Text(
-                    if (meal?.cookingMode == "DUAL") "请使用搭档提供的六位加入码。"
-                    else "菜单和采购完成后即可开启双人厨房。",
+                    if (meal?.cookingMode == "DUAL") "请使用搭档提供的六位加入码"
+                    else "菜单和采购完成后即可开启双人厨房",
                     color = FarmColors.Quiet,
                 )
                 FarmRow("输入加入码", Glyph.People, enterCode)
@@ -151,10 +175,10 @@ private fun KitchenEnrollment(
                     "六位加入码", code, { code = it.filter { char -> char in '0'..'9' }.take(6) },
                     numeric = true, enabled = !blocked && !pendingJoin,
                 )
-                if (pendingJoin && joining) Text("上次加入的结果待核对。", color = FarmColors.Quiet)
+                if (pendingJoin && joining) Text("上次加入的结果待核对", color = FarmColors.Quiet)
                 FarmRow("称呼和头像设置", Glyph.Person, { settings = true })
                 if (settings) FarmOptionsDialog("称呼和头像设置", { settings = false }) {
-                    if (profileError) Text("人员档案暂不可用，可以手动填写。", color = FarmColors.Quiet)
+                    if (profileError) Text("人员档案暂不可用，可以手动填写", color = FarmColors.Quiet)
                     if (profiles.isNotEmpty() && !blocked && !pendingJoin) {
                         ChoiceField("使用已有人员", chosenProfile, listOf("" to "临时填写") + profiles.map {
                             it.optLong("id").toString() to it.str("displayName")
@@ -175,7 +199,8 @@ private fun KitchenEnrollment(
 }
 @Composable
 private fun KitchenRoom(
-    room: JSONObject, client: DualKitchenClient, meal: MealData?, allowJoinAnother: Boolean, editKitchen: (() -> Unit)?, openHistory: () -> Unit,
+    room: JSONObject, client: DualKitchenClient, meal: MealData?, allowJoinAnother: Boolean,
+    editKitchen: (() -> Unit)?, leaveRoom: () -> Unit, openJournal: ((Long) -> Unit)?, openShopping: ((Long) -> Unit)?, openHistory: () -> Unit,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var inviteExpired by remember(client.inviteCode) { mutableStateOf(client.inviteTimeRemaining() == 0L) }
@@ -192,6 +217,8 @@ private fun KitchenRoom(
     val host = mine?.str("role") == "HOST"
     val activeMember = mine?.str("state") == "ACTIVE"
     val state = room.str("state")
+    val needsShopping = room.str("mealStatus") == "SHOPPING" ||
+        (room.str("mealStatus").isBlank() && meal?.status == "SHOPPING") || meal?.capabilities?.stockShortage == true
     val revision = room.optLong("structureRevision")
     val schedule = room.optJSONObject("schedule")
     val tasks = schedule?.list("tasks").orEmpty()
@@ -210,7 +237,7 @@ private fun KitchenRoom(
     }.toMap()
     val feasible = schedule?.str("solverStatus") in setOf("FEASIBLE", "OPTIMAL")
     val kitchenChanged = schedule?.optBoolean("kitchenChanged") == true && state in setOf("PROPOSED", "CONFIRMED", "COOKING")
-    val auto = state == "LOBBY" && activeMember && host && other != null &&
+    val auto = !needsShopping && state == "LOBBY" && activeMember && host && other != null &&
         room.optLong("proposedPlanId", 0L) <= 0 && assignments.isEmpty()
     var attemptedRevision by rememberSaveable(room.optLong("sessionId")) { mutableLongStateOf(-1L) }
     var adjusting by rememberSaveable(room.optLong("sessionId")) { mutableStateOf(false) }
@@ -222,6 +249,7 @@ private fun KitchenRoom(
     var startRequested by remember(room.optLong("sessionId")) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var showLeave by remember { mutableStateOf(false) }
+    var showSolo by remember { mutableStateOf(false) }
     BackHandler(sharedOpen && state != "COMPLETED") { sharedOpen = false }
 
     DisposableEffect(lifecycleOwner, room.optLong("sessionId")) {
@@ -241,8 +269,8 @@ private fun KitchenRoom(
     LaunchedEffect(auto, blocked, revision) {
         if (auto && !blocked && attemptedRevision != revision && client.error == null) automaticProposal()
     }
-    LaunchedEffect(state, confirmations, blocked, startRequested, client.error, revision, kitchenChanged) {
-        if (kitchenChanged || client.error != null || state !in setOf("PROPOSED", "CONFIRMED") || !activeMember) startRequested = false
+    LaunchedEffect(state, confirmations, blocked, startRequested, client.error, revision, kitchenChanged, needsShopping) {
+        if (needsShopping || kitchenChanged || client.error != null || state !in setOf("PROPOSED", "CONFIRMED") || !activeMember) startRequested = false
         if (startRequested && host && !blocked && client.error == null &&
             (state == "CONFIRMED" || (state == "PROPOSED" && confirmations.size == 2))) {
             startRequested = false
@@ -291,6 +319,9 @@ private fun KitchenRoom(
         when {
             state == "COMPLETED" -> FarmButton("查看餐后记录", openHistory, Modifier.testTag("dual-history"), icon = Glyph.Book)
             client.pending && !client.busy -> FarmButton("核对并恢复操作", client::recover, icon = Glyph.Refresh)
+            needsShopping -> if (room.optBoolean("mealOwner") && openShopping != null) {
+                FarmButton("查看采购清单", { openShopping(room.getLong("mealId")) }, icon = Glyph.Basket)
+            }
             sharedOpen -> FarmButton("返回我的任务", { sharedOpen = false }, Modifier.testTag("dual-return-tasks"), icon = Glyph.Back)
             state == "LOBBY" && host && other == null -> FarmButton(
                 if (client.inviteCode == null) "生成邀请码" else "重新生成邀请码", client::renewInvite,
@@ -334,11 +365,20 @@ private fun KitchenRoom(
         meal?.let { Text(it.title, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet,
             maxLines = 1, overflow = TextOverflow.Ellipsis) }
         client.error?.let { Notice(it, client::refresh) }
-        if (kitchenChanged) Notice(if (host) "厨具数量已变化，请按当前厨房重新安排。" else "厨具数量已变化，等待发起人重新安排。")
+        if (state != "COMPLETED") {
+            if (room.optBoolean("mealOwner")) {
+                FarmRow("改为单人做饭", Glyph.Back, { startRequested = false; showSolo = true }, enabled = !blocked)
+            } else if (activeMember && other != null) {
+                FarmRow("离开双人厨房", Glyph.Back, { startRequested = false; showLeave = true }, enabled = !blocked)
+            } else {
+                FarmRow("返回我的聚餐", Glyph.Back, leaveRoom, enabled = !blocked)
+            }
+        }
+        if (kitchenChanged) Notice(if (host) "厨具数量已变化，请按当前厨房重新安排" else "厨具数量已变化，等待发起人重新安排")
         if (host && editKitchen != null && (kitchenChanged || schedule?.str("solverStatus") == "INFEASIBLE" || client.error?.contains("厨房") == true)) {
             FarmRow("调整厨具数量", Glyph.Kitchen, editKitchen, enabled = !blocked)
         }
-        if (client.pending) Notice("上次操作的结果待确认，已保留原请求。")
+        if (client.pending) Notice("上次操作的结果待确认，已保留原请求")
         if (!client.connected && state != "COMPLETED") DualConnectionNotice(
             mine = true, waiting = null, pending = client.pending,
             retry = { client.recover(); client.refresh(); client.connect() }, enabled = !client.busy)
@@ -354,24 +394,30 @@ private fun KitchenRoom(
             }
         }
 
+        if (needsShopping) {
+            Notice(if (room.optBoolean("mealOwner")) "食材库存有缺口，补齐后可以重新分工" else "等待本餐发起人补齐食材")
+            return@FarmPage
+        }
         when (state) {
             "LOBBY" -> {
                 if (auto) {
                     Text(if (client.busy) "正在按菜品、连续步骤和厨具安排分工" else "搭档已加入", color = FarmColors.Quiet)
                 } else if (other != null) {
-                    Text("正在等待发起人安排分工。", color = FarmColors.Quiet)
+                    Text("正在等待发起人安排分工", color = FarmColors.Quiet)
                 } else if (host) {
                     FarmPanel(Modifier.fillMaxWidth(), selected = true) {
                         client.inviteCode?.let { code ->
-                            if (inviteExpired) Text("邀请码已过期，请重新生成。")
+                            if (inviteExpired) Text("邀请码已过期，请重新生成")
                             else {
                                 androidx.compose.foundation.text.selection.SelectionContainer {
-                                    Text("邀请码 $code", Modifier.testTag("dual-invite-code"), style = MaterialTheme.typography.headlineMedium)
+                                    Text("邀请码 $code", Modifier.testTag("dual-invite-code"),
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
                                 }
                                 TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }) { Text("复制邀请码") }
                             }
                         }
-                        Text("搭档可在另一台设备输入六位加入码，有效期 15 分钟。")
+                        Text("请搭档在另一台设备输入六位加入码，15 分钟内有效",
+                            style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
 
                     }
                 }
@@ -389,15 +435,15 @@ private fun KitchenRoom(
                     Modifier.testTag("dual-assigned"), style = MaterialTheme.typography.titleLarge,
                 )
                 Text(when {
-                    state == "CONFIRMED" -> "双方已确认，由发起人开始做饭。"
-                    !feasible -> schedule?.str("blockedReason").orEmpty().ifBlank { "当前分工暂不可采用。可以检查厨具或调整负责人。" }
-                    confirmations.size == 2 -> "两位成员已确认。发起人开始做饭时采用计划并扣减库存。"
-                    me in confirmations -> "我的分工已确认，等待搭档。"
-                    else -> "确认当前分工后，由发起人开始做饭。"
+                    state == "CONFIRMED" -> "双方已确认，由发起人开始做饭"
+                    !feasible -> schedule?.str("blockedReason").orEmpty().ifBlank { "当前分工暂不可采用。可以检查厨具或调整负责人" }
+                    confirmations.size == 2 -> "两位成员已确认。发起人开始做饭时采用计划并扣减库存"
+                    me in confirmations -> "我的分工已确认，等待搭档"
+                    else -> "确认当前分工后，由发起人开始做饭"
                 }, color = FarmColors.Quiet)
                 DualAssignments(members, assignments, tasks, assets, confirmations)
                 if (state == "PROPOSED") FarmExpandable("调整分工", Glyph.Edit, adjusting, { adjusting = !adjusting }) {
-                    Text("调整一组连续步骤后，两位成员需要重新确认。", color = FarmColors.Quiet)
+                    Text("调整一组连续步骤后，两位成员需要重新确认", color = FarmColors.Quiet)
                     tasks.forEach { task ->
                         val taskId = task.optLong("id")
                         val owner = assignments[taskId]
@@ -424,19 +470,28 @@ private fun KitchenRoom(
                 }
             }
             "COOKING", "PAUSED", "COMPLETED" -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("本餐进度 ${schedule?.optInt("completedTaskCount") ?: 0} / ${schedule?.optInt("totalTaskCount") ?: 0}",
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (state != "COMPLETED" && !sharedOpen) TextButton(onClick = { sharedOpen = true },
-                        modifier = Modifier.testTag("dual-shared-kitchen")) {
-                        AppIcon(Glyph.Kitchen, Modifier.size(24.dp), FarmColors.Ink)
-                        Spacer(Modifier.width(6.dp))
-                        Text("共同厨房", style = actionButtonTextStyle(primary = false))
+                val finished = maxOf(schedule?.optInt("completedTaskCount") ?: 0, tasks.count { it.str("state") == "COMPLETED" })
+                val total = maxOf(schedule?.optInt("totalTaskCount") ?: 0, tasks.size)
+                val canOpenShared = state != "COMPLETED" && !sharedOpen
+                if (canOpenShared && total > 0 && LocalDensity.current.fontScale <= 1.3f) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CookingProgress(finished, total, Modifier.weight(1f))
+                        SharedKitchenButton { sharedOpen = true }
                     }
+                } else {
+                    CookingProgress(finished, total)
+                    if (canOpenShared) SharedKitchenButton { sharedOpen = true }
                 }
                 if (state == "COMPLETED" || sharedOpen) {
+                    if (state == "COMPLETED" && room.optBoolean("mealOwner") && openJournal != null) {
+                        FarmButton("分享这一餐", { openJournal(room.getLong("mealId")) }, primary = false)
+                    }
                     KitchenScene(room, members, assignments, tasks, assets, client.fetchedAt,
                         startExpanded = true, showToggle = false)
+                    if (state == "COMPLETED" && room.optBoolean("mealOwner")) {
+                        CompletedMenuNutrition(room.getLong("mealId"))
+                    }
                 } else {
                     if (state == "COOKING" && other?.optBoolean("connected") == false) {
                         DualConnectionNotice(mine = false,
@@ -465,11 +520,11 @@ private fun KitchenRoom(
                                 Modifier.testTag("dual-current-handoff"), primary = false, enabled = !blocked, icon = Glyph.People)
                         }
                     } else if (state == "COOKING") {
-                        Text(schedule?.str("blockedReason")?.ifBlank { "暂时没有可开始的本人任务。" } ?: "等待新的任务。", color = FarmColors.Quiet)
+                        Text(schedule?.str("blockedReason")?.ifBlank { "暂时没有可开始的本人任务" } ?: "等待新的任务", color = FarmColors.Quiet)
                     }
                     if (state == "PAUSED") TakeoverPanel(room, tasks, assignments, me, client)
                     if (mine?.str("state") == "LEFT") FarmButton("重新加入本厨房", { action("rejoin") }, enabled = !blocked)
-                    if (next != null) FarmExpandable("接下来", Glyph.Next, nextOpen, { nextOpen = !nextOpen }, stepTitle(next)) {
+                    if (next != null) FarmExpandable("接下来", Glyph.Clock, nextOpen, { nextOpen = !nextOpen }, stepTitle(next)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Artwork(taskArt(next.toCookingTask()), Modifier.size(88.dp))
                             Text(next.str("dishName"), style = MaterialTheme.typography.titleMedium)
@@ -532,16 +587,49 @@ private fun KitchenRoom(
                             }
                         }
                     }
-                    if (activeMember && other != null) FarmRow("离开厨房", Glyph.Back, { startRequested = false; showLeave = true }, enabled = !blocked)
                 }
             }
         }
         if (allowJoinAnother) FarmRow("加入其他厨房", Glyph.People, client::joinAnother, enabled = !blocked)
     }
     if (showLeave) ConfirmDialog(
-        "离开厨房？", "本餐会暂停，搭档需核对你正在执行的步骤后再接管。", "确认离开",
-        onDismiss = { showLeave = false }, onConfirm = { showLeave = false; action("leave") },
+        "离开厨房？", "本餐会暂停，搭档需核对你正在执行的步骤后再接管", "确认离开",
+        onDismiss = { showLeave = false }, onConfirm = { showLeave = false; client.leaveKitchen(revision, leaveRoom) },
     )
+    if (showSolo) {
+        val running = tasks.filter { it.str("state") == "RUNNING" }
+        val decisions = remember(revision, running.map { it.optLong("id") to it.optLong("version") }) {
+            mutableStateMapOf<Long, String>()
+        }
+        FarmOptionsDialog("改为单人做饭", { showSolo = false }) {
+            Text("已完成的步骤和库存记录会保留，原邀请码会失效")
+            running.forEach { task ->
+                val id = task.getLong("id")
+                key(id) {
+                    ChoiceField("${task.str("dishName")} · ${stepTitle(task)}", decisions[id].orEmpty(), listOf(
+                        "CONTINUE" to "继续这一步",
+                        "COMPLETE" to "实际已完成",
+                        "RESET" to "已停止，稍后重做",
+                    )) { decisions[id] = it }
+                }
+            }
+            FarmButton("确认改为单人做饭", {
+                val choices = JSONObject()
+                decisions.forEach { (id, decision) -> choices.put(id.toString(), decision) }
+                client.submit("solo", revisionBody().put("runningDecisions", choices))
+                showSolo = false
+            }, enabled = !blocked && running.all { decisions.containsKey(it.getLong("id")) }, icon = Glyph.Check)
+        }
+    }
+}
+
+@Composable
+private fun SharedKitchenButton(open: () -> Unit) {
+    TextButton(onClick = open, modifier = Modifier.testTag("dual-shared-kitchen")) {
+        AppIcon(Glyph.Kitchen, Modifier.size(20.dp), FarmColors.Ink)
+        Spacer(Modifier.width(6.dp))
+        Text("共同厨房", style = MaterialTheme.typography.labelLarge)
+    }
 }
 
 private fun stepTitle(task: JSONObject) = task.str("shortTitle").ifBlank { task.str("instruction") }
@@ -577,10 +665,10 @@ private fun KitchenMember(member: JSONObject, me: Long, detail: String?, compact
 private fun CurrentKitchenTask(task: JSONObject, fetchedAt: Long) {
     val step = task.toCookingTask()
     var details by rememberSaveable(step.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().testTag("dual-current-step"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    FarmPanel(Modifier.fillMaxWidth().testTag("dual-current-step"), padding = 12.dp) {
         HorizontalDivider(color = FarmColors.Border)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Artwork(taskArt(step), Modifier.size(140.dp))
+            Artwork(taskArt(step), Modifier.size(106.dp))
             Column(Modifier.weight(1f)) {
                 Text(step.title, style = MaterialTheme.typography.headlineSmall)
                 Text(step.dish, color = FarmColors.Quiet)
@@ -589,7 +677,7 @@ private fun CurrentKitchenTask(task: JSONObject, fetchedAt: Long) {
                 if (step.state != "RUNNING") Text("约 ${clockText(step.duration.toLong())}", style = MaterialTheme.typography.titleMedium)
             }
         }
-        if (step.state == "RUNNING") TaskTimer(step, fetchedAt, solo = true)
+        if (step.state == "RUNNING") TaskTimer(step, fetchedAt, large = true)
         if (step.title != step.instruction) Text(step.instruction, style = MaterialTheme.typography.bodyLarge)
         if (step.completionCriteria.isNotBlank()) Text("完成判断 · ${step.completionCriteria}", style = MaterialTheme.typography.bodyLarge,
             color = FarmColors.OliveDark)
@@ -652,7 +740,7 @@ private fun TakeoverPanel(room: JSONObject, tasks: List<JSONObject>, assignments
     val decisions = remember(room.optLong("structureRevision")) { mutableStateMapOf<Long, String>() }
     FarmPanel(Modifier.fillMaxWidth()) {
         Text("搭档已离开", style = MaterialTheme.typography.titleLarge)
-        Text("核对搭档正在执行的步骤，接管后会重新安排剩余任务。")
+        Text("核对搭档正在执行的步骤，接管后会重新安排剩余任务")
         running.forEach { task ->
             val id = task.optLong("id")
             key(id) {

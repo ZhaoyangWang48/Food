@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="meal_tickets" path="meal-tickets/" />
+    <cache-path name="meal_journals" path="meal-journals/" />
 </paths>

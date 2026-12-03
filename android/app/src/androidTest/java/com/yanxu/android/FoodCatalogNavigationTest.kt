@@ -64,8 +64,9 @@ class FoodCatalogNavigationTest {
             LocalApi.objectRequest("POST", "/recipes/${draft.getLong("id")}/publish", JSONObject())
         }
         click("新建聚餐")
-        click("聚餐名称，具体时间，预算？")
-        fill("聚餐名称", title)
+        click("时间、预算与菜数")
+        fill("聚餐名称（可选）", title)
+        click("应用安排")
         val people = node(hasTestTag("meal-people-picker") and hasClickAction())
         if (!people.isDisplayed()) people.performScrollTo()
         people.performClick()
@@ -74,6 +75,7 @@ class FoodCatalogNavigationTest {
         node(hasTestTag(tag) and hasClickAction()).performClick()
         node(hasTestTag("people-confirm") and hasClickAction()).performClick()
         node(hasTestTag("meal-submit") and hasClickAction() and isEnabled()).performClick()
+        click("本餐核对")
         node(hasText("核对商品配料") and hasClickAction()).assertExists()
         val meal = runBlocking { LocalApi.arrayRequest("/meals").objects().single { it.str("title") == title } }
         val id = meal.getLong("id")

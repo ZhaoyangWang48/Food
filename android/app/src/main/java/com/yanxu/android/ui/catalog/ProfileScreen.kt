@@ -63,6 +63,11 @@ internal fun ProfileScreen(vm: FoodViewModel) {
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         val shown = profiles.filter { it.str("displayName").contains(query.trim(), ignoreCase = true) }
+        if (profiles.size > 8 || query.isNotBlank()) {
+            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                PersonTextField("搜索称呼", query, { query = it })
+            }
+        }
         LazyColumn(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp).testTag("profile-list"),
             contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             error?.let { message -> item { Notice(message) { loadAttempt++ } } }
@@ -70,10 +75,7 @@ internal fun ProfileScreen(vm: FoodViewModel) {
             if (loading && profiles.isEmpty()) item { BusyState() }
             if (!loading && profiles.isEmpty() && error == null) item {
                 Text("还没有人员档案", style = MaterialTheme.typography.titleLarge)
-                Text("建档后，可以在安排聚餐时直接选人。", color = FarmColors.Quiet)
-            }
-            if (profiles.isNotEmpty() && (profiles.size > 8 || query.isNotBlank())) item {
-                PersonTextField("搜索称呼", query, { query = it })
+                Text("建档后，可以在安排聚餐时直接选人", color = FarmColors.Quiet)
             }
             if (profiles.isNotEmpty() && shown.isEmpty()) item { Text("没有符合条件的人员", color = FarmColors.Quiet) }
             items(shown.chunked(2), key = { row -> row.first().getLong("id") }) { row ->
@@ -89,12 +91,12 @@ internal fun ProfileScreen(vm: FoodViewModel) {
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            item { HorizontalDivider(color = FarmColors.Border) }
-            item { FarmRow("使用示例人物", Glyph.People, { showExamples = true }) }
         }
         HorizontalDivider(color = FarmColors.Border)
-        Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            FarmButton("新建档案", { edit(null) }, icon = Glyph.Plus)
+        Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FarmButton("使用示例人物", { showExamples = true }, Modifier.weight(1f), primary = false)
+            FarmButton("新建档案", { edit(null) }, Modifier.weight(1f), icon = Glyph.Plus)
         }
     }
 
@@ -131,7 +133,7 @@ internal fun ProfileScreen(vm: FoodViewModel) {
 
     archiveId?.let { id ->
         ConfirmDialog(
-            "归档人员档案？", "归档后可在历史聚餐中查看此人的本餐资料。", "归档",
+            "归档人员档案？", "归档后可在历史聚餐中查看此人的本餐资料", "归档",
             busy = vm.state.submitting, onDismiss = { archiveId = null },
             onConfirm = {
                 vm.action("档案已归档", onSuccess = { selectedId = null; archiveId = null; loadAttempt++ }) {
@@ -184,7 +186,7 @@ private fun ProfileEditor(
         }) {
             visibleError?.let { Notice(it) }
             if (visibleError?.contains("版本") == true) {
-                Text("当前输入已保留。可返回档案列表重新打开最新版本。", color = FarmColors.Quiet)
+                Text("当前输入已保留。可返回档案列表重新打开最新版本", color = FarmColors.Quiet)
             }
             PersonEditorFields(person, { next ->
                 inputError = null
@@ -193,7 +195,7 @@ private fun ProfileEditor(
             })
         }
         if (askDiscard) {
-            FarmUnsavedDialog("档案有尚未保存的修改。", { askDiscard = false }, onClose, ::save, vm.state.submitting)
+            FarmUnsavedDialog("档案有尚未保存的修改", { askDiscard = false }, onClose, ::save, vm.state.submitting)
         }
     }
 }

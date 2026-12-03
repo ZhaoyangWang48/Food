@@ -14,12 +14,14 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.util.UUID
 
 @SpringBootTest
 @Transactional
 @Import(PlanningAiIntegrationTests.AdviceConfiguration::class)
 class PlanningAiIntegrationTests @Autowired constructor(
     private val meals: MealService, private val planning: MenuPlanningTools, private val scheduler: CpSatScheduler,
+    private val sessions: MenuPlanningService,
 ) {
     @TestConfiguration(proxyBeanMethods = false)
     class AdviceConfiguration {
@@ -36,8 +38,17 @@ class PlanningAiIntegrationTests @Autowired constructor(
     }
 
     @Test fun menuUsesEligibleRecommendationsAndHonoursLockedPortions() {
-        val meal = meals.createMeal(MealInput("模型接口菜单", "家常便饭"))
         val base = MenuSessionState(answers = MenuAnswers(occasion = "家常便饭", targetDishCount = 2))
+        // Recent-dish variation belongs to the local fallback. The provider receives the
+        // same candidate ordering used by the recommendation and manual-selection paths.
+        val previous = meals.createMeal(MealInput("上一餐", "家常便饭"))
+        val priorDish = planning.available(base, previous).dropLast(1).last().id
+        var draft = sessions.create(previous.id, CreateMenuSessionInput(UUID.randomUUID().toString(), previous.version))
+        for (step in listOf("ANSWER", "ANSWER", "SELECT_ANCHOR")) {
+            draft = sessions.turn(previous.id, draft.id, MenuTurnInput(UUID.randomUUID().toString(), draft.version, step,
+                recipeId = priorDish.takeIf { step == "SELECT_ANCHOR" }))
+        }
+        val meal = meals.createMeal(MealInput("模型接口菜单", "家常便饭"))
         val eligible = planning.available(base, meal).map { it.id }
         assertTrue(eligible.size >= 3)
         assertEquals(eligible.reversed().take(50), planning.recompute(base, meal).candidates.map { it.recipeId })

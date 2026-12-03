@@ -26,8 +26,9 @@ class DeviceShoppingPurchaseJournal(context:Context,mealId:Long):ShoppingPurchas
             val c=item.command
             put(JSONObject().put("line",item.line.storedJson()).put("command",JSONObject().put("desiredState",c.desiredState).put("quantity",c.quantity).put("actualUnitPrice",c.actualUnitPrice?:JSONObject.NULL).put("expectedVersion",c.expectedVersion).put("operationKey",c.operationKey)).put("phase",item.phase.name).put("message",item.message))
         }}).put("drafts",JSONArray().apply{value.drafts.forEach{(id,d)->put(JSONObject().put("id",id).put("quantity",d.quantity).put("price",d.price).put("expectedVersion",d.expectedVersion?:JSONObject.NULL))}})
-        check(prefs.edit().putString(key,body.toString()).commit()){ "无法保存采购操作到本机；尚未发送，请重试。" }
+        check(prefs.edit().putString(key,body.toString()).commit()){ "无法保存采购操作到本机；尚未发送，请重试" }
     }
 }
 
 private fun ShoppingLine.storedJson()=JSONObject().put("id",id).put("ingredientId",ingredientId).put("ingredientName",name).put("category",category).put("requestedQuantity",quantity).put("unit",unit).put("estimatedUnitPrice",estimate?:JSONObject.NULL).put("priceSource",source).put("priceUpdatedAt",priceDate).put("checked",checked).put("boughtQuantity",bought?:JSONObject.NULL).put("actualUnitPrice",actualPrice?:JSONObject.NULL).put("version",version).put("canPurchase",canPurchase).put("purchaseReason",purchaseReason).put("canUndo",canUndo).put("undoReason",undoReason).put("reversibleQuantity",reversibleQuantity).put("consumedQuantity",consumedQuantity?:JSONObject.NULL).put("suggestedPurchaseQuantity",suggestedPurchaseQuantity).put("consumptionRecords",JSONArray().apply{consumptionRecords.forEach{put(JSONObject().put("mealId",it.mealId?:JSONObject.NULL).put("sourceType",it.sourceType).put("quantity",it.quantity))}})
+    .put("requiredQuantity", requiredQuantity ?: JSONObject.NULL).put("coveredByStockQuantity", coveredByStockQuantity)

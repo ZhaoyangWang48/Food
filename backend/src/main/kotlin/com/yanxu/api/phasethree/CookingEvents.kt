@@ -42,7 +42,7 @@ class CookingEvents(private val jdbc: JdbcTemplate) : TextWebSocketHandler() {
 
     fun memberConnected(mealId: Long, memberId: Long): Boolean = listeners[mealId]?.any { it.isOpen && it.attributes["kitchenMemberId"] == memberId } == true
     private fun presenceChanged(mealId: Long) {
-        jdbc.update("UPDATE kitchen_sessions SET revision=revision+1 WHERE meal_id=?", mealId)
+        jdbc.update("UPDATE kitchen_sessions SET revision=revision+1 WHERE open_meal_id=?", mealId)
         publishAfterCommit(mealId, "KITCHEN_CHANGED")
     }
 
@@ -58,7 +58,7 @@ class CookingEvents(private val jdbc: JdbcTemplate) : TextWebSocketHandler() {
 
     /** Events are hints only. REST is the authority and recovers missed events. */
     fun publishAfterCommit(mealId: Long, event: String) {
-        require(event in setOf("PLAN_PROPOSED", "PLAN_ADOPTED", "TASK_STARTED", "TASK_COMPLETED", "TASK_ADVANCED", "KITCHEN_CHANGED"))
+        require(event in setOf("PLAN_PROPOSED", "PLAN_ADOPTED", "TASK_STARTED", "TASK_COMPLETED", "TASK_ADVANCED", "KITCHEN_CHANGED", "STOCK_CHANGED"))
         val emit = {
             listeners[mealId]?.toList()?.forEach { session ->
                 try {

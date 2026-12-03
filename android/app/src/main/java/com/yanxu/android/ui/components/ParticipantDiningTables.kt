@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.FoodColors
 import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.theme.LocalReduceMotion
 import org.json.JSONObject
@@ -67,7 +66,7 @@ val DiningSelectedPersonKey=SemanticsPropertyKey<String>("DiningSelectedPersonKe
     PrepareDiningFurniture()
     val payloads=remember(people){people.map{DiningPersonPayload(diningParticipantKey(it),it.toString())}}
     if(!validDiningKeys(payloads.map{it.key})){
-        Notice("人员编号缺失或重复，请重新读取后再调整座位。")
+        Notice("人员编号缺失或重复，请重新读取后再调整座位")
         return
     }
     val reduced=diningMotionReduced()
@@ -93,7 +92,7 @@ val DiningSelectedPersonKey=SemanticsPropertyKey<String>("DiningSelectedPersonKe
             Column(Modifier.weight(1f)){
                 Text("家常圆桌",style=MaterialTheme.typography.titleMedium,color=Color(0xFF493B2D))
                 val groups=participantDiningGroups(people.size)
-                Text("${people.size} 位 · ${groups.size} 桌 · 每桌最多8位",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+                Text("${people.size} 位 · ${groups.size} 桌 · 每桌最多8位",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
             }
             if(onAdd!=null)TextButton(onClick=onAdd){Text("添加人员")}
         }
@@ -101,7 +100,7 @@ val DiningSelectedPersonKey=SemanticsPropertyKey<String>("DiningSelectedPersonKe
             Text("已分 ${participantDiningGroups(people.size).size} 桌", style = MaterialTheme.typography.labelMedium, color = FarmColors.Quiet)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()){
-            if(maxWidth<200.dp){Notice("请扩大显示区域后查看人员座位；人员资料仍保留。");return@BoxWithConstraints}
+            if(maxWidth<200.dp){Notice("请扩大显示区域后查看人员座位；人员资料仍保留");return@BoxWithConstraints}
             val layout=remember(payloads,maxWidth,density.fontScale){participantDiningLayout(payloads.map{it.key},maxWidth.value,density.fontScale)}
             val motion=remember{ParticipantDiningMotion(layout,payloads)}
             LaunchedEffect(layout,payloads,reduced){motion.moveTo(layout,payloads,reduced)}
@@ -157,8 +156,8 @@ val DiningSelectedPersonKey=SemanticsPropertyKey<String>("DiningSelectedPersonKe
                 }}
             }
         }
-        if(!simple && people.isEmpty())Text("还没有用餐人员，添加真实人员后显示头像与限制。",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
-        if(!simple && people.isNotEmpty())Text("点击头像，查看饮食信息",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)
+        if(!simple && people.isEmpty())Text("还没有用餐人员，添加真实人员后显示头像与限制",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
+        if(!simple && people.isNotEmpty())Text("点击头像，查看饮食信息",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)
         if(!simple) selectedPerson?.let{person->
             Column(Modifier.fillMaxWidth().background(Color(0xFFF0E3C3)).padding(2.dp).background(Color(0xFFFFF9E8)).padding(12.dp)
                 .bringIntoViewRequester(detailRequester).onGloballyPositioned{detailCoordinates=it}
@@ -169,7 +168,7 @@ val DiningSelectedPersonKey=SemanticsPropertyKey<String>("DiningSelectedPersonKe
                 }
                 Text("过敏：${restrictionSummary(person.personTextValues("allergies"))}",style=MaterialTheme.typography.bodyMedium)
                 Text("禁食：${restrictionSummary(person.personTextValues("dietaryRestrictions"))}",style=MaterialTheme.typography.bodyMedium)
-                Text("不喜欢：${person.dislikedNames()}",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+                Text("不喜欢：${person.dislikedNames()}",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
                 TextButton(onClick={onPerson(diningParticipantKey(person))},modifier=Modifier.align(Alignment.End).testTag("dining-selected-details")){Text("查看详情")}
             }
         }

@@ -20,8 +20,9 @@ interface ShoppingPurchaseJournal {
     fun read():ShoppingJournalSnapshot
     suspend fun write(value:ShoppingJournalSnapshot)
 }
-data class ShoppingPurchaseState(val shopping:ShoppingData?=null,val pending:Map<Long,ShoppingPendingPurchase> = emptyMap(),val drafts:Map<Long,ShoppingDraft> = emptyMap(),val refreshing:Boolean=false,val error:String?=null,val receipt:String?=null,val receiptSequence:Long=0,val storageBlocked:Boolean=false) {
-    val unresolved get()=storageBlocked||pending.values.any{it.phase!=ShoppingSyncPhase.FAILED}
+data class ShoppingPurchaseState(val shopping:ShoppingData?=null,val pending:Map<Long,ShoppingPendingPurchase> = emptyMap(),val drafts:Map<Long,ShoppingDraft> = emptyMap(),val refreshing:Boolean=false,val error:String?=null,val receipt:String?=null,val receiptSequence:Long=0,val storageBlocked:Boolean=false,
+    val householdUpdates: Set<Long> = emptySet()) {
+    val unresolved get()=storageBlocked||householdUpdates.isNotEmpty()||pending.values.any{it.phase!=ShoppingSyncPhase.FAILED}
 }
 
 object ShoppingPurchaseRules {
@@ -56,7 +57,7 @@ object ShoppingPurchaseRules {
 /** Persist commands before sending; only a confirmed response can move a row to bought. */
 class ShoppingPurchaseCoordinator(private val mealId:Long,private val repository:FoodRepository,private val scope:CoroutineScope,private val journal:ShoppingPurchaseJournal,private val onConfirmed:()->Unit={}) {
     private var storageError:String?=null
-    private val restored=try{journal.read()}catch(_:Exception){storageError="设备上的采购恢复记录暂时无法读取。请保留应用数据，重新打开此页后核实记录。";ShoppingJournalSnapshot()}
+    private val restored=try{journal.read()}catch(_:Exception){storageError="设备上的采购恢复记录暂时无法读取。请保留应用数据，重新打开此页后核实记录";ShoppingJournalSnapshot()}
     private val mutable=MutableStateFlow(ShoppingPurchaseState(error=storageError,storageBlocked=storageError!=null,pending=restored.pending.associate{item->item.line.id to if(item.phase==ShoppingSyncPhase.SUBMITTING)item.copy(phase=ShoppingSyncPhase.UNKNOWN,message="上次提交的结果待核实，原操作已保留")else item},drafts=restored.drafts))
     val state:StateFlow<ShoppingPurchaseState> = mutable
     private val journalLock=Mutex()
@@ -76,7 +77,7 @@ class ShoppingPurchaseCoordinator(private val mealId:Long,private val repository
     fun edit(lineId:Long,value:ShoppingDraft) {
         if(mutable.value.storageBlocked||isUnresolved(lineId))return
         mutable.value=mutable.value.copy(drafts=mutable.value.drafts+(lineId to value))
-        scope.launch{try{persist()}catch(e:CancellationException){throw e}catch(_:Exception){mutable.value=mutable.value.copy(error="草稿暂时无法保存到设备，请保持此页打开后重试。")}}
+        scope.launch{try{persist()}catch(e:CancellationException){throw e}catch(_:Exception){mutable.value=mutable.value.copy(error="草稿暂时无法保存到设备，请保持此页打开后重试")}}
     }
     fun acknowledgeLatest(line:ShoppingLine) {
         if(isUnresolved(line.id)||mutable.value.storageBlocked)return
@@ -86,6 +87,32 @@ class ShoppingPurchaseCoordinator(private val mealId:Long,private val repository
     }
     fun buy(line:ShoppingLine) {
         try{submit(line,ShoppingPurchaseRules.suggested(line),"")}catch(e:IllegalArgumentException){mutable.value=mutable.value.copy(error=e.message)}
+    }
+    fun useHouseholdStock(line: ShoppingLine): Boolean {
+        if (line.requiredQuantity == null || mutable.value.storageBlocked || isUnresolved(line.id) || !active.add(line.id)) return false
+        mutable.value = mutable.value.copy(householdUpdates = mutable.value.householdUpdates + line.id, error = null, receipt = null)
+        scope.launch {
+            var saved = false
+            try {
+                // Every device uses the same key for this exact gap, including after a lost response or restart.
+                repository.useHouseholdStock(line, "home-${mealId}-${line.id}-${line.version}")
+                saved = true
+                sync(repository.shopping(mealId))
+                val state = mutable.value
+                mutable.value = state.copy(drafts = state.drafts - line.id, pending = state.pending - line.id,
+                    receipt = "${line.name}已从家中备好", receiptSequence = state.receiptSequence + 1)
+                persistQuietly()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutable.value = mutable.value.copy(error = if (saved) "家中库存已记下，请刷新清单" else shoppingError(error))
+            } finally {
+                active.remove(line.id)
+                mutable.value = mutable.value.copy(householdUpdates = mutable.value.householdUpdates - line.id)
+                onConfirmed()
+            }
+        }
+        return true
     }
     fun undo(line:ShoppingLine)=submit(line,"0","")
     fun submit(line:ShoppingLine,quantity:String,price:String,expectedVersion:Long=line.version):Boolean {
@@ -135,7 +162,7 @@ class ShoppingPurchaseCoordinator(private val mealId:Long,private val repository
                 confirm(item,latest)
             }catch(e:CancellationException){throw e}
             catch(e:Exception) {
-                val message=if(committed)"已确认上次提交成功，清单待刷新；请再次查询结果。"else if(e is ApiException&&e.status==404)"尚未查到已提交回执。可重试原操作，不会重复入库。"else "结果仍待核实，原操作和输入已保留。${shoppingError(e)}"
+                val message=if(committed)"已确认上次提交成功，清单待刷新；请再次查询结果"else if(e is ApiException&&e.status==404)"尚未查到已提交回执。可重试原操作，不会重复入库"else "结果仍待核实，原操作和输入已保留。${shoppingError(e)}"
                 setPending(item.copy(phase=ShoppingSyncPhase.UNKNOWN,message=message));persistQuietly()
             }finally{active.remove(lineId)}
         }
@@ -158,7 +185,7 @@ class ShoppingPurchaseCoordinator(private val mealId:Long,private val repository
             }catch(e:CancellationException){throw e}
             catch(e:Exception) {
                 val knownFailure=(!attempted && item.phase!=ShoppingSyncPhase.UNKNOWN) || (!committed && e is ApiException && e.status in 400..499 && e.status !in listOf(408,429))
-                setPending(item.copy(phase=if(knownFailure)ShoppingSyncPhase.FAILED else ShoppingSyncPhase.UNKNOWN,message=if(knownFailure)shoppingError(e)else if(committed)"已保存，当前清单待刷新；请查询结果，原操作已保留。"else "结果待核实，暂不重复购买；输入已保留。${shoppingError(e)}"))
+                setPending(item.copy(phase=if(knownFailure)ShoppingSyncPhase.FAILED else ShoppingSyncPhase.UNKNOWN,message=if(knownFailure)shoppingError(e)else if(committed)"已保存，当前清单待刷新；请查询结果，原操作已保留"else "结果待核实，暂不重复购买；输入已保留。${shoppingError(e)}"))
                 persistQuietly()
                 if(knownFailure)refresh()
             }finally{active.remove(lineId)}
@@ -174,11 +201,11 @@ class ShoppingPurchaseCoordinator(private val mealId:Long,private val repository
     private fun isUnresolved(id:Long)=mutable.value.pending[id]?.phase?.let{it!=ShoppingSyncPhase.FAILED}==true
     private fun setPending(item:ShoppingPendingPurchase){mutable.value=mutable.value.copy(pending=mutable.value.pending+(item.line.id to item))}
     private suspend fun persist()=journalLock.withLock{journal.write(ShoppingJournalSnapshot(mutable.value.pending.values.toList(),mutable.value.drafts))}
-    private suspend fun persistQuietly(){try{persist()}catch(e:CancellationException){throw e}catch(_:Exception){mutable.value=mutable.value.copy(error="设备存储暂不可用。请联网核实已保存的采购状态。")}}
+    private suspend fun persistQuietly(){try{persist()}catch(e:CancellationException){throw e}catch(_:Exception){mutable.value=mutable.value.copy(error="设备存储暂不可用。请联网核实已保存的采购状态")}}
 }
 
 private fun shoppingError(e:Throwable):String=when(e){
-    is java.net.SocketTimeoutException->"连接超时。"
-    is java.net.ConnectException,is java.net.UnknownHostException->"暂时无法连接服务，请检查网络。"
-    else->e.message?.takeIf{it.isNotBlank()}?:"操作未完成，请重试。"
+    is java.net.SocketTimeoutException->"连接超时"
+    is java.net.ConnectException,is java.net.UnknownHostException->"暂时无法连接服务，请检查网络"
+    else->userMessage(e.message, "操作未完成，请重试")
 }

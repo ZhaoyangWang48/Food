@@ -94,13 +94,18 @@ class LayoutReworkStageTwoTest {
     @Test
     fun createThroughRunningWait() {
         isolated()
+        available(hasText("我的") and hasClickAction())
         val suffix = System.currentTimeMillis().toString().takeLast(8)
         val title = "二期家宴·$suffix"
-        // Independent ingredient guarantees a purchase without changing retained inventory.
+        // Use a published ingredient and require more than is currently in this isolated pantry.
         val purchaseDish = "整改二期拼盘-$suffix"
         runBlocking {
-            val ingredient = LocalApi.objectRequest("POST","/ingredients",JSONObject().put("name","演练专用食材-$suffix").put("category","蔬菜").put("baseUnit","克"))
-            val part=JSONObject().put("ingredientId",ingredient.getLong("id")).put("displayName",ingredient.str("name")).put("quantity",120).put("unit","克")
+            val ingredient = LocalApi.arrayRequest("/ingredients").objects().first { it.str("name") == "番茄" }
+            val ingredientId = ingredient.getLong("id")
+            val stock = LocalApi.arrayRequest("/inventory").objects().firstOrNull { it.getLong("ingredientId") == ingredientId }
+                ?.str("quantity")?.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO
+            val part = JSONObject().put("ingredientId", ingredientId).put("displayName", ingredient.str("name"))
+                .put("quantity", stock + java.math.BigDecimal(120)).put("unit", ingredient.str("baseUnit"))
             val steps=JSONArray(listOf(
                 JSONObject().put("stepOrder",1).put("shortTitle","核对并准备").put("instructionText","核对演练食材后准备拼盘").put("durationSeconds",60).put("activeCook",true).put("dependsOnOrders",JSONArray()),
                 JSONObject().put("stepOrder",2).put("shortTitle","等待后检查").put("instructionText","等待后检查拼盘状态").put("completionCriteria","确认已经准备完成").put("reminderNote","到时检查拼盘状态").put("durationSeconds",60).put("activeCook",false).put("dependsOnOrders",JSONArray(listOf(1)))))
@@ -108,10 +113,15 @@ class LayoutReworkStageTwoTest {
             LocalApi.objectRequest("POST","/recipes/${recipe.getLong("id")}/publish")
         }
         val people = listOf(profile("阿禾"), profile("小满"))
-        click("新建聚餐")
+        val newMeal = hasText("新建聚餐") and hasClickAction()
+        val more = hasText("更多本餐操作") and hasClickAction()
+        available(newMeal or more)
+        if (ui.onAllNodes(newMeal).fetchSemanticsNodes().isEmpty()) click(more)
+        click(newMeal)
         tag("meal-occasion-duo")
-        click("聚餐名称，具体时间，预算？")
-        fill("聚餐名称", title)
+        click("时间、预算与菜数")
+        fill("聚餐名称（可选）", title)
+        click("应用安排")
         click("调整人员")
         for (id in people) {
             val matcher = hasTestTag("people-profile-$id")
@@ -120,7 +130,20 @@ class LayoutReworkStageTwoTest {
         }
         tag("people-confirm")
         tag("meal-submit")
-        available(hasText("就做这一桌") and isEnabled())
+        val setup = hasText("先布置厨房") and hasClickAction()
+        val addDish = hasText("加一道菜") and hasClickAction()
+        available(setup or addDish)
+        if (ui.onAllNodes(setup).fetchSemanticsNodes().isNotEmpty()) {
+            click(setup)
+            click("保存厨房")
+            await { runBlocking { LocalApi.arrayRequest("/kitchens").length() == 1 } }
+            available(hasText("厨房配置已保存")).assertIsDisplayed()
+            description("返回")
+            val sync = hasText("同步本餐最新条件") and hasClickAction()
+            available(sync or addDish)
+            if (ui.onAllNodes(sync).fetchSemanticsNodes().isNotEmpty()) click(sync)
+        }
+        available(hasText("加一道菜") and isEnabled())
         val id = runBlocking { LocalApi.arrayRequest("/meals").objects() }.single { it.str("title") == title }.getLong("id")
         assertEquals(2, meal(id).list("participants").size)
         await { session(id).str("stage") == "REFINE" }
@@ -131,6 +154,12 @@ class LayoutReworkStageTwoTest {
         fill("搜索菜名",purchaseDish)
         description("$purchaseDish，加入")
         await { session(id).list("items").any { it.str("name")==purchaseDish } }
+        if (session(id).list("items").size < 2) {
+            click("加一道菜")
+            fill("搜索菜名", "白米饭")
+            description("白米饭，加入")
+            await { session(id).list("items").size >= 2 }
+        }
         screenshot("01-menu-draft")
         val beforePreviews=session(id).getLong("version")
         click("调整搭配")
@@ -160,10 +189,12 @@ class LayoutReworkStageTwoTest {
         await { meal(id).list("items").isNotEmpty() }
         available(hasTestTag("shopping-edit-${shopping(id).lines.first().id}"))
         screenshot("04-shopping")
+        click("复制清单")
+        available(hasText("已复制")).assertIsDisplayed()
 
         val first = shopping(id).lines.first()
         tag("shopping-edit-${first.id}")
-        val priceLabel = "单价（元/${first.unit}，可不填）"
+        val priceLabel = "实付单价（元/${first.unit}，可不填）"
         fill(priceLabel, "2.50")
         screenshot("04-purchase-draft")
         description("收起购买信息")
@@ -204,14 +235,15 @@ class LayoutReworkStageTwoTest {
         tag("shopping-tab-purchased")
         screenshot("05-purchased")
         tag("shopping-plan")
-        click("选择安排")
+        val strategy = hasText("省时优先") and hasClickAction()
+        val openStrategies = hasText("选择安排") and hasClickAction()
+        available(strategy or openStrategies)
+        if (ui.onAllNodes(strategy).fetchSemanticsNodes().isEmpty()) click("选择安排")
         click("省时优先")
+        click("选好")
         tag("schedule-generate")
-        screenshot("06-schedule-summary")
-        tag("schedule-adopt")
-        screenshot("06-schedule-adoption")
-        click("确认采用")
         await { plan(id).state == "ACTIVE" && plan(id).mode == "SPEED" }
+        screenshot("06-schedule-summary")
         click("本餐完整计划")
         screenshot("07-full-plan")
         description("返回")
@@ -238,6 +270,7 @@ class LayoutReworkStageTwoTest {
     @Test
     fun resumeWaitingAndFinishHistory() {
         isolated()
+        available(hasText("我的") and hasClickAction())
         val checkpoint = JSONObject(File(evidence, "checkpoint.json").readText())
         val id = checkpoint.getLong("mealId")
         assertEquals("COOKING", meal(id).str("status"))
@@ -277,9 +310,10 @@ class LayoutReworkStageTwoTest {
         available(hasContentDescription("备注") and hasText("演练后记录")).assertExists()
         click("保存菜品反馈")
         await { api("/history/$id").list("dishFeedback").any { it.str("notes") == "演练后记录" } }
+        screenshot("10-feedback")
         click("照片与营养")
-        available(hasText("当前连接未启用照片服务。")).assertExists()
-        screenshot("11-photos-unavailable")
+        available(hasText("从相册选择") and isEnabled()).assertExists()
+        screenshot("11-photos-available")
         File(evidence, "receipt.json").writeText(JSONObject().put("mealId", id).put("title", checkpoint.getString("title"))
             .put("purchases", checkpoint.getInt("purchases")).put("restoredWaits", runningWaits(restored))
             .put("finishedTasks", history.list("cooking").size).put("completionOperations", operations)

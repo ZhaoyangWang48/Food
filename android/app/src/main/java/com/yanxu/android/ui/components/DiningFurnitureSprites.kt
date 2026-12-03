@@ -46,10 +46,12 @@ internal object DiningFurnitureSprites {
                     context.assets.open(path).use { stream -> BitmapFactory.decodeStream(stream, null, options) }
                         ?.takeIf { it.width in 1..2048 && it.height in 1..2048 }
                         ?.let { key to subjectBounds(it).asImageBitmap() }
-                } catch (e: IOException) {
-                    Log.w("DiningFurniture", "Cannot load $key", e); null
-                } catch (e: IllegalArgumentException) {
-                    Log.w("DiningFurniture", "Invalid sprite $key", e); null
+                } catch (_: IOException) {
+                    Log.w("DiningFurniture", "Cannot load $key")
+                    null
+                } catch (_: IllegalArgumentException) {
+                    Log.w("DiningFurniture", "Invalid sprite $key")
+                    null
                 }
             }.toMap()
         }

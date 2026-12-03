@@ -22,8 +22,17 @@ import java.io.IOException
 
 /** Full image, nearest-neighbour sampling, transparent margin. Unknown keys never become paths. */
 @Composable fun PixelAsset(assetKey:String?,label:String,modifier:Modifier=Modifier,trimTransparent:Boolean=false,fallback:@Composable ()->Unit={Artwork(Art.Prep,Modifier.fillMaxSize())}) {
+    BundledArtwork(PixelAssetRegistry.path(assetKey), label, modifier, trimTransparent, fallback)
+}
+
+@Composable internal fun BundledArtwork(
+    path: String?,
+    label: String,
+    modifier: Modifier,
+    trimTransparent: Boolean = false,
+    fallback: @Composable () -> Unit,
+) {
     val context=LocalContext.current.applicationContext
-    val path=PixelAssetRegistry.path(assetKey)
     val cacheKey=path?.let { if(trimTransparent) "$it#subject" else it }
     val loaded by produceState<Pair<String,Bitmap>?>(initialValue=cacheKey?.let{p->PixelBitmapCache.get(p)?.let{p to it}},key1=cacheKey){
         value=path?.let{p->PixelBitmapCache.load(context,p,trimTransparent)?.let{cacheKey!! to it}}
@@ -51,7 +60,10 @@ private object PixelBitmapCache {
             val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
             context.assets.open(path).use{BitmapFactory.decodeStream(it,null,bounds)}
             if(bounds.outWidth !in 1..2048||bounds.outHeight !in 1..2048)return@withLock null
-            val options=BitmapFactory.Options().apply{inScaled=false;inPreferredConfig=Bitmap.Config.ARGB_8888}
+            val options = BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
             context.assets.open(path).use{BitmapFactory.decodeStream(it,null,options)}
                 ?.let { if(trimTransparent) visibleSubject(it) else it }?.also{cache.put(key,it)}
         }catch(_:IOException){null}catch(_:IllegalArgumentException){null}

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -26,61 +25,79 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yanxu.android.data.str
+import com.yanxu.android.data.PixelAssetRegistry
 import com.yanxu.android.theme.FarmColors
 import org.json.JSONObject
 
-private val panelShape = RoundedCornerShape(10.dp)
-private val buttonShape = CutCornerShape(5.dp)
+private val panelShape = RoundedCornerShape(16.dp)
+private val buttonShape = RoundedCornerShape(12.dp)
 
-/** The header owns the top inset so its wood continues behind the system status bar. */
+/** The header owns the top inset, while the page or its parent owns the controls along the bottom. */
 @Composable
 internal fun Modifier.farmScreenInsets(): Modifier = windowInsetsPadding(
     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
 )
 
-internal fun Modifier.honeyWood() = background(FarmColors.Honey).drawBehind {
-    val step = 5.dp.toPx()
-    val grain = FarmColors.HoneyEdge.copy(alpha = .24f)
-    for (row in 1..(size.height / step).toInt()) {
-        val y = row * step
-        val x = size.width * ((row * 7 % 13) / 20f)
-        val end = x + size.width * (.20f + (row % 4) * .035f)
-        drawLine(grain, Offset(x, y), Offset(end, y), 1.dp.toPx())
-        drawLine(Color.White.copy(alpha = .22f), Offset(end, y + 1.dp.toPx()),
-            Offset(size.width, y + 1.dp.toPx()), 1.dp.toPx())
-    }
-    drawLine(FarmColors.HoneyEdge, Offset(0f, size.height - .5.dp.toPx()),
-        Offset(size.width, size.height - .5.dp.toPx()), 1.dp.toPx())
+internal fun Modifier.honeyWood() = background(FarmColors.Shade)
+
+private fun Modifier.warmHeaderSurface() = background(FarmColors.Paper).drawBehind {
+    val thickness = .5.dp.toPx()
+    val y = size.height - thickness / 2
+    drawLine(FarmColors.Border, Offset(0f, y), Offset(size.width, y), thickness)
 }
 
 @Composable
-fun FarmHeader(title: String, onBack: (() -> Unit)? = null, decorate: Boolean = false) {
+fun FarmHeader(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    decorate: Boolean = false,
+    backLabel: String? = null,
+    backEnabled: Boolean = true,
+    titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
+) {
     Row(
-        Modifier.fillMaxWidth().honeyWood()
+        Modifier.fillMaxWidth().warmHeaderSurface()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-            .heightIn(min = 56.dp).padding(horizontal = 8.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).semantics { contentDescription = "返回" }) {
-                AppIcon(Glyph.Back, color = FarmColors.Ink)
+            val backColor = if (backEnabled) FarmColors.Ink else FarmColors.Quiet
+            if (backLabel == null) {
+                IconButton(onClick = onBack, enabled = backEnabled,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = "返回" }) {
+                    AppIcon(Glyph.Back, color = backColor)
+                }
+            } else {
+                TextButton(
+                    onClick = onBack, enabled = backEnabled,
+                    modifier = Modifier.widthIn(max = 168.dp).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                ) {
+                    AppIcon(Glyph.Back, Modifier.size(20.dp), backColor)
+                    Spacer(Modifier.width(4.dp))
+                    Text(backLabel, Modifier.weight(1f, fill = false), color = backColor,
+                        style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
         Text(
             title,
             Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = titleStyle,
+            maxLines = if (onBack != null && backLabel != null) 2 else 1, overflow = TextOverflow.Ellipsis,
             textAlign = if (onBack == null) TextAlign.Start else TextAlign.Center,
         )
         if (decorate) {
-            PixelAsset("ingredient.tomato", "", Modifier.size(48.dp), fallback = {})
-        } else if (onBack != null) {
+            PixelAsset("ingredient.tomato", "", Modifier.size(32.dp), fallback = {})
+        } else if (onBack != null && backLabel == null) {
             Spacer(Modifier.width(48.dp))
         }
     }
@@ -97,6 +114,7 @@ fun FarmOptionsDialog(title: String, close: () -> Unit, content: @Composable Col
 fun FarmPage(
     modifier: Modifier = Modifier,
     state: ScrollState = rememberScrollState(),
+    scrollable: Boolean = true,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -108,13 +126,16 @@ fun FarmPage(
         }
         Column(
             Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth()
-                .verticalScroll(state).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .then(if (scrollable) Modifier.verticalScroll(state) else Modifier)
+                .padding(horizontal = 16.dp, vertical = if (scrollable) 16.dp else 6.dp)
+                .then(if (footer == null) Modifier.navigationBarsPadding().imePadding() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )
         if (footer != null) {
-            HorizontalDivider(color = FarmColors.Border)
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            HorizontalDivider(thickness = .5.dp, color = FarmColors.Border)
+            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().background(FarmColors.Paper)
+                .navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 footer()
             }
         }
@@ -124,12 +145,13 @@ fun FarmPage(
 @Composable
 internal fun actionButtonTextStyle(primary: Boolean, large: Boolean = false) =
     MaterialTheme.typography.labelLarge.copy(
-        fontSize = (if (large) 28 else if (primary) 26 else 22).sp,
-        lineHeight = (if (large) 34 else if (primary) 32 else 28).sp,
+        fontSize = (if (large || primary) 16 else 15).sp,
+        lineHeight = 22.sp,
+        fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
     )
 
 @Composable
-internal fun compactActionTextStyle() = MaterialTheme.typography.labelLarge.copy(fontSize = 20.sp, lineHeight = 26.sp)
+internal fun compactActionTextStyle() = MaterialTheme.typography.labelLarge
 
 @Composable
 fun FarmButton(
@@ -149,11 +171,11 @@ fun FarmButton(
             CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
         } else if (icon != null) {
-            AppIcon(icon, Modifier.size(24.dp), ink)
+            AppIcon(icon, Modifier.size(20.dp), ink)
             Spacer(Modifier.width(8.dp))
         }
         Text(
-            if (busy) "正在提交" else text,
+            if (busy) "请稍候…" else text,
             modifier = Modifier.weight(1f, fill = false),
             style = actionButtonTextStyle(primary, large),
             color = if (enabled || busy) ink else FarmColors.Quiet,
@@ -167,7 +189,8 @@ fun FarmButton(
                 containerColor = FarmColors.Olive, disabledContainerColor = if (busy) FarmColors.Olive else FarmColors.Shade,
             ), content = content)
     } else {
-        OutlinedButton(onClick, size, enabled = enabled && !busy, shape = panelShape,
+        OutlinedButton(onClick, size, enabled = enabled && !busy, shape = buttonShape,
+            border = androidx.compose.foundation.BorderStroke(1.dp, FarmColors.Border),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), content = content)
     }
 }
@@ -210,7 +233,7 @@ fun FarmUnsavedDialog(
 fun FarmPanel(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    padding: androidx.compose.ui.unit.Dp = 12.dp,
+    padding: androidx.compose.ui.unit.Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -222,13 +245,47 @@ fun FarmPanel(
 }
 
 @Composable
+fun FarmTag(label: String, modifier: Modifier = Modifier, warm: Boolean = false) {
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp)).background(if (warm) FarmColors.AmberLight else FarmColors.Selected)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall,
+            color = if (warm) FarmColors.Ink else FarmColors.OliveDark)
+    }
+}
+
+@Composable
+fun FarmShortcut(
+    title: String,
+    icon: Glyph,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true,
+    titleStyle: TextStyle = MaterialTheme.typography.titleSmall,
+) {
+    FarmPanel(
+        modifier.clip(panelShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 78.dp),
+        padding = 12.dp,
+    ) {
+        AppIcon(icon, Modifier.size(20.dp), if (enabled) FarmColors.Olive else FarmColors.Quiet)
+        Text(title, style = titleStyle, color = if (enabled) FarmColors.Ink else FarmColors.Quiet)
+        if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+    }
+}
+
+@Composable
 fun FarmChoice(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FarmPanel(modifier.selectable(selected, role = Role.RadioButton, onClick = onClick), selected, padding = 0.dp) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.clip(shape).background(if (selected) FarmColors.Selected else FarmColors.Surface)
+        .border(1.dp, if (selected) FarmColors.Olive else FarmColors.Border, shape)
+        .selectable(selected, role = Role.RadioButton, onClick = onClick)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
             Text(text, style = compactActionTextStyle(), textAlign = TextAlign.Center,
                 color = if (selected) FarmColors.OliveDark else FarmColors.Ink)
@@ -237,7 +294,11 @@ fun FarmChoice(
 }
 
 @Composable
-fun FarmRow(title: String, icon: Glyph, onClick: () -> Unit, summary: String? = null, enabled: Boolean = true) {
+fun FarmRow(
+    title: String, icon: Glyph, onClick: () -> Unit, summary: String? = null,
+    enabled: Boolean = true, textAlign: TextAlign = TextAlign.Start,
+    titleStyle: TextStyle = MaterialTheme.typography.labelLarge,
+) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -246,12 +307,16 @@ fun FarmRow(title: String, icon: Glyph, onClick: () -> Unit, summary: String? = 
     ) {
         AppIcon(icon, Modifier.size(22.dp), FarmColors.Quiet)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = if (enabled) FarmColors.Ink else FarmColors.Quiet)
+            Text(title, Modifier.fillMaxWidth(), style = titleStyle,
+                textAlign = textAlign, color = if (enabled) FarmColors.Ink else FarmColors.Quiet)
             if (!summary.isNullOrBlank()) {
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+                Text(summary, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
+                    textAlign = textAlign, color = FarmColors.Quiet)
             }
         }
-        AppIcon(Glyph.Next, Modifier.size(16.dp), FarmColors.Quiet)
+        Box(Modifier.width(if (textAlign == TextAlign.Center) 22.dp else 16.dp), contentAlignment = Alignment.CenterEnd) {
+            AppIcon(Glyph.Next, Modifier.size(16.dp), FarmColors.Quiet)
+        }
     }
 }
 
@@ -291,8 +356,10 @@ fun FarmDishArt(assetKey: String?, name: String, modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun FarmIngredientArt(assetKey: String?, name: String, modifier: Modifier = Modifier) {
-    PixelAsset(assetKey, name, modifier) {
+fun FarmIngredientArt(assetKey: String?, name: String, modifier: Modifier = Modifier, decorative: Boolean = false,
+    trimTransparent: Boolean = false) {
+    val key = PixelAssetRegistry.ingredientKey(assetKey, name)
+    PixelAsset(key, if (decorative) "" else name, modifier, trimTransparent = trimTransparent) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             AppIcon(Glyph.Leaf, Modifier.size(24.dp), FarmColors.Quiet)
         }
@@ -342,7 +409,7 @@ fun FarmIngredientLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FarmIngredientArt(assetKey, "", Modifier.size(64.dp))
+        FarmIngredientArt(assetKey, name, Modifier.size(64.dp), decorative = true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = MaterialTheme.typography.titleLarge)
             if (!note.isNullOrBlank()) Text(note, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)

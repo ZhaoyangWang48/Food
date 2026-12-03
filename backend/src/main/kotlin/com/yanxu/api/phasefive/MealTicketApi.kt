@@ -1,5 +1,6 @@
 package com.yanxu.api.phasefive
 
+import com.yanxu.api.ops.WorkspaceRequestContext
 import com.yanxu.api.phasetwo.Conflict
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -30,26 +31,37 @@ class MealTicketController(private val service: MealTicketService) {
 
 @Service
 class MealTicketService(private val jdbc: JdbcTemplate, private val history: FeedbackService, private val json: JsonMapper) {
-    private val dishKeys = setOf("tomato_egg","steamed_bass","wintermelon_rib_soup","cucumber_wood_ear","mapo_tofu","roasted_pumpkin","white_rice","kung_pao_chicken").map { "dish.$it" }.toSet()
+    private val dishKey = Regex("dish\\.[a-z0-9_]{1,70}")
     private val avatarKeys = listOf("adult","child","elder").flatMap { age -> listOf("neutral","masculine","feminine").map { "avatar.$age.$it" } }.toSet() + "avatar.unknown.neutral"
-    fun get(mealId: Long): TicketView? = jdbc.query("SELECT revision,snapshot_json FROM meal_tickets WHERE meal_id=?", { r, _ -> TicketView(r.getLong(1),json.readValue(r.getString(2),TicketDocument::class.java)) },mealId).firstOrNull()
+    fun get(mealId: Long): TicketView? = jdbc.query(
+        """SELECT t.revision,t.snapshot_json FROM meal_tickets t
+            JOIN meals m ON m.id=t.meal_id WHERE t.meal_id=? AND m.workspace_id=?""",
+        { r, _ -> TicketView(r.getLong(1), json.readValue(r.getString(2), TicketDocument::class.java)) },
+        mealId, WorkspaceRequestContext.workspaceId(),
+    ).firstOrNull()
 
     @Transactional(readOnly=true)
     fun source(mealId: Long): TicketSource = get(mealId)?.document?.source ?: freshSource(mealId)
 
     private fun freshSource(mealId: Long): TicketSource {
         val h=history.detail(mealId)
-        val keys=jdbc.query("SELECT mi.id,r.asset_key FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id WHERE mi.meal_id=?",{r,_->r.getLong(1) to r.getString(2)},mealId).toMap()
+        val keys = jdbc.query(
+            """SELECT mi.id,r.asset_key FROM menu_items mi JOIN recipes r ON r.id=mi.recipe_id
+                WHERE mi.meal_id=? AND r.catalog_origin='BUILTIN'""",
+            { r, _ -> r.getLong(1) to r.getString(2) }, mealId,
+        ).toMap()
         return TicketSource(mealId,h.meal.title,h.meal.occasion,h.meal.serveAt?.toLocalDate()?.toString(),
             h.participants.filter{it.active}.map { TicketPerson(it.id,it.participantKey ?: "participant:${it.id}",it.displayName,it.avatarKey.takeIf{key->key in avatarKeys} ?: "avatar.unknown.neutral") },
-            h.menu.map { TicketDish(it.id,it.recipeId,it.recipeVersion,it.recipeName,keys[it.id]?.takeIf{key->key in dishKeys} ?: "dish.plate") })
+            h.menu.map { TicketDish(it.id,it.recipeId,it.recipeVersion,it.recipeName,keys[it.id]?.takeIf(dishKey::matches) ?: "dish.plate") })
     }
 
     @Transactional
     fun save(mealId: Long,input: TicketInput): TicketView {
         require(input.expectedRevision>=0) { "编辑版本不正确" }
         require(runCatching { UUID.fromString(input.requestId).toString()==input.requestId }.getOrDefault(false)) { "请求标识不正确" }
-        val state=jdbc.query("SELECT status FROM meals WHERE id=? FOR UPDATE",{r,_->r.getString(1)},mealId).firstOrNull() ?: throw NoSuchElementException("餐次不存在")
+        val state = jdbc.query("SELECT status FROM meals WHERE id=? AND workspace_id=? FOR UPDATE",
+            { r, _ -> r.getString(1) }, mealId, WorkspaceRequestContext.workspaceId())
+            .firstOrNull() ?: throw NoSuchElementException("聚餐不存在")
         require(state=="COMPLETED") { "只有已完成餐次可以制作饭票" }
         val hash=MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(input)).joinToString(""){"%02x".format(it)}
         val prior=jdbc.query("SELECT request_hash,response_json FROM meal_ticket_requests WHERE meal_id=? AND request_id=?",{r,_->r.getString(1) to r.getString(2)},mealId,input.requestId).firstOrNull()

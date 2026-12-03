@@ -100,14 +100,14 @@ class FeedbackService(private val jdbc: JdbcTemplate, private val meals: MealSer
             FoodSnapshot(rs.getLong(1), rs.getLong(2), rs.getBigDecimal(3), rs.getString(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8))
         }, mealId)
         val copiedFrom = jdbc.queryForObject("SELECT copied_from_meal_id FROM meals WHERE id=?", Long::class.java, mealId)
-        val collaboration = if (meal.cookingMode == "DUAL") {
-            val members = jdbc.query("""SELECT km.id,km.display_name,(SELECT COUNT(*) FROM kitchen_audit ka
+        val kitchenMembers = jdbc.query("""SELECT km.id,km.display_name,(SELECT COUNT(*) FROM kitchen_audit ka
                 WHERE ka.member_id=km.id AND ka.event_type='TASK_COMPLETED') FROM kitchen_members km
                 JOIN kitchen_sessions ks ON ks.id=km.session_id WHERE ks.meal_id=? ORDER BY km.id""",
-                { rs, _ -> CollaborationMemberSummary(rs.getLong(1), rs.getString(2), rs.getInt(3)) }, mealId)
+            { rs, _ -> CollaborationMemberSummary(rs.getLong(1), rs.getString(2), rs.getInt(3)) }, mealId)
+        val collaboration = kitchenMembers.takeIf { it.isNotEmpty() }?.let { members ->
             val accepted = jdbc.queryForObject("SELECT COUNT(*) FROM kitchen_handoffs h JOIN kitchen_sessions s ON s.id=h.session_id WHERE s.meal_id=? AND h.state='ACCEPTED'", Int::class.java, mealId) ?: 0
             CollaborationSummary(members, accepted)
-        } else null
+        }
         return HistoryView(meal, participants, menu, dishes, people, purchases, cooking, inventory, schedules, foodEntries, copiedFrom, jdbc.query("SELECT revision FROM meal_tickets WHERE meal_id=?", { r, _ -> r.getLong(1) }, mealId).firstOrNull(), collaboration)
     }
 

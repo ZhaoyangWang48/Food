@@ -107,9 +107,10 @@ class FarmhouseStageOneTest {
 
         click("新建聚餐")
         tapTag("meal-occasion-duo")
-        click("聚餐名称，具体时间，预算？")
-        fill("聚餐名称", title)
+        click("时间、预算与菜数")
+        fill("聚餐名称（可选）", title)
         Espresso.closeSoftKeyboard()
+        click("应用安排")
         click("调整人员")
         pickerChoice("people-profile-$first")
         pickerChoice("people-profile-$second")
@@ -136,7 +137,7 @@ class FarmhouseStageOneTest {
         assertEquals(4, original.map { it.str("participantKey") }.filter(String::isNotBlank).distinct().size)
         assertEquals("双人晚餐", created.str("occasion"))
         assertTrue(LocalDateTime.parse(created.str("serveAt")).isAfter(LocalDateTime.now()))
-        assertTrue(created.optInt("targetDishCount") in 1..12)
+        assertTrue(created.isNull("targetDishCount"))
         screenshot("04-home-four")
 
         click("全部聚餐")

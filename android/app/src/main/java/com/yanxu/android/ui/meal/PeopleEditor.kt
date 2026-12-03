@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
+import com.yanxu.android.theme.warmSheetProperties
 import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import org.json.JSONArray
@@ -57,11 +58,11 @@ private fun personDraftIssue(person: JSONObject): String? {
     val name = person.str("displayName")
     val age = person.str("ageGroup")
     return when {
-        name.isBlank() -> "请填写本餐人员的称呼。"
-        name.length > 80 -> "人员称呼最多 80 字，请编辑「$name」的称呼。"
-        age.isBlank() -> "请为「$name」选择年龄段，可选未指定。"
-        age.length > 32 -> "年龄描述最多 32 字，请编辑「$name」的年龄段。"
-        person.str("notes").length > 2000 -> "备注最多 2000 字，请缩短「$name」的备注。"
+        name.isBlank() -> "请填写本餐人员的称呼"
+        name.length > 80 -> "人员称呼最多 80 字，请编辑「$name」的称呼"
+        age.isBlank() -> "请为「$name」选择年龄段，可选未指定"
+        age.length > 32 -> "年龄描述最多 32 字，请编辑「$name」的年龄段"
+        person.str("notes").length > 2000 -> "备注最多 2000 字，请缩短「$name」的备注"
         else -> null
     }
 }
@@ -80,6 +81,8 @@ fun PeopleEditor(
     initiallyOpen: Boolean = false,
     editable: Boolean = true,
     sceneHeight: androidx.compose.ui.unit.Dp = 340.dp,
+    modifier: Modifier = Modifier,
+    fitSceneToSpace: Boolean = false,
 ) {
     var pickerJson by rememberSaveable { mutableStateOf(if (initiallyOpen) flow.savedJson() else null) }
     var pickerTarget by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -89,6 +92,7 @@ fun PeopleEditor(
     var editorJson by rememberSaveable { mutableStateOf<String?>(null) }
     var editorKey by rememberSaveable { mutableStateOf<String?>(null) }
     var undo by rememberSaveable { mutableStateOf<String?>(null) }
+    var rosterOpen by rememberSaveable { mutableStateOf(false) }
     val rows = remember(flow.people) { flow.people.map { JSONObject(it.snapshot) } }
 
     fun change(next: OrderedPeopleDraft) {
@@ -120,16 +124,26 @@ fun PeopleEditor(
         editorKey = null
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ArrangementDiningTable(rows, sceneHeight, ::openPerson, if (editable) ({ openPicker() }) else null)
-        if (editable) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { openPicker() }, modifier = Modifier.weight(1f).testTag("meal-people-picker")) {
-                    AppIcon(Glyph.People, Modifier.size(22.dp), FarmColors.Quiet)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (rows.isEmpty()) "选择用餐人员" else "${rows.size} 位 · 添加或调整",
-                        modifier = Modifier.weight(1f, fill = false), style = compactActionTextStyle())
+    val addPerson = if (editable) ({ openPicker() }) else null
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (fitSceneToSpace) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                if (maxHeight >= 170.dp) {
+                    ArrangementDiningTable(rows, maxHeight, ::openPerson, addPerson, fitHeight = true)
                 }
+            }
+        } else ArrangementDiningTable(rows, sceneHeight, ::openPerson, addPerson)
+        if (editable || fitSceneToSpace && rows.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (editable) {
+                    TextButton(onClick = { openPicker() }, modifier = Modifier.weight(1f).testTag("meal-people-picker")) {
+                        AppIcon(Glyph.People, Modifier.size(22.dp), FarmColors.Quiet)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (rows.isEmpty()) "选择用餐人员" else "${rows.size} 位 · 添加或调整",
+                            modifier = Modifier.weight(1f, fill = false), style = compactActionTextStyle())
+                    }
+                }
+                if (fitSceneToSpace && rows.isNotEmpty()) IconAction(Glyph.List, "查看本餐座位", { rosterOpen = true })
                 undo?.let { saved ->
                     TextButton(onClick = { onChange(peopleFlowFromJson(saved)); undo = null }) { Text("撤回") }
                 }
@@ -137,13 +151,24 @@ fun PeopleEditor(
         }
         if (editable && !keptSuggestion && suggestedPeople != null && suggestedPeople != rows.size) {
             FarmPanel(Modifier.fillMaxWidth()) {
-                Text("双人晚餐建议 $suggestedPeople 位，当前 ${rows.size} 位。", style = MaterialTheme.typography.bodyMedium)
+                Text("双人晚餐建议 $suggestedPeople 位，当前 ${rows.size} 位", style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (rows.isNotEmpty()) TextButton(onClick = { keptSuggestion = true }, modifier = Modifier.weight(1f)) {
                         Text("保留 ${rows.size} 位")
                     }
                     TextButton(onClick = { openPicker(suggestedPeople) }, modifier = Modifier.weight(1f)) { Text("调整人员") }
                 }
+            }
+        }
+    }
+
+    if (rosterOpen) PersonPanel("本餐座位", { rosterOpen = false }) {
+        FarmPage {
+            flow.people.forEach { person ->
+                FarmRow(JSONObject(person.snapshot).str("displayName"), Glyph.Person, {
+                    rosterOpen = false
+                    openPerson(person.key)
+                })
             }
         }
     }
@@ -261,7 +286,7 @@ private fun MealPeoplePicker(
     val people = remember(rows) { rows.associate { it.key to JSONObject(it.snapshot) } }
     val duplicateNames = people.values.groupingBy { it.str("displayName") }.eachCount()
     val fontScale = LocalDensity.current.fontScale
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = FarmColors.Paper) {
+    ModalBottomSheet(properties = warmSheetProperties, onDismissRequest = onDismiss, sheetState = sheet, containerColor = FarmColors.Paper) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             val columnCount = if (maxWidth < 310.dp || fontScale > 1.3f) 2 else 3
             Column(
@@ -275,14 +300,14 @@ private fun MealPeoplePicker(
                     }
                 }
                 if (target != null) {
-                    Text("请保留 $target 位，已选 ${draft.people.size} 位。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                    Text("请保留 $target 位，已选 ${draft.people.size} 位", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
                 }
                 if (adding && profilesLoading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 if (adding && profileError != null) Notice("人员档案暂不可用。$profileError", onReloadProfiles)
                 if (rows.isEmpty() && !profilesLoading && profileError == null) {
-                    Text("还没有可选档案，可以新增本餐人员。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                    Text("还没有可选档案，可以新增本餐人员", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columnCount),

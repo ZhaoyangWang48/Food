@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="68dp"
+    android:height="68dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- The lobed rim follows the silhouette of a begonia-shaped porcelain dish. -->
+    <path
+        android:fillColor="#263F32"
+        android:pathData="M48,3 C59,3 66,7 70,12 C80,12 85,17 85,26 C91,31 94,39 94,48 C94,57 91,65 85,70 C85,79 80,84 70,84 C65,90 58,93 48,93 C38,93 31,90 26,84 C16,84 11,79 11,70 C5,65 2,57 2,48 C2,39 5,31 11,26 C11,17 16,12 26,12 C30,7 37,3 48,3 Z" />
+    <group android:pivotX="48" android:pivotY="48" android:scaleX="0.9" android:scaleY="0.9">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#C9AD71"
+            android:strokeWidth="1.5"
+            android:pathData="M48,3 C59,3 66,7 70,12 C80,12 85,17 85,26 C91,31 94,39 94,48 C94,57 91,65 85,70 C85,79 80,84 70,84 C65,90 58,93 48,93 C38,93 31,90 26,84 C16,84 11,79 11,70 C5,65 2,57 2,48 C2,39 5,31 11,26 C11,17 16,12 26,12 C30,7 37,3 48,3 Z" />
+    </group>
+    <!-- A single stalk of rice rises from the bowl in place of steam. -->
+    <path
+        android:fillColor="#E4C687"
+        android:pathData="M42,50 C42,36 48,27 56,19 C51,27 45,37 44,50 Z M47,34 C40,32 40,24 41,21 C47,24 49,29 47,34 Z M50,29 C50,21 55,17 59,16 C60,21 57,26 50,29 Z M48,35 C50,28 58,28 63,29 C60,35 54,38 48,35 Z M44,42 C38,41 35,36 35,31 C41,32 45,36 44,42 Z M45,42 C49,36 55,37 59,38 C56,43 51,45 45,42 Z" />
+    <path
+        android:fillColor="#F7EED5"
+        android:pathData="M22,48 Q48,53 74,48 C72,59 62,67 52,69 L44,69 C34,67 24,59 22,48 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#49624A"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6"
+        android:pathData="M26,53 Q48,60 70,53 M32,56 Q36,62 41,64" />
+    <path
+        android:fillColor="#D8B572"
+        android:pathData="M39,70 Q48,72 57,70 L59,74 Q48,77 37,74 Z" />
+</vector>

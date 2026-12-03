@@ -26,10 +26,13 @@ class CarePresentationTest {
 
     @Test fun sameNamePeopleRemainSeparateWhileRepeatedCausesAreConsolidated() {
         val a = issue("a")
-        val groups = careCheckGroups(listOf(a, a, a.copy(source = "DIETARY_RESTRICTION", status = "MISSING"), issue("b")))
+        val missingDiet = a.copy(source = "DIETARY_RESTRICTION", status = "MISSING", severity = "INFO")
+        val groups = careCheckGroups(listOf(a, a, missingDiet, missingDiet.copy(source = "DISLIKE"),
+            issue("b"), missingDiet.copy(personKey = "only-empty")))
         assertEquals(listOf("a", "b"), groups.map { it.key })
-        assertEquals(1, groups.first().issues.size)
-        assertEquals("过敏待核对", careCheckSummary(groups.first().issues))
+        assertEquals(listOf(a, missingDiet), groups.first().issues)
+        assertEquals("过敏待核对 · 禁食未填写", careCheckSummary(groups.first().issues))
+        assertEquals("过敏待核对", careCheckSummary(groups.last().issues))
     }
 
     @Test fun dishCountsDistinguishHardRestrictionsFromOptionalTaste() {

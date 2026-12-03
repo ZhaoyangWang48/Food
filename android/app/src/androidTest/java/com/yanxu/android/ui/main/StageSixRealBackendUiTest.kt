@@ -9,7 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,12 +92,12 @@ class StageSixRealBackendUiTest {
             LocalApi.objectRequest("POST", "/profiles", profile(firstName, "花生", null, false))
             LocalApi.objectRequest("POST", "/profiles", profile(secondName, null, "猪肉", true))
         }
-        ui.setContent { Theme { MainScreen(vm = vm) } }
+        ui.setContent { FarmhouseTheme { MainScreen(vm = vm) } }
         ui.waitUntil(30000) { !vm.state.loading }
         screenshot("00-home")
         if (ui.onAllNodes(hasContentDescription("首页快捷入口")).fetchSemanticsNodes().isNotEmpty()) description("首页快捷入口")
         click("新建聚餐")
-        input("聚餐名称", title)
+        input("聚餐名称（可选）", title)
         val defaultOccasion = api("/preferences").str("defaultOccasion").ifBlank { "家庭聚餐" }
         click(if (defaultOccasion in listOf("家庭聚餐", "双人晚餐", "周末家宴", "朋友聚餐", "生日", "春节团圆", "中秋聚餐", "自带菜聚会", "商务宴请")) defaultOccasion else "自定义")
         click("双人晚餐")
@@ -173,7 +173,7 @@ class StageSixRealBackendUiTest {
             ui.waitUntil(20000) { runBlocking { vm.repository.shopping(id) }.lines.none { it.id == line.id } }
         }
         ui.waitUntil(30000) { vm.state.meal?.status == "READY" }
-        click("已买到"); screenshot("10-purchases-persisted"); click("待购买")
+        click("已购买"); screenshot("10-purchases-persisted"); click("待购买")
         click("食材备齐，制定排程"); click("生成排程提案")
         click("确认采用")
         // The dialog is the later matching confirm button, not the underlying proposal.

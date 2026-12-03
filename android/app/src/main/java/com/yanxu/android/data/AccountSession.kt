@@ -43,8 +43,8 @@ internal class AccountApi(private val endpoint: String = ApiEndpoint.restBaseUrl
     }
 
     private fun readAccount(account: JSONObject): SignedInAccount {
-        if (account.getString("role") != "USER") throw ApiException(403, "请使用普通账号登录宴序。")
-        if (account.getString("status") != "ACTIVE") throw ApiException(401, "账号暂不可用。")
+        if (account.getString("role") != "USER") throw ApiException(403, "请使用普通账号登录宴序")
+        if (account.getString("status") != "ACTIVE") throw ApiException(401, "账号暂不可用")
         return SignedInAccount(account.getLong("id"), account.getString("username"))
     }
 
@@ -55,21 +55,27 @@ internal class AccountApi(private val endpoint: String = ApiEndpoint.restBaseUrl
             val request = Request.Builder().url(endpoint + "/accounts" + path).method(method, payload)
                 .header("Accept", "application/json")
             token?.let { request.header("Authorization", "Bearer " + it) }
-            client.newCall(request.build()).execute().use { response ->
-                val text = response.body.string()
-                if (!response.isSuccessful) {
-                    val message = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
-                    val fallback = when (response.code) {
-                        401 -> if (path == "/login") "账号或密码错误。" else "登录已失效，请重新登录。"
-                        409 -> "这个账号名已被使用。"
-                        403 -> "当前地址不允许登录，请检查连接设置。"
-                        429 -> "尝试次数过多，请稍后再试。"
-                        else -> "暂时无法登录，请稍后再试。"
-                    }
-                    throw ApiException(response.code, message.ifBlank { fallback })
-                }
-                if (text.isBlank()) JSONObject() else JSONObject(text)
+            val call = request.build()
+            recoverInterruptedRead(method, { client.connectionPool.evictAll() }) {
+                readResponse(call, path)
             }
+        }
+
+    private fun readResponse(request: Request, path: String): JSONObject =
+        client.newCall(request).execute().use { response ->
+            val text = response.body.string()
+            if (!response.isSuccessful) {
+                val message = serverErrorMessage(text)
+                val fallback = when (response.code) {
+                    401 -> if (path == "/login") "账号或密码错误" else "登录已失效，请重新登录"
+                    409 -> "这个账号名已被使用"
+                    403 -> "当前地址不允许登录，请检查连接设置"
+                    429 -> "尝试次数过多，请稍后再试"
+                    else -> "暂时无法登录，请稍后再试"
+                }
+                throw ApiException(response.code, message.ifBlank { fallback })
+            }
+            if (text.isBlank()) JSONObject() else JSONObject(text)
         }
 
     private companion object {

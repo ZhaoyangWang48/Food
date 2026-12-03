@@ -2,16 +2,18 @@ package com.yanxu.android.ui.records
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -26,11 +28,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.FarmButton
 import com.yanxu.android.ui.components.Glyph
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -49,6 +53,8 @@ internal fun MealCameraCapture(
     var awaitingCamera by rememberSaveable { mutableStateOf(false) }
     var launchError by rememberSaveable { mutableStateOf<String?>(null) }
     var attemptedUpload by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val preview = if (awaitingCamera) null else captureName
     val uploadUri = preview?.let { captureUri(context, File(directory, "upload-$it")) }
     val bitmapState = remember(preview) { mutableStateOf<Bitmap?>(null) }
@@ -68,10 +74,37 @@ internal fun MealCameraCapture(
 
     val contract = remember { object : ActivityResultContracts.TakePicture() {
         override fun createIntent(context: Context, input: Uri) =
-            super.createIntent(context, input).setClass(context, MealCaptureActivity::class.java)
+            super.createIntent(context, input)
+                .setAction(null) // The private capture screen requests camera permission after opening.
+                .setClass(context, MealCaptureActivity::class.java)
     } }
     val camera = rememberLauncherForActivityResult(contract) { taken ->
         if (taken) awaitingCamera = false else discard()
+    }
+    val gallery = rememberLauncherForActivityResult(remember { LocalImagePicker() }) { uri ->
+        if (uri != null) {
+            launchError = null
+            importing = true
+            scope.launch {
+                var draft: File? = null
+                try {
+                    captureName = withContext(Dispatchers.IO) {
+                        directory.mkdirs()
+                        val file = File.createTempFile("capture-", ".jpg", directory)
+                        draft = file
+                        context.copySelectedImage(uri, Uri.fromFile(file))
+                        file.name
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    launchError = "无法读取所选照片，请换一张小于 32 MB 的图片"
+                } finally {
+                    if (captureName == null) draft?.delete()
+                    importing = false
+                }
+            }
+        }
     }
     fun takePhoto() {
         launchError = null
@@ -86,10 +119,10 @@ internal fun MealCameraCapture(
             camera.launch(captureUri(context, file))
         } catch (_: ActivityNotFoundException) {
             discard()
-            launchError = if (appearanceMode) "此设备没有可用的相机应用。" else "此设备没有可用的相机应用，可以从相册选择照片。"
+            launchError = if (appearanceMode) "此设备没有可用的相机应用" else "此设备没有可用的相机应用，可以从相册选择照片"
         } catch (_: Exception) {
             discard()
-            launchError = if (appearanceMode) "无法打开相机，请重试。" else "无法打开相机，可以重试或从相册选择照片。"
+            launchError = if (appearanceMode) "无法打开相机，请重试" else "无法打开相机，可以重试或从相册选择照片"
         }
     }
 
@@ -109,17 +142,43 @@ internal fun MealCameraCapture(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            previewError.value = "无法读取这张照片，请重新拍摄。"
+            previewError.value = "无法读取这张照片，请重新拍摄"
         }
     }
 
-    FarmButton(if (appearanceMode) "拍照看品相" else "拍照", onClick = ::takePhoto, enabled = enabled && !busy && captureName == null, icon = Glyph.Camera)
-    launchError?.let { Text(it) }
+    val canChoosePhoto = enabled && !busy && !importing && captureName == null
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (appearanceMode) {
+            FarmButton("拍照看品相", onClick = ::takePhoto, enabled = canChoosePhoto, icon = Glyph.Camera)
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FarmButton("拍照", ::takePhoto, Modifier.weight(1f), enabled = canChoosePhoto, icon = Glyph.Camera)
+                FarmButton(
+                    if (importing) "准备照片…" else "从相册选择",
+                    modifier = Modifier.weight(1f),
+                    primary = false,
+                    enabled = canChoosePhoto,
+                    icon = Glyph.Photo,
+                    onClick = {
+                        launchError = null
+                        try {
+                            gallery.launch(arrayOf("image/*"))
+                        } catch (_: ActivityNotFoundException) {
+                            launchError = "这台设备暂时无法打开相册，可以试试直接拍照"
+                        }
+                    },
+                )
+            }
+        }
+        launchError?.let { Text(it) }
+    }
 
     if (preview != null) {
         val bitmap = bitmapState.value
         AlertDialog(
             onDismissRequest = { if (!busy && (bitmap != null || previewError.value != null)) discard() },
+            containerColor = FarmColors.Surface,
+            tonalElevation = 0.dp,
             title = { Text("照片预览") },
             text = {
                 Column(
@@ -127,14 +186,14 @@ internal fun MealCameraCapture(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (bitmap != null) {
-                        Image(bitmap.asImageBitmap(), "待上传的拍摄照片", Modifier.fillMaxWidth().heightIn(max = 260.dp))
-                        Text(if (appearanceMode) "点「开始 AI 分析」后，压缩照片会经宴序发送给视觉模型。照片不会加入餐后相册。" else "确认后上传至当前连接的服务，上传后可选择分析照片。")
+                        Image(bitmap.asImageBitmap(), "待上传的照片", Modifier.fillMaxWidth().heightIn(max = 260.dp))
+                        Text(if (appearanceMode) "点「开始 AI 分析」后，压缩照片会经宴序发送给视觉模型，照片不会加入餐后相册" else "确认后将照片保存到宴序，识图需要另行选择")
                     } else {
                         Text(previewError.value ?: "正在准备照片…")
                     }
                     if (attemptedUpload && uploadError != null) {
                         Text(uploadError)
-                        if (!appearanceMode) Text("如果上传结果不确定，请放弃预览并刷新照片记录后再试。")
+                        if (!appearanceMode) Text("可返回照片记录查看是否已上传")
                     }
                 }
             },
@@ -155,55 +214,67 @@ internal fun MealCameraCapture(
 private fun captureUri(context: Context, file: File): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.meal-captures", file)
 
+internal fun Context.copySelectedImage(source: Uri, destination: Uri) {
+    requireNotNull(contentResolver.openInputStream(source)).use { input ->
+        requireNotNull(contentResolver.openOutputStream(destination, "wt")).use { output ->
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= 32 * 1024 * 1024)
+                output.write(buffer, 0, count)
+            }
+            require(total > 0)
+        }
+    }
+}
+
+internal class LocalImagePicker : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+}
+
 private val captureFileLock = Any()
 
-private fun prepareCapture(source: File, destination: File): Bitmap {
+internal fun prepareCapture(source: File, destination: File): Bitmap {
     if (destination.isFile) return requireNotNull(BitmapFactory.decodeFile(destination.path))
-    val maxSide = 1600
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(source.path, bounds)
-    val longest = maxOf(bounds.outWidth, bounds.outHeight)
-    require(longest > 0)
-    var sample = 1
-    while (longest / (sample * 2) >= maxSide) sample *= 2
-    val bitmap = requireNotNull(BitmapFactory.decodeFile(source.path, BitmapFactory.Options().apply {
-        inSampleSize = sample
-    }))
-    val orientation = ExifInterface(source.path).getAttributeInt(
-        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
-    )
-    val rotation = when (orientation) {
-        ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSVERSE -> 90f
-        ExifInterface.ORIENTATION_ROTATE_180, ExifInterface.ORIENTATION_FLIP_VERTICAL -> 180f
-        ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSPOSE -> 270f
-        else -> 0f
-    }
-    val mirrored = orientation in setOf(
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL, ExifInterface.ORIENTATION_FLIP_VERTICAL,
-        ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface.ORIENTATION_TRANSVERSE
-    )
-    val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
-    val matrix = Matrix().apply {
-        setScale(if (mirrored) -scale else scale, scale)
-        postRotate(rotation)
-    }
-    val prepared = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    if (prepared !== bitmap) bitmap.recycle()
     val staging = File.createTempFile("encoding-", ".jpg", destination.parentFile)
     try {
-        for (quality in listOf(85, 70, 55, 40)) {
-            staging.outputStream().use { require(prepared.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
-            if (staging.length() <= 2 * 1024 * 1024) break
+        var prepared = if (Build.VERSION.SDK_INT >= 28) {
+            decodeMealPhoto(ImageDecoder.createSource(source), 1600)
+        } else {
+            decodeLegacyMealPhoto(1600, source::inputStream)
         }
-        require(staging.length() <= 2 * 1024 * 1024) { "照片超过 2 MB，请重新拍摄。" }
-        synchronized(captureFileLock) {
-            require(source.isFile)
-            if (!destination.isFile) require(staging.renameTo(destination))
+        try {
+            // Android 14+ can retain an HDR gain map even on an sRGB base bitmap.
+            if (Build.VERSION.SDK_INT >= 34 && prepared.hasGainmap()) prepared.gainmap = null
+            var quality = 85
+            while (true) {
+                staging.outputStream().use { check(prepared.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
+                if (staging.length() <= 2L * 1024 * 1024) break
+                if (quality > 40) quality -= 15
+                else {
+                    val smaller = Bitmap.createScaledBitmap(prepared, maxOf(1, prepared.width / 2), maxOf(1, prepared.height / 2), true)
+                    check(smaller !== prepared)
+                    prepared.recycle()
+                    prepared = smaller
+                    quality = 85
+                }
+            }
+            synchronized(captureFileLock) {
+                require(source.isFile)
+                if (!destination.isFile) require(staging.renameTo(destination))
+            }
+            return prepared
+        } catch (failure: Throwable) {
+            prepared.recycle()
+            throw failure
         }
     } finally {
         staging.delete()
     }
-    return prepared
 }
 
 class MealCaptureProvider : FileProvider()

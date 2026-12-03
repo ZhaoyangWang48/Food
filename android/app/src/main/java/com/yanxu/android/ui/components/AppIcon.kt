@@ -8,11 +8,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.dp
-import com.yanxu.android.theme.FoodColors
 import com.yanxu.android.theme.FarmColors
-import com.yanxu.android.theme.LocalFarmhouse
-enum class Glyph{Home,Book,Person,People,Chef,Settings,Back,Next,Arrow,Clock,Basket,List,Refresh,Leaf,Plus,Check,Camera,Info,Kitchen,Edit,Close,Search,Box,Protein,Tomato}
-@Composable fun AppIcon(icon:Glyph,modifier:Modifier=Modifier.size(24.dp),color:Color=if(LocalFarmhouse.current)FarmColors.Quiet else FoodColors.Secondary){Canvas(modifier){val factor=size.width/24f;scale(factor,factor,pivot=Offset.Zero){
+enum class Glyph{Home,Book,Person,People,Chef,Settings,Back,Next,Arrow,Clock,Basket,List,Refresh,Leaf,Plus,Check,Camera,Photo,Share,Info,Kitchen,Edit,Close,Search,Box,Protein,Tomato,Eye,EyeOff}
+@Composable fun AppIcon(icon:Glyph,modifier:Modifier=Modifier.size(24.dp),color:Color=FarmColors.Quiet){Canvas(modifier){val factor=size.width/24f;scale(factor,factor,pivot=Offset.Zero){
     val s=Stroke(1.8f,cap=StrokeCap.Round,join=StrokeJoin.Round)
     fun line(a:Float,b:Float,c:Float,d:Float)=drawLine(color,Offset(a,b),Offset(c,d),1.8f,StrokeCap.Round)
     fun path(vararg p:Float){drawPath(Path().apply{moveTo(p[0],p[1]);for(i in 2 until p.size step 2)lineTo(p[i],p[i+1])},color,style=s)}
@@ -36,11 +34,28 @@ enum class Glyph{Home,Book,Person,People,Chef,Settings,Back,Next,Arrow,Clock,Bas
         Glyph.Plus->{line(12f,3f,12f,21f);line(3f,12f,21f,12f)}
         Glyph.Check->path(3f,12f,9f,18f,21f,5f)
         Glyph.Camera->{path(2f,7f,7f,7f,9f,3f,15f,3f,17f,7f,22f,7f,22f,21f,2f,21f,2f,7f);circle(12f,13f,4f)}
+        Glyph.Photo->{
+            drawRoundRect(color,Offset(2.5f,3.5f),Size(19f,17f),androidx.compose.ui.geometry.CornerRadius(3f),style=s)
+            circle(8f,9f,1.5f)
+            path(4f,18f,9f,13f,12f,16f,16f,11f,21f,16f)
+        }
+        Glyph.Share->{
+            circle(5f,12f,2.5f);circle(18f,5f,2.5f);circle(18f,19f,2.5f)
+            line(7.4f,10.8f,15.7f,6.2f);line(7.4f,13.2f,15.7f,17.8f)
+        }
         Glyph.Info->{circle(12f,12f,10f);line(12f,10f,12f,17f);circle(12f,6f,.5f)}
         Glyph.Kitchen->{path(2f,7f,22f,7f,22f,22f,2f,22f,2f,7f);circle(7f,4f,2f);circle(17f,4f,2f);path(5f,12f,19f,12f,19f,19f,5f,19f,5f,12f)}
         Glyph.Edit->path(3f,21f,4f,15f,17f,2f,22f,7f,9f,20f,3f,21f)
         Glyph.Close->{line(5f,5f,19f,19f);line(19f,5f,5f,19f)}
         Glyph.Search->{circle(10f,10f,7f);line(15f,15f,22f,22f)}
         Glyph.Box->{path(2f,7f,12f,2f,22f,7f,22f,19f,12f,23f,2f,19f,2f,7f,12f,12f,22f,7f);line(12f,12f,12f,23f)}
+        Glyph.Eye,Glyph.EyeOff->{
+            drawPath(Path().apply {
+                moveTo(2f, 12f); cubicTo(7f, 4f, 17f, 4f, 22f, 12f)
+                cubicTo(17f, 20f, 7f, 20f, 2f, 12f)
+            }, color, style = s)
+            circle(12f, 12f, 2.7f)
+            if (icon == Glyph.EyeOff) line(3f, 3f, 21f, 21f)
+        }
     }
 }}}

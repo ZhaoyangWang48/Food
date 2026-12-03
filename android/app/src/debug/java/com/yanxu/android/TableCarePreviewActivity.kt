@@ -1,10 +1,10 @@
 package com.yanxu.android
 
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.PixelAsset
 import com.yanxu.android.ui.components.drawPixelDiningChair
 import com.yanxu.android.ui.components.drawPixelDiningTable
@@ -35,11 +35,11 @@ import com.yanxu.android.ui.components.drawPixelDiningTable
 class TableCarePreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        useWarmSystemBars()
         val initialState = intent.getStringExtra("state") ?: "default"
         val initialScale = intent.getFloatExtra("fontScale", 1f)
         val reduceMotion = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        setContent { Theme {
+        setContent { FarmhouseTheme {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, initialScale)) {
                 TableCareStoryboard(initialState, reduceMotion, ::finish)

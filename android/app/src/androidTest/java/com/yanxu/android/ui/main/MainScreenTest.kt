@@ -36,7 +36,7 @@ class MainScreenTest {
         vm.preferences(reduce=true,touch=false)
     }
     @After fun cleanup(){ui.runOnUiThread{store.clear()}}
-    private fun launch(){restore.setContent{Theme{MainScreen(vm=vm)}};ui.waitUntil(15000){!vm.state.loading}}
+    private fun launch(){restore.setContent{FarmhouseTheme{MainScreen(vm=vm)}};ui.waitUntil(15000){!vm.state.loading}}
 
     @Test fun onlyThreeRootDestinationsAndDetailsHaveBack(){
         launch()
@@ -68,7 +68,7 @@ class MainScreenTest {
 
     @Test fun zeroTimerAtDoubleFontIsReadableAndStillRequiresInspection(){
         val task=CookingTask(98,"验证等待",1,"等待结束后检查",60,0,false,"电饭煲","","RUNNING",0,"",0,60)
-        ui.setContent{Theme{CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,2f),LocalHaptics provides false){Column{TaskTimer(task,SystemClock.elapsedRealtime(),large=true)}}}}
+        ui.setContent{FarmhouseTheme{CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,2f),LocalHaptics provides false){Column{TaskTimer(task,SystemClock.elapsedRealtime(),large=true)}}}}
         ui.onNodeWithText("00:00").assertIsDisplayed()
         ui.onNodeWithText("到时检查 · 以完成判断为准").assertIsDisplayed()
         Assert.assertEquals("RUNNING",task.state)
@@ -77,7 +77,7 @@ class MainScreenTest {
     @Test fun parallelWaitNeedsAnExplicitCompletionEvenAtZero(){
         val task=CookingTask(99,"米饭",1,"米饭焖煮等待",60,0,false,"电饭煲","","RUNNING",60,"",0,60)
         var requests=0
-        ui.setContent{Theme{CompositionLocalProvider(LocalHaptics provides false){Column{ParallelTaskRow(CookingAction(task,"CHECK","检查后完成",true),SystemClock.elapsedRealtime(),false){requests++}}}}}
+        ui.setContent{FarmhouseTheme{CompositionLocalProvider(LocalHaptics provides false){Column{ParallelTaskRow(CookingAction(task,"CHECK","检查后完成",true),SystemClock.elapsedRealtime(),false){requests++}}}}}
         ui.onNodeWithText("米饭").assertIsDisplayed()
         ui.onNodeWithText("到时检查").assertIsDisplayed()
         ui.runOnIdle{Assert.assertEquals(0,requests);Assert.assertEquals("RUNNING",task.state)}

@@ -47,10 +47,10 @@ fun CatalogGroup(food: Boolean, includeRecipes: Boolean = true, navigate: (Strin
 }
 
 @Composable
-fun CatalogScreen(page: String, vm: FoodViewModel) {
+fun CatalogScreen(page: String, vm: FoodViewModel, onKitchenSaved: () -> Unit = {}) {
     when (page) {
         "profiles" -> ProfileScreen(vm)
-        "kitchen" -> KitchenCatalog(vm)
+        "kitchen" -> KitchenCatalog(vm, onKitchenSaved)
         "ingredients" -> IngredientCatalog(vm)
         "inventory" -> InventoryCatalog(vm)
     }
@@ -66,7 +66,7 @@ private val devices = listOf(
 )
 
 @Composable
-private fun KitchenCatalog(vm: FoodViewModel) {
+private fun KitchenCatalog(vm: FoodViewModel, onSaved: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val load = catalogLoad("/kitchens", refresh)
     var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,7 +87,7 @@ private fun KitchenCatalog(vm: FoodViewModel) {
 
     fun save() {
         val original = draftJson ?: if (canCreate) data.toString() else return
-        vm.action("厨房配置已保存", onSuccess = { draftJson = null; refresh++ }) {
+        vm.action("厨房配置已保存", onSuccess = { draftJson = null; refresh++; onSaved() }) {
             val body = JSONObject(original)
             require(body.str("name").isNotBlank()) { "请填写厨房名称" }
             devices.forEach { body.put(it.field, body.optInt(it.field)) }
@@ -131,7 +131,7 @@ private fun KitchenCatalog(vm: FoodViewModel) {
             if (dirty && !vm.state.submitting) FarmRow("放弃未保存的修改", Glyph.Close, { discard = true })
         }
     }
-    if (discard) ConfirmDialog("放弃本次编辑？", "已保存的厨房配置会保留。", "放弃修改",
+    if (discard) ConfirmDialog("放弃本次编辑？", "已保存的厨房配置会保留", "放弃修改",
         onDismiss = { discard = false }, onConfirm = { discard = false; draftJson = null; refresh++ })
 }
 
@@ -199,7 +199,7 @@ private fun IngredientCatalog(vm: FoodViewModel) {
             CatalogCategories(categories, category, { category = it })
             if (load.loading) BusyState()
             val visible = load.rows.orEmpty().filter { (category.isBlank() || it.str("category") == category) && ingredientMatches(it, query) }
-            if (load.rows != null && visible.isEmpty()) Text("暂无匹配食材。", color = FarmColors.Quiet)
+            if (load.rows != null && visible.isEmpty()) Text("暂无匹配食材", color = FarmColors.Quiet)
             visible.forEach { ingredient ->
                 key(ingredient.getLong("id")) {
                     FarmIngredientLine(ingredient.str("name"), ingredient.str("assetKey"), ingredient.str("baseUnit"),
@@ -213,7 +213,7 @@ private fun IngredientCatalog(vm: FoodViewModel) {
         val label = ingredient.str("name")
         PersonPanel(label, { selectedId = null }) {
             FarmPage {
-                CatalogIngredientHero(ingredient.str("assetKey"), label, Modifier.fillMaxWidth().height(210.dp))
+                FarmIngredientArt(ingredient.str("assetKey"), label, Modifier.fillMaxWidth().height(210.dp), trimTransparent = true)
                 FarmPanel(Modifier.fillMaxWidth()) {
                     Text("分类 · ${ingredient.str("category")}", style = MaterialTheme.typography.titleMedium)
                     Text("基础单位 · ${ingredient.str("baseUnit")}")
@@ -223,7 +223,7 @@ private fun IngredientCatalog(vm: FoodViewModel) {
             }
         }
     }
-    if (discard) ConfirmDialog("放弃新增食材？", "本次填写会清除。", "放弃修改",
+    if (discard) ConfirmDialog("放弃新增食材？", "本次填写会清除", "放弃修改",
         onDismiss = { discard = false }, onConfirm = { discard = false; closeEditor() })
 }
 
@@ -294,7 +294,7 @@ private fun InventoryCatalog(vm: FoodViewModel) {
             val visible = load.rows.orEmpty().filter {
                 (category.isBlank() || it.str("category") == category) && it.str("ingredientName").contains(query.trim(), ignoreCase = true)
             }
-            if (load.rows != null && visible.isEmpty()) Text("暂无匹配食材。", color = FarmColors.Quiet)
+            if (load.rows != null && visible.isEmpty()) Text("暂无匹配食材", color = FarmColors.Quiet)
             visible.forEach { item ->
                 key(item.getLong("ingredientId")) {
                     FarmIngredientLine(item.str("ingredientName"), item.str("assetKey"),
@@ -312,7 +312,8 @@ private fun InventoryCatalog(vm: FoodViewModel) {
             val enabled = !vm.state.submitting && submittedJson == null
             FarmRow("返回库存", Glyph.Back, { if (!vm.state.submitting) { if (dirty) discard = true else closeEditor() } })
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CatalogIngredientHero(selected.str("assetKey"), selected.str("ingredientName"), Modifier.fillMaxWidth().height(160.dp))
+                FarmIngredientArt(selected.str("assetKey"), selected.str("ingredientName"), Modifier.fillMaxWidth().height(160.dp),
+                    trimTransparent = true)
                 Text(selected.str("ingredientName"), style = MaterialTheme.typography.headlineSmall)
                 Text("当前 ${numberText(selected.str("quantity"))} $unit", style = MaterialTheme.typography.bodyLarge, color = FarmColors.Quiet)
             }
@@ -322,10 +323,10 @@ private fun InventoryCatalog(vm: FoodViewModel) {
             }
             InputField("调整数量（$unit）", delta, { delta = it }, numeric = true, enabled = enabled)
             InputField("调整原因", reason, { reason = it }, enabled = enabled)
-            if (delta.isNotBlank() && quantity == null) Text("请输入大于零、最多三位小数的数量。", color = FarmColors.Quiet)
+            if (delta.isNotBlank() && quantity == null) Text("请输入大于零、最多三位小数的数量", color = FarmColors.Quiet)
             if (result != null) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("更新后 ${numberText(result.toPlainString())} $unit", style = MaterialTheme.typography.titleLarge, color = FarmColors.OliveDark)
-                if (result < BigDecimal.ZERO) Text("减少数量超过调整前库存。", color = MaterialTheme.colorScheme.error)
+                if (result < BigDecimal.ZERO) Text("减少数量超过调整前库存", color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -336,7 +337,7 @@ private fun InventoryCatalog(vm: FoodViewModel) {
     )
     if (discard) ConfirmDialog(
         "返回库存？",
-        if (submittedJson == null) "本次未提交的填写会清除。" else "返回后将重新读取库存，请核实本次调整结果。",
+        if (submittedJson == null) "本次未提交的填写会清除" else "返回后将重新读取库存，请核实本次调整结果",
         "返回库存", onDismiss = { discard = false }, onConfirm = { discard = false; closeEditor(); refresh++ },
     )
 }
@@ -350,12 +351,6 @@ private fun CatalogCategories(categories: List<String>, category: String, onSele
     }
 }
 
-@Composable
-private fun CatalogIngredientHero(assetKey: String?, name: String, modifier: Modifier) {
-    PixelAsset(assetKey, name, modifier, trimTransparent = true) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppIcon(Glyph.Leaf, Modifier.size(64.dp), FarmColors.Quiet) }
-    }
-}
 
 private data class CatalogLoad(val rows: List<JSONObject>? = null, val loading: Boolean = true, val error: String? = null)
 

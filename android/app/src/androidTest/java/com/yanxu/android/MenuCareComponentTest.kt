@@ -5,7 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.yanxu.android.theme.LocalReduceMotion
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.meal.MenuCareScreen
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,7 +45,7 @@ class MenuCareComponentTest {
         var pending by mutableStateOf(false)
         val writes=mutableListOf<String>()
         var retries=0
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){
             MenuCareScreen("组件测试",3,9,1,2,true,false,pending,null,
                 onTurn={action,_,_->writes+=action;pending=true},onRetryPending={retries++},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={response()})
         }}}
@@ -55,6 +55,11 @@ class MenuCareComponentTest {
         ready(hasTestTag("care-related-11")).assertExists()
         ready(hasTestTag("care-dish-11")).performClick()
         // The same-name participants keep distinct keys. Both causes are visible before expanding sources.
+        listOf("a", "b").forEachIndexed { seat, key ->
+            val group = hasAnyAncestor(hasTestTag("care-issue-person-$key"))
+            ready(hasText("同名客人") and group).assertIsDisplayed()
+            ready(hasText("本餐座位 ${seat + 1}") and group).assertIsDisplayed()
+        }
         ready(hasText("涉及禁食") and hasAnyAncestor(hasTestTag("care-issue-a-11"))).assertExists()
         ready(hasText("过敏“花生” · 配方含花生") and hasAnyAncestor(hasTestTag("care-issue-a-11"))).assertExists()
         ready(hasText("饮食偏好 · 可保留") and hasAnyAncestor(hasTestTag("care-issue-b-11"))).assertExists()
@@ -80,9 +85,10 @@ class MenuCareComponentTest {
         var returned=false
         val queries=mutableListOf<Pair<Long,String>>()
         val writes=mutableListOf<String>()
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){
             MenuCareScreen("组件测试",3,9,parentVersion,2,true,false,false,null,
-                onTurn={action,_,_->writes+=action;if(action=="REPLACE"){serverVersion=2;parentVersion=2}},onRetryPending={},onRefresh={},onBack={returned=true},onEditPeople={},onEditMenu={},
+                onTurn={action,_,_->writes+=action;if(action=="REPLACE"){serverVersion=2;parentVersion=2}},onRetryPending={},onRefresh={},onBack={fail("菜单回顾应使用自己的导航入口")},onEditPeople={},onEditMenu={},
+                onReviewMenu={returned=true},
                 loadPreview={path->queries+=serverVersion to path;response(serverVersion)})
         }}}
         ready(hasTestTag("care-dish-11")).performClick()
@@ -92,7 +98,7 @@ class MenuCareComponentTest {
         ready(hasTestTag("care-dish-12")).assertExists()
         ready(hasText("撤销上次替换") and hasClickAction()).assertIsEnabled()
         ui.runOnIdle{assertFalse(queries.any{it.first==2L&&it.second.contains("recipeId=11")});assertEquals("/meals/3/menu-sessions/9/care",queries.last().second)}
-        click("返回菜单回顾")
+        ready(hasTestTag("care-review") and hasText("返回菜单回顾")).assertIsEnabled().performClick()
         ui.runOnIdle{assertTrue(returned);assertEquals(listOf("REPLACE"),writes)}
     }
 
@@ -101,7 +107,7 @@ class MenuCareComponentTest {
         var serverVersion=1L
         var reads=0
         val writes=mutableListOf<String>()
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){
             MenuCareScreen("成功提示计时验收",3,9,parentVersion,2,true,false,false,null,
                 onTurn={action,_,_->writes+=action;serverVersion=2;parentVersion=2},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},
                 loadPreview={reads++;response(serverVersion)})
@@ -125,7 +131,7 @@ class MenuCareComponentTest {
         var parentVersion by mutableLongStateOf(1)
         var refreshed=false
         val writes=mutableListOf<String>()
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){
             MenuCareScreen("组件测试",3,9,parentVersion,2,true,false,false,null,
                 onTurn={action,_,_->writes+=action},onRetryPending={},onRefresh={refreshed=true;parentVersion=2},onBack={},onEditPeople={},onEditMenu={},loadPreview={response(2,true)})
         }}}

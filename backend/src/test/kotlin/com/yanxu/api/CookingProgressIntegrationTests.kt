@@ -31,6 +31,8 @@ class CookingProgressIntegrationTests @Autowired constructor(
     private val jdbc: JdbcTemplate, private val meals: MealService, private val cooking: CookingService,
     private val scheduler: CpSatScheduler, private val events: CookingEvents, private val json: JsonMapper,
     private val transactionManager: PlatformTransactionManager,
+    private val ledger: InventoryLedger,
+    private val historicalShoppingRepair: HistoricalShoppingRepair,
     private val accounts: com.yanxu.api.ops.OperationsAccounts,
     private val workspaces: com.yanxu.api.ops.PersonalWorkspaces,
 ) {
@@ -68,6 +70,33 @@ class CookingProgressIntegrationTests @Autowired constructor(
     private fun balance(ingredient: Long) = jdbc.queryForObject("SELECT quantity FROM inventory_balances WHERE ingredient_id=?", BigDecimal::class.java, ingredient)!!
     private fun count(table: String, mealId: Long) = jdbc.queryForObject("SELECT COUNT(*) FROM $table WHERE meal_id=?", Int::class.java, mealId)!!
     private fun movements(ingredient: Long) = jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE ingredient_id=?", Int::class.java, ingredient)!!
+
+    @Test fun staleReadyMealReportsShortagesAndCanBeReconciledWithoutInventingStock() {
+        val f = fixture(listOf(Step(1)))
+        val before = meals.getMeal(f.mealId)
+        // Historical writes changed the ledger before cross-meal reconciliation existed.
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            ledger.consume(f.ingredient, BigDecimal.ONE, "克", "ADJUSTMENT", null, key(), "模拟历史出库")
+        }
+        val failure = assertThrows(Conflict::class.java) { start(f) }
+        assertEquals("INSUFFICIENT_STOCK", failure.code)
+        assertEquals(before.version, meals.getMeal(f.mealId).version)
+        assertEquals(0, count("cooking_operations", f.mealId))
+
+        historicalShoppingRepair.run(org.springframework.boot.DefaultApplicationArguments())
+        val shopping = meals.shopping(f.mealId)
+        assertEquals("SHOPPING", meals.getMeal(f.mealId).status)
+        assertNull(cooking.active(f.mealId).planId)
+        assertEquals(f.ingredient, shopping.lines.single().ingredientId)
+        assertEquals(0, BigDecimal.ONE.compareTo(shopping.lines.single().requestedQuantity))
+        assertEquals(shopping, meals.reconcileShoppingList(f.mealId))
+        meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "补齐库存"))
+        val plan = cooking.propose(f.mealId, ProposeScheduleInput(meals.getMeal(f.mealId).version, "SIMPLE"))
+        cooking.adopt(f.mealId, plan.planId!!, AdoptScheduleInput(plan.mealVersion))
+        val opened = start(f)
+        advance(f.mealId, opened.schedule.currentAction!!.task)
+        assertEquals("COMPLETED", meals.getMeal(f.mealId).status)
+    }
 
     @Test fun personalKitchenIsUsedConsistentlyForPlanningAndStarting() {
         val session = accounts.register("kitchen-" + key().take(12), "kitchen-regression-password")

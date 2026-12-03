@@ -4,8 +4,8 @@ import com.yanxu.api.market.sha256
 import com.yanxu.api.phaseone.*
 import com.yanxu.api.phasetwo.Conflict
 import com.yanxu.api.foodcatalog.FoodCatalogService
+import com.yanxu.api.foodcatalog.FoodRequirementSelection
 import com.yanxu.api.foodcatalog.FoodRequirementStorage
-import com.yanxu.api.foodcatalog.FoodRequirementOwner
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -48,37 +48,68 @@ object RepresentativeTemplates {
 }
 
 @Service
-class CatalogTemplateService(private val profiles: PersonProfileRepository,private val jdbc:JdbcTemplate,
-    private val catalog: FoodCatalogService, private val requirementStorage: FoodRequirementStorage) {
-    fun templates()=CatalogTemplates(RepresentativeTemplates.profiles,RepresentativeTemplates.occasions)
+class CatalogTemplateService(private val profiles: PersonProfileRepository, private val ingredients: IngredientRepository,
+    private val jdbc: JdbcTemplate, private val catalog: FoodCatalogService, private val requirementStorage: FoodRequirementStorage) {
+
+    @Transactional(readOnly = true)
+    fun templates() = CatalogTemplates(exampleProfiles() + RepresentativeTemplates.profiles, RepresentativeTemplates.occasions)
+
     @Transactional
     fun copy(id:String,r:CopyProfileTemplateRequest):ProfileResponse {
         catalog.lockRelease()
-        val template=RepresentativeTemplates.profiles.firstOrNull { it.id==id } ?: throw NoSuchElementException("示例档案不存在")
+        val template = RepresentativeTemplates.profiles.firstOrNull { it.id == id }
+            ?: exampleProfiles().firstOrNull { it.id == id } ?: throw NoSuchElementException("示例档案不存在")
         require(r.operationKey.length in 1..80) { "缺少有效的操作编号" }
         val name=r.displayName?.trim()?.ifBlank { null } ?: template.profile.displayName
         require(name.length<=80) { "姓名过长" }
         val hash=sha256("$id|$name")
-        jdbc.queryForObject("SELECT id FROM user_preferences WHERE workspace_id=? FOR UPDATE",Int::class.java,com.yanxu.api.ops.WorkspaceRequestContext.workspaceId())
         val workspaceId=WorkspaceRequestContext.workspaceId()
+        jdbc.queryForObject("SELECT id FROM user_preferences WHERE workspace_id=? FOR UPDATE", Int::class.java, workspaceId)
         val copied=jdbc.queryForList("SELECT request_hash,profile_id FROM profile_template_copies WHERE workspace_id=? AND operation_key=?",workspaceId,r.operationKey).firstOrNull()
         val person=if(copied!=null) {
             if(copied["request_hash"]!=hash) throw Conflict("同一操作编号不能复制不同档案")
             profiles.findByIdAndWorkspaceId((copied["profile_id"] as Number).toLong(),workspaceId) ?: throw NoSuchElementException("已复制档案不存在")
         } else {
-            val p=template.profile
-            val created=profiles.saveAndFlush(PersonProfile(displayName=name,ageGroup=p.ageGroup,hometown=p.hometown,cuisinePreferences=p.cuisinePreferences.joinToString("|"),flavorPreferences=p.flavorPreferences.joinToString("|"),allergies=p.allergies.joinToString("|"),dietaryRestrictions=p.dietaryRestrictions.joinToString("|"),notes=p.notes,workspaceId=workspaceId))
-            val owner=FoodRequirementOwner.Profile(requireNotNull(created.id))
-            requirementStorage.replace(owner,"ALLERGY",catalog.prepareLegacy(p.allergies),"PROFILE_SAVE")
-            requirementStorage.replace(owner,"DIETARY_RESTRICTION",catalog.prepareLegacy(p.dietaryRestrictions),"PROFILE_SAVE")
+            val created = profiles.insertPersonalProfile(template.profile.copy(displayName = name), ingredients, catalog, requirementStorage)
             jdbc.update("INSERT INTO profile_template_copies(operation_key,template_id,request_hash,profile_id,workspace_id) VALUES(?,?,?,?,?)",r.operationKey,id,hash,created.id,workspaceId)
             created
         }
-        fun split(value:String)=value.split("|").filter { it.isNotBlank() }
-        val selections=requirementStorage.readProfiles(listOf(person.id!!))[person.id].orEmpty()
-        return ProfileResponse(person.id!!,person.displayName,person.ageGroup,person.hometown,split(person.cuisinePreferences),split(person.flavorPreferences),split(person.allergies),split(person.dietaryRestrictions),person.notes,person.archived,person.version ?: 0,
-            allergySelection=selections["ALLERGY"],dietarySelection=selections["DIETARY_RESTRICTION"])
+        return person.toResponse(requirementStorage)
     }
+
+    private fun exampleProfiles(): List<PersonTemplate> {
+        val foods = jdbc.query("""
+            SELECT f.example_id, f.source, c.id, c.display_name, c.ingredient_id FROM profile_catalog_example_foods f
+            JOIN food_concepts c ON c.id = f.concept_id ORDER BY c.id
+        """, { row, _ ->
+            ExampleFood(row.getString(1), row.getString(2), row.getLong(3), row.getString(4),
+                row.getLong(5).takeUnless { row.wasNull() })
+        }).groupBy { it.exampleId }
+
+        return jdbc.query("SELECT * FROM profile_catalog_examples ORDER BY sort_order, id", { row, _ ->
+            val id = row.getString("id")
+            val title = row.getString("title")
+            val bySource = foods[id].orEmpty().groupBy { it.source }
+            val allergy = bySource["ALLERGY"].orEmpty()
+            val dietary = bySource["DIETARY_RESTRICTION"].orEmpty()
+            PersonTemplate(id, title, row.getString("description"), ProfileRequest(
+                displayName = row.getString("display_name"), ageGroup = row.getString("age_group"),
+                gender = Gender.valueOf(row.getString("gender")),
+                cuisinePreferences = row.getString("cuisine_preferences").split('|').filter(String::isNotBlank),
+                flavorPreferences = row.getString("flavor_preferences").split('|').filter(String::isNotBlank),
+                allergies = allergy.map { it.name }, dietaryRestrictions = dietary.map { it.name },
+                dislikedIngredientIds = bySource["DISLIKE"].orEmpty().map { requireNotNull(it.ingredientId) },
+                allergySelection = selection(allergy), dietarySelection = selection(dietary),
+                notes = "虚构示例档案，复制后请逐项确认。${row.getString("notes")}",
+            ))
+        })
+    }
+
+    private fun selection(foods: List<ExampleFood>) = if (foods.isEmpty()) FoodRequirementSelection("EXPLICIT_NONE")
+        else FoodRequirementSelection("HAS_RECORDS", foods.map { it.conceptId })
+
+    private data class ExampleFood(val exampleId: String, val source: String, val conceptId: Long,
+        val name: String, val ingredientId: Long?)
 }
 
 @RestController

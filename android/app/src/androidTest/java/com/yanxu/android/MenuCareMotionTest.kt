@@ -14,7 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.CareCard
 import com.yanxu.android.data.CareDish
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.meal.CareDishTile
 import com.yanxu.android.ui.meal.CareExplanation
 import org.junit.Assert.*
@@ -34,7 +34,7 @@ class MenuCareMotionTest {
     @Test fun explanationFadesOnlyItsPaperAndRapidSelectionKeepsOneLiveExplanation(){
         var selection by mutableIntStateOf(1)
         var reduced by mutableStateOf(false)
-        ui.setContent{Theme{Column(Modifier.background(Color.Black)){
+        ui.setContent{FarmhouseTheme{Column(Modifier.background(Color.Black)){
             Box(Modifier.size(160.dp,30.dp).background(Color.Green).testTag("outside-paper"))
             CareExplanation(selection,reduced){Box(Modifier.size(160.dp,80.dp).background(Color.White)){Text("说明$selection")}}
         }}}
@@ -61,7 +61,7 @@ class MenuCareMotionTest {
     @Test fun oldDishExitsBeforeNewDishLandsAndOtherSlotRemainsUnchanged(){
         var current by mutableStateOf(dish(11))
         var clicks=0
-        ui.setContent{Theme{Row{
+        ui.setContent{FarmhouseTheme{Row{
             CareDishTile(current,"",true,false,Modifier.width(98.dp)){clicks++}
             CareDishTile(dish(22),"",false,false,Modifier.width(98.dp)){}
         }}}
@@ -85,7 +85,7 @@ class MenuCareMotionTest {
     @Test fun rapidUndoCancelsObsoleteDishAndReducedMotionFinishesImmediately(){
         var current by mutableStateOf(dish(11))
         var reduced by mutableStateOf(false)
-        ui.setContent{Theme{CareDishTile(current,"",true,reduced,Modifier.width(98.dp)){} }}
+        ui.setContent{FarmhouseTheme{CareDishTile(current,"",true,reduced,Modifier.width(98.dp)){} }}
         ui.waitForIdle();ui.mainClock.autoAdvance=false
         try{
             ui.runOnIdle{current=dish(12)};ui.mainClock.advanceTimeByFrame();ui.mainClock.advanceTimeBy(64)

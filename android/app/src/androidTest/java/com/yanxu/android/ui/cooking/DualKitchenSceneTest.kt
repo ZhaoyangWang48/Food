@@ -6,7 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Rule
@@ -30,7 +30,7 @@ class DualKitchenSceneTest {
             .put("resource", "RICE_COOKER").put("label", "电饭煲").put("capacity", 1).put("inUse", 1)
             .put("holders", JSONArray().put("白米饭")).put("holderMenuItemIds", JSONArray().put(1))))
         val tasks = mutableStateOf(listOf(task(1, "白米饭", "RUNNING", "电饭煲", false), task(2, "宫保鸡丁", "NOT_STARTED", null, true)))
-        compose.setContent { Theme { KitchenScene(room, members, mapOf(1L to 2L, 2L to 1L), tasks.value) } }
+        compose.setContent { FarmhouseTheme { KitchenScene(room, members, mapOf(1L to 2L, 2L to 1L), tasks.value) } }
         compose.onNodeWithText("展开").performClick()
         compose.onNodeWithText("等待检查 · 白米饭 · 小李").assertExists()
         compose.onNodeWithText("还没有完成的菜品").assertExists()

@@ -88,7 +88,7 @@ class CookingService(
         val plan = loadPlan(mealId, meal.activePlanId)
         require(plan?.state == "ACTIVE" && plan.kitchenSnapshot == loadKitchen(mealId).snapshot()) { "厨房或计划已变化，请重新确认" }
         // A partner may have taken over as host. The meal still consumes its original household stock.
-        WorkspaceRequestContext.withMealInventory(meal.workspaceId) {
+        WorkspaceRequestContext.withWorkspace(meal.workspaceId) {
             meals.startCooking(mealId, StartCookingInput(operationKey))
         }
         jdbc.update("UPDATE meals SET schedule_anchor_at=? WHERE id=?", wall(clock.instant()), mealId)

@@ -44,7 +44,7 @@ class UxIterationTest {
     private fun meal():Long=runBlocking{
         LocalApi.objectRequest("POST","/meals",JSONObject().put("title","体验验收-${UUID.randomUUID().toString().take(6)}").put("occasion","周末家宴").put("restrictionsConfirmed",true).put("guests",JSONArray().put(JSONObject().put("displayName","验收一号").put("ageGroup","成人")).put(JSONObject().put("displayName","验收二号").put("ageGroup","成人")))).getLong("id")
     }
-    private fun launch(id:Long){ui.runOnUiThread{vm.select(id)};restore.setContent{Theme{MainScreen(vm=vm)}};ui.waitUntil(20000){!vm.state.loading&&vm.state.meal?.id==id}}
+    private fun launch(id:Long){ui.runOnUiThread{vm.select(id)};restore.setContent{FarmhouseTheme{MainScreen(vm=vm)}};ui.waitUntil(20000){!vm.state.loading&&vm.state.meal?.id==id}}
     private fun dismissExplanation(){
         ui.waitForIdle()
         val dialog=ui.onAllNodes(hasText("知道了") and hasAnyAncestor(isDialog()))
@@ -128,7 +128,7 @@ ui.waitUntil(20000){ui.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsN
             c.assets.open("recipe_photos/${credit.str("asset").substringAfterLast('/')}").use{BitmapFactory.decodeStream(it,null,options)}
             Assert.assertTrue(options.outWidth>0&&options.outHeight>0)
         }
-        ui.setContent{Theme{Column{RecipePhoto("番茄炒蛋",Modifier.fillMaxWidth().height(androidx.compose.ui.unit.Dp(180f)));RecipePhoto("尚未补图的新菜",Modifier.fillMaxWidth().height(androidx.compose.ui.unit.Dp(120f)))}}}
+        ui.setContent{FarmhouseTheme{Column{RecipePhoto("番茄炒蛋",Modifier.fillMaxWidth().height(androidx.compose.ui.unit.Dp(180f)));RecipePhoto("尚未补图的新菜",Modifier.fillMaxWidth().height(androidx.compose.ui.unit.Dp(120f)))}}}
         ui.waitForIdle();screenshot("photo-and-fallback")
     }
     @Test fun variedJsonResponsesStayCompleteWithoutMutatingMeal(){
@@ -146,7 +146,7 @@ ui.waitUntil(20000){ui.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsN
         val pixels=ui.activity.resources.displayMetrics.widthPixels
         val people=listOf("家常口味（示例）","临时朋友","喜辣口味（示例）","清淡口味（示例）").map{JSONObject().put("displayName",it).put("ageGroup","成人").put("notes","用餐示例")}
         val names=listOf("番茄炒蛋","香菇青菜","蒸南瓜","白米饭")
-        ui.setContent{Theme{CompositionLocalProvider(LocalDensity provides Density(pixels/profile.first.toFloat(),profile.second),LocalReduceMotion provides true){key(profile){
+        ui.setContent{FarmhouseTheme{CompositionLocalProvider(LocalDensity provides Density(pixels/profile.first.toFloat(),profile.second),LocalReduceMotion provides true){key(profile){
             when(profile.third){
                 "menu"->PageColumn{RecipeTileGrid(names,{it}){name->RecipeTile(name,listOf(RecipeTileAction("取消"){},RecipeTileAction("锁定"){},RecipeTileAction("详情"){}))}}
                 "people"->PageColumn{DiningTablePreview("周末家宴","清爽家常",4,onAdd={},onRemove={});CompactPeopleGrid(people,onRemove={}){}}

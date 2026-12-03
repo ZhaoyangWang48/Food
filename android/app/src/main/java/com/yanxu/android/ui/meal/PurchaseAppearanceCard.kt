@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.yanxu.android.data.ApiException
 import com.yanxu.android.data.LocalApi
+import com.yanxu.android.data.userMessage
 import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.records.MealCameraCapture
 import kotlinx.coroutines.CancellationException
@@ -28,7 +29,7 @@ internal fun PurchaseAppearanceCard(mealId: Long, lineId: Long) {
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var analyzedUri by remember { mutableStateOf<Uri?>(null) }
     val result = remember(resultText) { resultText?.let { JSONObject(it) } }
-    val progressError = if (interrupted && !busy) "上次分析未返回到此页面，可手动重试或继续采购。" else error
+    val progressError = if (interrupted && !busy) "上次分析未返回到此页面，可手动重试或继续采购" else error
 
     MealCameraCapture(
         enabled = true,
@@ -51,10 +52,10 @@ internal fun PurchaseAppearanceCard(mealId: Long, lineId: Long) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: ApiException) {
-                    error = e.message
+                    error = userMessage(e.message, "暂时无法分析这张照片，仍可继续采购")
                     interrupted = false
                 } catch (_: Exception) {
-                    error = "未收到分析结果，请检查连接；仍可继续采购。"
+                    error = "未收到分析结果，请检查连接；仍可继续采购"
                     interrupted = false
                 } finally {
                     busy = false
@@ -66,13 +67,13 @@ internal fun PurchaseAppearanceCard(mealId: Long, lineId: Long) {
         val observations = result.optJSONArray("observations")
         val count = observations?.length() ?: 0
         val headline = when {
-            !result.optBoolean("assessable") -> "画面不足以判断。请在光线充足处对准本项食材重拍。"
-            count == 0 -> "这张照片未发现可报告的外观异常，仍需现场核对。"
+            !result.optBoolean("assessable") -> "画面不足以判断。请在光线充足处对准本项食材重拍"
+            count == 0 -> "这张照片未发现可报告的外观异常，仍需现场核对"
             else -> "AI 观察到的外观线索"
         }
         Text(headline, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.titleSmall)
-        Text("照片无法判断是否安全可食，请现场核对。",
+        Text("照片无法判断是否安全可食，请现场核对",
             style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
         if (result.optBoolean("assessable") && observations != null) {
             for (i in 0 until count) Text("• " + observations.optString(i), style = MaterialTheme.typography.bodyMedium)

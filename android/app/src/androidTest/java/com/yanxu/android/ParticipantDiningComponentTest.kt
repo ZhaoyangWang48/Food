@@ -119,7 +119,7 @@ class ParticipantDiningComponentTest {
         rule.runOnUiThread{rule.activity.showCount(0)}
         rule.waitForIdle()
         node(0).assertDoesNotExist()
-        rule.onNodeWithText("还没有用餐人员，添加真实人员后显示头像与限制。").assertExists()
+        rule.onNodeWithText("还没有用餐人员，添加真实人员后显示头像与限制").assertExists()
         }finally{shell("settings put global animator_duration_scale $previous")}
     }
 

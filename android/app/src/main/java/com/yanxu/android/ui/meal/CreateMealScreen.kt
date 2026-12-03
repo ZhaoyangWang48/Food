@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.FarmColors
@@ -42,6 +43,7 @@ fun CreateMealScreen(
     edit: Boolean = false,
     initialStep: Int = 0,
     suggestedPeople: Int? = null,
+    onCreatedWithAi: ((Long) -> Unit)? = null,
     onCreated: (Long) -> Unit,
 ) {
     val current = if (edit) vm.state.meal else null
@@ -50,6 +52,7 @@ fun CreateMealScreen(
         else Notice("本餐资料暂不可用", vm::refresh)
         return
     }
+    var submittingWithAi by remember { mutableStateOf(false) }
     val editable = current?.canEditArrangement() ?: true
     val markDirty = LocalEditorDirty.current
     val registerSave = LocalEditorSave.current
@@ -70,18 +73,20 @@ fun CreateMealScreen(
     }
     val people = remember(peopleJson) { peopleFlowFromJson(peopleJson) }
     var customDishCount by rememberSaveable { mutableStateOf(current?.targetDishCount?.toString()) }
-    val dishCount = customDishCount ?: if (edit) "" else (people.people.size + 1).coerceIn(1, 12).toString()
+    var clearDishCount by rememberSaveable { mutableStateOf(false) }
     var profiles by remember { mutableStateOf(emptyList<JSONObject>()) }
     var profilesLoading by remember { mutableStateOf(editable) }
     var profileError by remember { mutableStateOf<String?>(null) }
     var loadAttempt by remember { mutableIntStateOf(0) }
     var version by rememberSaveable { mutableLongStateOf(current?.version ?: 0L) }
-    var advanced by rememberSaveable { mutableStateOf(edit && initialStep == 0) }
+    var arrangementsOpen by rememberSaveable { mutableStateOf(false) }
+    var arrangementIssue by rememberSaveable { mutableStateOf<String?>(null) }
     var moreOccasions by rememberSaveable { mutableStateOf(false) }
+    var customOccasionOpen by rememberSaveable { mutableStateOf(false) }
+    var customOccasionDraft by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var previewInput by rememberSaveable { mutableStateOf<String?>(null) }
     var previewAttempt by remember { mutableIntStateOf(0) }
-    val scroll = rememberScrollState()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
 
@@ -117,50 +122,37 @@ fun CreateMealScreen(
             // The local family-meal default remains usable when preferences are unavailable.
         }
     }
-    LaunchedEffect(error) { if (error != null) scroll.scrollTo(0) }
-
     fun selectOccasion(value: String) {
         occasionEdited = true
         occasion = value
         change()
     }
 
-    fun selectDay(day: MealDay) {
-        val now = LocalDateTime.now()
-        val next = mealDayTime(day, now)
-        serveAt = next.toString()
-        timeEdited = true
-        daySelection = if (day == MealDay.TODAY && next.toLocalDate() != now.toLocalDate()) MealDay.TOMORROW.name else day.name
-        change()
-    }
-
     fun requestBody(): JSONObject {
         val name = title.trim().ifBlank { occasion.trim() }
-        require(occasion.isNotBlank()) { "请填写自定义场合，或选择一个已有场合。" }
-        require(occasion.trim().length <= 80) { "场合最多 80 字，请缩短场合名称。" }
-        if (name.length > 120) advanced = true
-        require(name.length <= 120) { "聚餐名称最多 120 字，请缩短名称。" }
-        require(people.people.isNotEmpty()) { "请从「添加一位」选择档案或添加本餐临时人员。" }
+        require(occasion.isNotBlank()) { "请填写自定义场合，或选择一个已有场合" }
+        require(occasion.trim().length <= 80) { "场合最多 80 字，请缩短场合名称" }
+        if (name.length > 120) {
+            val message = "聚餐名称最多 120 字，请缩短名称"
+            arrangementIssue = message
+            arrangementsOpen = true
+            throw IllegalArgumentException(message)
+        }
+        require(people.people.isNotEmpty()) { "请从「添加一位」选择档案或添加本餐临时人员" }
         val now = LocalDateTime.now()
-        val dateTime = runCatching { LocalDateTime.parse(serveAt) }.getOrNull()
+        val dateTime = parseMealTime(serveAt)
         val selectedTime = if (!edit && !timeEdited && dateTime?.isAfter(now) != true) {
             mealDayTime(MealDay.TODAY, now).toString()
         } else serveAt
-        if (timeEdited && selectedTime.isNotBlank() && dateTime?.isAfter(now) != true) {
-            advanced = true
-            throw IllegalArgumentException("开饭时间已过，请选择将来的日期或更改具体时间。")
-        }
         val amount = try {
-            nonNegativeNumber(budget, "预算")
+            validateMealTime(serveAt, timeEdited, now)
+            mealBudget(budget)
         } catch (e: IllegalArgumentException) {
-            advanced = true
+            arrangementIssue = readableError(e)
+            arrangementsOpen = true
             throw e
         }
-        if (amount != null && (amount > BigDecimal("9999999999.99") || amount.stripTrailingZeros().scale() > 2)) advanced = true
-        require(amount == null || amount <= BigDecimal("9999999999.99") && amount.stripTrailingZeros().scale() <= 2) {
-            "预算须在 0 到 9999999999.99 元之间，最多填写两位小数。"
-        }
-        val count = resolvePeopleDishCount(edit, customDishCount != null, dishCount)
+        val count = resolvePeopleDishCount(customDishCount)
         return JSONObject()
             .put("title", name).put("occasion", occasion.trim())
             .put("serveAt", selectedTime.ifBlank { null } ?: JSONObject.NULL)
@@ -169,16 +161,22 @@ fun CreateMealScreen(
             .put("participants", people.requestParticipants())
             .put("restrictionsConfirmed", true)
             .put("targetDishCount", count ?: JSONObject.NULL)
-            .apply { if (edit) put("expectedVersion", version) }
+            .apply {
+                if (edit) {
+                    put("expectedVersion", version)
+                    if (clearDishCount) put("clearTargetDishCount", true)
+                }
+            }
     }
 
-    fun save(body: JSONObject) {
+    fun save(body: JSONObject, withAi: Boolean = false) {
+        submittingWithAi = withAi
         var savedId = 0L
         vm.action(if (edit) "本餐已更新" else "聚餐已创建", onSuccess = {
             previewInput = null
             changed = false
             markDirty(false)
-            onCreated(savedId)
+            if (withAi && onCreatedWithAi != null) onCreatedWithAi(savedId) else onCreated(savedId)
         }, refreshBeforeSuccess = edit) {
             val response = if (current == null) LocalApi.objectRequest("POST", "/meals", body)
             else LocalApi.objectRequest("PUT", "/meals/${current.id}", body)
@@ -186,7 +184,7 @@ fun CreateMealScreen(
         }
     }
 
-    fun submit() {
+    fun submit(withAi: Boolean = false) {
         if (!editable || vm.state.submitting || previewInput != null) return
         keyboard?.hide()
         focus.clearFocus()
@@ -200,34 +198,59 @@ fun CreateMealScreen(
         if (edit) {
             vm.clearReceipt()
             previewInput = body.toString()
-        } else save(body)
+        } else save(body, withAi)
     }
 
-    val currentSave by rememberUpdatedState(newValue = ::submit)
-    val canRegisterSave = editable && previewInput == null && !vm.state.submitting
+    val currentSave by rememberUpdatedState(newValue = { submit() })
+    val canRegisterSave = editable && previewInput == null && !arrangementsOpen && !vm.state.submitting
     DisposableEffect(registerSave, canRegisterSave) {
         if (canRegisterSave) registerSave { currentSave() }
         onDispose { if (canRegisterSave) registerSave(null) }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val sceneHeight = (maxHeight - 420.dp).coerceIn(280.dp, 370.dp)
-    FarmPage(state = scroll, footer = if (editable) {{
-        FarmButton(
-            if (edit) "保存安排" else "帮我搭一桌", ::submit,
-            modifier = Modifier.testTag("meal-submit"), busy = vm.state.submitting,
-            icon = if (edit) Glyph.Check else Glyph.Arrow, large = true,
-        )
+    FarmPage(scrollable = false, footer = if (editable) {{
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { arrangementIssue = null; arrangementsOpen = true }, enabled = !vm.state.submitting,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("meal-more-arrangements"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {
+                AppIcon(Glyph.Clock, Modifier.size(20.dp), FarmColors.Olive)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("时间、预算与菜数", style = MaterialTheme.typography.labelLarge)
+                    val budgetText = numberText(budget).takeIf(String::isNotBlank)?.let { "¥$it" } ?: "预算未设"
+                    val countText = customDishCount?.let { "$it 道" } ?: "自动配菜数"
+                    Text("${displayTime(serveAt)} · $budgetText · $countText", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+                }
+                AppIcon(Glyph.Next, Modifier.size(16.dp), FarmColors.Quiet)
+            }
+            if (!edit && onCreatedWithAi != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FarmButton("自己搭", { submit() }, Modifier.weight(1f).testTag("meal-submit"),
+                        enabled = !vm.state.submitting, busy = vm.state.submitting && !submittingWithAi, large = true)
+                    FarmButton("AI搭", { submit(withAi = true) }, Modifier.weight(1f), primary = false,
+                        enabled = !vm.state.submitting, busy = vm.state.submitting && submittingWithAi, large = true)
+                }
+            } else {
+                FarmButton(if (edit) "保存安排" else "自己搭", { submit() },
+                    modifier = Modifier.testTag("meal-submit"), busy = vm.state.submitting,
+                    icon = if (edit) Glyph.Check else Glyph.Arrow, large = true)
+            }
+        }
     }} else null) {
         error?.let { Text(it, color = FarmColors.Error, style = MaterialTheme.typography.bodyMedium) }
         vm.state.error?.let { Notice(it, vm::refresh) }
         if (!editable) {
             Text(current.title, style = MaterialTheme.typography.headlineSmall)
-            Text(current.capabilities?.editArrangementReason?.ifBlank { null } ?: "本餐已开始执行，人员快照可查看。",
+            Text(current.capabilities?.editArrangementReason?.ifBlank { null } ?: "本餐已开始执行，人员快照可查看",
                 color = FarmColors.Quiet, style = MaterialTheme.typography.bodyMedium)
         } else {
+            val custom = occasion.takeIf { selected ->
+                selected.isNotBlank() && commonOccasions.none { it.second == selected } && selected !in otherOccasions
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("什么场合", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(custom ?: "聚餐场合", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { moreOccasions = true }) { Text("更多场合") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,9 +260,6 @@ fun CreateMealScreen(
                     FarmChoice(value, occasion == value, { selectOccasion(value) }, Modifier.weight(1f).testTag("meal-occasion-$tag"))
                 }
             }
-            if (commonOccasions.none { it.second == occasion } && occasion !in otherOccasions) {
-                InputField("自定义场合", occasion, ::selectOccasion)
-            }
         }
 
         PeopleEditor(
@@ -247,37 +267,28 @@ fun CreateMealScreen(
             profiles = profiles, profilesLoading = profilesLoading, profileError = profileError,
             onReloadProfiles = { loadAttempt++ }, occasion = occasion,
             suggestedPeople = suggestedPeople ?: occasionPeopleSuggestion(occasion),
-            initiallyOpen = initialStep == 1 && editable, editable = editable, sceneHeight = sceneHeight,
+            initiallyOpen = initialStep == 1 && editable, editable = editable,
+            modifier = Modifier.weight(1f), fitSceneToSpace = true,
         )
-
-        if (editable) {
-            HorizontalDivider(color = FarmColors.Border)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppIcon(Glyph.Clock, Modifier.align(Alignment.CenterVertically).size(24.dp), FarmColors.Quiet)
-                MealDay.entries.forEach { day ->
-                    FarmChoice(day.label, daySelection == day.name, { selectDay(day) }, Modifier.weight(1f).testTag("meal-day-${day.name.lowercase()}"))
-                }
-            }
-            HorizontalDivider(color = FarmColors.Border)
-            Box(Modifier.testTag("meal-more-arrangements")) {
-                FarmRow(
-                    if (advanced) "收起安排" else "聚餐名称，具体时间，预算？", Glyph.List, { advanced = !advanced },
-                    if (advanced) null else displayTime(serveAt),
-                )
-            }
-            if (advanced) FarmPanel(Modifier.fillMaxWidth()) {
-                Text(
-                    if (title.isBlank() && occasion.isNotBlank()) "留空时使用「$occasion」" else "可按本餐需要修改",
-                    style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet,
-                )
-                InputField("聚餐名称", title, { title = it; change() })
-                DateTimeField(serveAt) { serveAt = it; timeEdited = true; daySelection = null; change() }
-                InputField("预算（元，可不填）", budget, { budget = it; change() }, numeric = true)
-                MealDishCount(dishCount) { customDishCount = it.toString(); change() }
-            }
-        }
     }
 
+    if (arrangementsOpen) {
+        val settings = MealArrangementDraft(title, serveAt, budget, customDishCount, timeEdited, daySelection)
+        MealArrangementDialog(settings, arrangementIssue, onDismiss = { arrangementsOpen = false }) { result ->
+            if (settings != result) {
+                title = result.title
+                serveAt = result.serveAt
+                budget = result.budget
+                if (settings.count != result.count) {
+                    customDishCount = result.count
+                    clearDishCount = result.count == null
+                }
+                timeEdited = result.timeEdited
+                daySelection = result.daySelection
+                change()
+            }
+            arrangementsOpen = false
+        }
     }
 
     if (moreOccasions) {
@@ -287,8 +298,13 @@ fun CreateMealScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (commonOccasions.map { it.second } + otherOccasions + customOccasion).distinct().forEach { value ->
                         FarmChoice(value, occasion == value, {
-                            selectOccasion(if (value == customOccasion) "" else value)
                             moreOccasions = false
+                            if (value == customOccasion) {
+                                customOccasionDraft = occasion.takeUnless { selected ->
+                                    commonOccasions.any { it.second == selected } || selected in otherOccasions
+                                }.orEmpty()
+                                customOccasionOpen = true
+                            } else selectOccasion(value)
                         }, Modifier.fillMaxWidth())
                     }
                 }
@@ -296,13 +312,23 @@ fun CreateMealScreen(
             confirmButton = { TextButton(onClick = { moreOccasions = false }) { Text("关闭") } },
         )
     }
+    if (customOccasionOpen) AlertDialog(
+        onDismissRequest = { customOccasionOpen = false }, title = { Text("自定义场合") },
+        text = { InputField("场合名称", customOccasionDraft, { customOccasionDraft = it }) },
+        confirmButton = {
+            TextButton(enabled = customOccasionDraft.trim().length in 1..80, onClick = {
+                selectOccasion(customOccasionDraft.trim())
+                customOccasionOpen = false
+            }) { Text("确定") }
+        }, dismissButton = { TextButton(onClick = { customOccasionOpen = false }) { Text("取消") } },
+    )
     if (current != null) previewInput?.let { serialized ->
         MealEditReview(
             vm, current.id, serialized, previewAttempt,
             onDismiss = { previewInput = null },
             onRetry = { previewAttempt++ },
             onRefreshVersion = {
-                vm.action("已读取最新版本，请重新核对修改影响") {
+                vm.action("已更新聚餐，请再核对") {
                     version = vm.repository.meal(current.id).version
                     previewInput = JSONObject(serialized).put("expectedVersion", version).toString()
                     previewAttempt++
@@ -318,18 +344,103 @@ private fun initialDaySelection(value: String): String {
     return if (date == LocalDateTime.now().toLocalDate()) MealDay.TODAY.name else MealDay.TOMORROW.name
 }
 
+private data class MealArrangementDraft(
+    val title: String,
+    val serveAt: String,
+    val budget: String,
+    val count: String?,
+    val timeEdited: Boolean,
+    val daySelection: String?,
+)
+
+private fun parseMealTime(value: String): LocalDateTime? = runCatching { LocalDateTime.parse(value) }.getOrNull()
+
+private fun validateMealTime(value: String, timeEdited: Boolean, now: LocalDateTime) {
+    require(!timeEdited || value.isBlank() || parseMealTime(value)?.isAfter(now) == true) {
+        "开饭时间已过，请选择将来的日期或更改具体时间"
+    }
+}
+
+private fun mealBudget(value: String): BigDecimal? = nonNegativeNumber(value, "预算").also { amount ->
+    require(amount == null || amount <= BigDecimal("9999999999.99") && amount.stripTrailingZeros().scale() <= 2) {
+        "预算须在 0 到 9999999999.99 元之间，最多填写两位小数"
+    }
+}
+
 @Composable
-private fun MealDishCount(value: String, onChange: (Int) -> Unit) {
-    val count = value.toIntOrNull()
+private fun MealArrangementDialog(
+    settings: MealArrangementDraft, initialError: String?,
+    onDismiss: () -> Unit, onApply: (MealArrangementDraft) -> Unit,
+) {
+    var title by rememberSaveable { mutableStateOf(settings.title) }
+    var time by rememberSaveable { mutableStateOf(settings.serveAt) }
+    var budget by rememberSaveable { mutableStateOf(settings.budget) }
+    var count by rememberSaveable { mutableStateOf(settings.count) }
+    var timeEdited by rememberSaveable { mutableStateOf(settings.timeEdited) }
+    var daySelection by rememberSaveable { mutableStateOf(settings.daySelection) }
+    var error by rememberSaveable { mutableStateOf(initialError) }
+    val contentScroll = rememberScrollState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(error) { if (error != null) contentScroll.scrollTo(0) }
+
+    AlertDialog(
+        modifier = Modifier.testTag("meal-arrangements-dialog"),
+        onDismissRequest = onDismiss,
+        title = { Text("时间、预算与菜数") },
+        text = {
+            Column(Modifier.verticalScroll(contentScroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                error?.let { Text(it, color = FarmColors.Error, style = MaterialTheme.typography.bodySmall) }
+                InputField("聚餐名称（可选）", title, { title = it; error = null })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MealDay.entries.forEach { day ->
+                        FarmChoice(day.label, daySelection == day.name, {
+                            val now = LocalDateTime.now()
+                            val next = mealDayTime(day, now)
+                            time = next.toString()
+                            timeEdited = true
+                            daySelection = if (day == MealDay.TODAY && next.toLocalDate() != now.toLocalDate()) MealDay.TOMORROW.name else day.name
+                            error = null
+                        }, Modifier.weight(1f).testTag("meal-day-${day.name.lowercase()}"))
+                    }
+                }
+                DateTimeField(time) { time = it; timeEdited = true; daySelection = null; error = null }
+                InputField("预算（元，可不填）", budget, { budget = it; error = null }, numeric = true)
+                MealDishCount(count?.toIntOrNull()) { count = it?.toString(); error = null }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                keyboard?.hide()
+                focus.clearFocus()
+                try {
+                    require(title.trim().length <= 120) { "聚餐名称最多 120 字，请缩短名称" }
+                    validateMealTime(time, timeEdited, LocalDateTime.now())
+                    mealBudget(budget)
+                    onApply(MealArrangementDraft(title.trim(), time, budget.trim(), count, timeEdited, daySelection))
+                } catch (e: IllegalArgumentException) {
+                    error = readableError(e)
+                }
+            }) { Text("应用安排") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        containerColor = FarmColors.Surface,
+    )
+}
+
+@Composable
+private fun MealDishCount(count: Int?, onChange: (Int?) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("目标菜数", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         IconButton(
-            onClick = { count?.let { onChange(it - 1) } }, enabled = count != null && count > 1,
-            modifier = Modifier.testTag("meal-dishes-decrease").semantics { contentDescription = "减少目标菜数" },
+            onClick = { onChange(count?.minus(1)?.takeIf { it > 0 }) }, enabled = count != null,
+            modifier = Modifier.testTag("meal-dishes-decrease").semantics {
+                contentDescription = if (count == 1) "恢复自动菜数" else "减少目标菜数"
+            },
         ) {
             Text("−", style = MaterialTheme.typography.titleLarge)
         }
-        Text(count?.toString() ?: "未设", style = MaterialTheme.typography.labelMedium)
+        Text(count?.toString() ?: "自动", style = MaterialTheme.typography.labelMedium)
         IconButton(
             onClick = { onChange((count ?: 0) + 1) }, enabled = count != 12,
             modifier = Modifier.testTag("meal-dishes-increase").semantics { contentDescription = "增加目标菜数" },
@@ -375,7 +486,7 @@ private fun MealEditReview(
                 failure?.let {
                     Text(it, color = FarmColors.Error)
                     if ("版本" in it || "重新核对" in it) {
-                        TextButton(onClick = onRefreshVersion, enabled = !vm.state.submitting) { Text("按最新版本重新核对") }
+                        TextButton(onClick = onRefreshVersion, enabled = !vm.state.submitting) { Text("重新核对") }
                     } else TextButton(onClick = onRetry) { Text("重试核对") }
                 }
                 preview?.let { MealEditImpact(it) }
@@ -396,7 +507,7 @@ private fun MealEditImpact(impact: JSONObject) {
     val oldCount = impact.optInt("oldParticipantCount")
     val newCount = impact.optInt("newParticipantCount")
     if (oldCount != newCount) Text("用餐人员：$oldCount 人 → $newCount 人")
-    if (impact.textList("changedFields").isEmpty()) Text("当前安排没有变化。")
+    if (impact.textList("changedFields").isEmpty()) Text("当前安排没有变化")
     impact.textList("messages").forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
     if (impact.optBoolean("scheduleInvalidated")) Text("排程需要更新：${impact.str("scheduleInvalidationReason")}")
     impact.list("menuConflicts").forEach { Text("需要换菜：${it.str("recipeName")} · ${it.restrictionIssueText()}") }
@@ -406,9 +517,9 @@ private fun MealEditImpact(impact: JSONObject) {
     else impact.textList("unresolvedRestrictions").forEach { Text("待核对：$it") }
     val servings = impact.list("servingSuggestions")
     servings.forEach { Text("${it.str("recipeName")}：当前 ${numberText(it.str("currentServings"))} 份，建议 ${numberText(it.str("suggestedServings"))} 份") }
-    if (servings.isNotEmpty()) Text("份量建议可在菜单中采用。", color = FarmColors.Quiet, style = MaterialTheme.typography.bodyMedium)
+    if (servings.isNotEmpty()) Text("份量建议可在菜单中采用", color = FarmColors.Quiet, style = MaterialTheme.typography.bodyMedium)
     impact.list("shoppingChanges").forEach {
         Text("${it.str("ingredientName")}待购：${numberText(it.str("currentRequestedQuantity"))} → ${numberText(it.str("suggestedRequestedQuantity"))} ${it.str("unit")}")
     }
-    Text("已购买和已入库的记录会保留。", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+    Text("已购买和已入库的记录会保留", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
 }

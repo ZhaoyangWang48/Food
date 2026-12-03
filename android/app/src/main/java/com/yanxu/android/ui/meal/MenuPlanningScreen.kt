@@ -20,27 +20,27 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.FarmColors
+import com.yanxu.android.theme.WarmDialogSystemBars
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.*
 import com.yanxu.android.ui.catalog.marketRegions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.util.UUID
 
 /** Server-backed draft; only the final review applies the official menu. */
-@Composable fun MenuScreen(vm:FoodViewModel,onEditPeople:((Int?)->Unit)?=null,navigate:(String)->Unit) {
+@Composable fun MenuScreen(vm:FoodViewModel,onEditPeople:((Int?)->Unit)?=null,kitchenRevision:Int=0,requestInitialAi:Boolean=false,navigate:(String)->Unit) {
     val meal=vm.state.meal ?: return
+    var initialAiPending by rememberSaveable(meal.id) { mutableStateOf(requestInitialAi) }
     val scope=rememberCoroutineScope()
     val dirty=LocalEditorDirty.current
     val scroll=rememberScrollState()
@@ -51,6 +51,8 @@ import java.util.UUID
     var submitting by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     var reload by remember{mutableIntStateOf(0)}
+    var pollRevision by remember { mutableIntStateOf(0) }
+    var pollingPaused by remember(meal.id) { mutableStateOf(false) }
     var hydrateRevision by remember{mutableIntStateOf(0)}
     var hydratedAnswers by rememberSaveable(meal.id){mutableStateOf("{}")}
     var formEdited by rememberSaveable(meal.id){mutableStateOf(false)}
@@ -77,6 +79,7 @@ import java.util.UUID
     var labelIngredientName by rememberSaveable(meal.id){mutableStateOf("")}
     val session=sessionJson?.let(::JSONObject)
     val stage=session?.str("stage").orEmpty()
+    val needsKitchen = session?.optJSONObject("context")?.isNull("kitchenVersion") == true
     val recipeScope=RecipeScope.fromSession(session?.str("recipeScope"))
     val running=session?.str("runStatus")=="RUNNING"
     val sessionStale=session!=null&&stage!="APPLIED"&&(meal.version!=session.optLong("mealVersion")||session.str("runStatus")=="STALE"||session.optLong("currentMealVersion",meal.version)!=session.optLong("mealVersion"))
@@ -132,7 +135,7 @@ import java.util.UUID
         extra?.keys()?.forEach{k->body.put(k,extra.get(k))}
         commit("$root/${session.optLong("id")}/turns",body)
     }
-    LaunchedEffect(meal.id,reload){
+    LaunchedEffect(meal.id,reload,kitchenRevision){
         loading=true;error=null
         try{
             val existing=try{LocalApi.objectRequest("GET","$root/latest")}catch(e:ApiException){if(e.status==404)null else throw e}
@@ -156,7 +159,8 @@ import java.util.UUID
             else if(meal.canEditArrangement()){
                 if(pendingPath==root&&pendingBody.isNotBlank())sessionJson=LocalApi.objectRequest("POST",root,JSONObject(pendingBody)).toString()
                 else{
-                    val body=JSONObject(newMenuSessionFields(UUID.randomUUID().toString(),meal.version))
+                    val body = JSONObject(newMenuSessionFields(UUID.randomUUID().toString(), meal.version))
+                    if (meal.participants.size == 1) body.put("recipeScope", RecipeScope.ALL.name)
                     pendingPath=root;pendingBody=body.toString()
                     sessionJson=LocalApi.objectRequest("POST",root,body).toString()
                 }
@@ -184,28 +188,32 @@ import java.util.UUID
         }
         scroll.scrollTo(0)
     }
-    LaunchedEffect(session?.optLong("id"),session?.str("runId"),running,reload){
-        if(running){
-            try{while(true){delay(1200);val fresh=LocalApi.objectRequest("GET","$root/${session.optLong("id")}");sessionJson=fresh.toString();if(fresh.str("runStatus")!="RUNNING"){if(fresh.textList("changes").isNotEmpty())changeExplanation=fresh.textList("changes").joinToString("\n");break}}}
-            catch(e:CancellationException){throw e}
-            catch(e:Exception){error=readableError(e)}
+    LaunchedEffect(session?.optLong("id"), session?.str("runId"), running, reload, pollRevision) {
+        pollingPaused = false
+        if (running && session != null) {
+            val sessionId = session.getLong("id")
+            scroll.scrollTo(0)
+            pollingPaused = !pollMenuRun {
+                val fresh = LocalApi.objectRequest("GET", "$root/$sessionId")
+                val current = sessionJson?.let(::JSONObject)
+                if (current != null && current.optLong("id") == sessionId &&
+                    menuSessionResponseAccepted(sessionId, current.optLong("version"), fresh.optLong("id"), fresh.optLong("version"))) {
+                    sessionJson = fresh.toString()
+                }
+                fresh.str("runStatus") == "RUNNING"
+            }
         }
     }
-    LaunchedEffect(stage, loading, submitting, awaitingConfirmation, sessionStale, error) {
-        if (preparing && canMutateDraft && error == null) turn("ANSWER")
+    LaunchedEffect(stage, session?.optLong("version"), initialAiPending, canMutateDraft, error) {
+        if (stage in setOf("REFINE", "REVIEW", "APPLIED")) initialAiPending = false
+        val askAi = stage == "ANCHORS" && initialAiPending
+        if ((preparing || askAi) && canMutateDraft && error == null) {
+            turn("ANSWER", extra = if (askAi) JSONObject().put("useAi", true) else null)
+        }
     }
     if(showCare&&session!=null&&stage in setOf("REFINE","REVIEW")){
         Dialog(onDismissRequest={showCare=false},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
-        val careView=LocalView.current
-        val careWindow=(careView.parent as? DialogWindowProvider)?.window
-        DisposableEffect(careWindow,careView){
-            val bars=careWindow?.let{WindowCompat.getInsetsController(it,careView)}
-            val previousStatus=bars?.isAppearanceLightStatusBars?:false
-            val previousNavigation=bars?.isAppearanceLightNavigationBars?:false
-            bars?.isAppearanceLightStatusBars=true
-            bars?.isAppearanceLightNavigationBars=true
-            onDispose{bars?.isAppearanceLightStatusBars=previousStatus;bars?.isAppearanceLightNavigationBars=previousNavigation}
-        }
+        WarmDialogSystemBars()
         MenuCareScreen(meal.title,meal.id,session.optLong("id"),session.optLong("version"),meal.version,
             canMutateDraft,submitting,awaitingConfirmation,error,
             onTurn={action,id,extra->turn(action,recipeId=id,extra=extra)},
@@ -223,7 +231,9 @@ import java.util.UUID
         showFoodLabelPicker=false;labelIngredientId=ingredientId;labelIngredientName=name
     })
 
+    var checksOpen by rememberSaveable(meal.id) { mutableStateOf(false) }
     val selected = session?.list("items").orEmpty()
+    val editingMenu = session != null && !preparing && stage in setOf("ANCHORS", "REFINE")
     fun openRecipe(item: JSONObject) {
         detailId = item.optLong("recipeId")
         portion = numberText(item.str("servings"))
@@ -231,8 +241,20 @@ import java.util.UUID
     val footer: (@Composable () -> Unit)? = if (session == null || preparing) null else ({
         when (stage) {
             "APPLIED" -> FarmButton("查看采购清单", { navigate("shopping") }, icon = Glyph.Arrow, large = true)
-            "ANCHORS" -> FarmButton("就做这一桌", { turn("REVIEW") }, enabled = canMutateDraft && selected.isNotEmpty(), busy = submitting, icon = Glyph.Check, large = true)
-            "REFINE" -> FarmButton("就做这一桌", { turn("REVIEW") }, enabled = canMutateDraft && selected.isNotEmpty(), busy = submitting, icon = Glyph.Check, large = true)
+            "ANCHORS", "REFINE" -> Column {
+                if (meal.canEditArrangement()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (needsKitchen) {
+                            TextButton(onClick = { navigate("kitchen") }, enabled = canMutateDraft) { Text("先布置厨房") }
+                        } else {
+                            TextButton(onClick = { showCandidates = true }, enabled = canMutateDraft) { Text("加一道菜") }
+                            TextButton(onClick = { showAdjustments = true }, enabled = canMutateDraft) { Text("调整搭配") }
+                        }
+                        TextButton(onClick = { checksOpen = true }, enabled = !loading && !submitting && !running) { Text("本餐核对") }
+                    }
+                }
+                FarmButton("就做这一桌", { turn("REVIEW") }, enabled = canMutateDraft && selected.isNotEmpty(), busy = submitting, icon = Glyph.Check, large = true)
+            }
             "REVIEW" -> FarmButton("确认菜单，去采购", {
                 commit("$root/${session.optLong("id")}/apply", JSONObject().put("operationKey", UUID.randomUUID().toString())
                     .put("expectedSessionVersion", session.optLong("version")).put("expectedMealVersion", session.optLong("mealVersion")))
@@ -241,12 +263,10 @@ import java.util.UUID
         }
     })
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Reserve a stable band for the summary, actions and footer, then give the dishes
-        // the remaining height. Small screens and large type retain natural scrolling.
         val rowCount = ((selected.size + 1) / 2).coerceIn(1, 3)
-        val dishArtHeight = ((maxHeight - 320.dp) / rowCount - 54.dp).coerceIn(112.dp, 118.dp)
-        val fewDishHeight = ((maxHeight - 330.dp) / selected.size.coerceAtLeast(1)).coerceIn(150.dp, 226.dp)
-        FarmPage(state = scroll, footer = footer) {
+        val dishArtHeight = ((maxHeight - 254.dp) / rowCount - 60.dp).coerceIn(84.dp, 150.dp)
+        val fewDishHeight = (maxHeight - 320.dp).coerceIn(116.dp, 170.dp)
+        FarmPage(state = scroll, footer = footer, header = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("${meal.occasion} · ${meal.participants.size} 人", style = MaterialTheme.typography.headlineSmall,
@@ -254,50 +274,47 @@ import java.util.UUID
                 }
                 TextButton(onClick = { navigate("editMeal") }, enabled = !submitting && !loading && !awaitingConfirmation) { Text("修改") }
             }
+        }) {
+            session?.let { current ->
+                MenuAiResult(current.str("runStatus"), current.str("message"), paused = pollingPaused,
+                    enabled = canControlRun, onCancel = { turn("CANCEL_RUN") }, onRefresh = { pollRevision++ },
+                    onRetry = if (editingMenu && (current.optBoolean("aiRetryable") || current.str("runStatus") == "UNAVAILABLE") && canMutateDraft)
+                        ({ turn("ANSWER", extra = JSONObject().put("useAi", true)) }) else null)
+            }
             error?.let { Notice(it) { reload++ } }
             if (awaitingConfirmation && !submitting && !loading) {
-                Notice("上次操作结果还未确认，请重试核对。")
-                FarmButton("核对上次操作", { commit(pendingPath, JSONObject(pendingBody), false) }, primary = false)
+                Notice("上次修改有待确认")
+                FarmButton("确认上次修改", { commit(pendingPath, JSONObject(pendingBody), false) }, primary = false)
             }
-            if (loading || preparing) {
+            if (loading || preparing && error == null) {
                 BusyState()
                 Text("正在为这一餐搭配菜品", style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
             }
-            if (!meal.canEditArrangement()) Notice(meal.capabilities?.editArrangementReason ?: "制作已开始，菜单仅供查看。")
-            if (meal.canEditArrangement()) FarmRow("核对商品配料", Glyph.Leaf, { showFoodLabelPicker = true },
-                "如使用油或酱料，可对照实际包装填写", enabled = !loading && !submitting && !running && !awaitingConfirmation)
+            if (!meal.canEditArrangement()) Notice(meal.capabilities?.editArrangementReason ?: "制作已开始，菜单仅供查看")
+            if (!editingMenu && meal.canEditArrangement()) FarmRow("核对商品配料", Glyph.Leaf, { showFoodLabelPicker = true },
+                enabled = !loading && !submitting && !running && !awaitingConfirmation)
             if (sessionStale) {
-                Notice("本餐条件已变化，请同步后继续。")
+                Notice("本餐条件已变化，请同步后继续")
                 FarmButton("同步本餐最新条件", { turn("REBASE") }, primary = false, enabled = canControlRun)
             }
             if (session != null && !preparing) {
                 if (selected.isNotEmpty()) MenuSelectionGrid(selected, dishArtHeight, fewDishHeight, ::openRecipe)
-                else if (!loading) Text("还没有菜，先加一道喜欢的。", style = MaterialTheme.typography.bodyLarge)
+                else if (!loading && !needsKitchen) Text("还没有菜，先加一道喜欢的", style = MaterialTheme.typography.bodyLarge)
                 if (stage == "APPLIED") {
                     Text("已确认 · ${selected.size} 道菜", color = FarmColors.OliveDark)
                     if (meal.canEditArrangement()) FarmButton("调整这桌菜", {
                         commit(root, JSONObject(newMenuSessionFields(UUID.randomUUID().toString(), meal.version)))
                     }, primary = false, enabled = canMutateDraft)
-                } else {
-                    if (stage == "REVIEW") {
-                        TextButton(onClick = { turn("BACK") }, enabled = canMutateDraft) { Text("继续挑选和更换") }
-                        session.optJSONObject("review")?.let { MenuReview(it, true) }
-                    } else {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FarmButton("加一道菜", { showCandidates = true }, Modifier.weight(1f), primary = false, enabled = canMutateDraft, icon = Glyph.Plus)
-                            FarmButton("调整搭配", { showAdjustments = true }, Modifier.weight(1f), primary = false, enabled = canMutateDraft, icon = Glyph.Settings)
-                        }
-                    }
-                    if (stage != "REVIEW") FarmRow("看看每个人的饮食要求", Glyph.People, { showCare = true },
-                        enabled = !loading && !submitting && !running && stage == "REFINE")
-                    if (running) {
-                        Text("正在整理建议，已选菜会保留。", color = FarmColors.Quiet)
-                        BusyState()
-                        FarmButton("停止等待，保留当前方案", { turn("CANCEL_RUN") }, primary = false, enabled = canControlRun)
-                    }
+                } else if (stage == "REVIEW") {
+                    TextButton(onClick = { turn("BACK") }, enabled = canMutateDraft) { Text("继续挑选和更换") }
+                    session.optJSONObject("review")?.let { MenuReview(it, true) }
                 }
             }
         }
+    }
+    if (checksOpen) FarmOptionsDialog("本餐核对", { checksOpen = false }) {
+        FarmRow("核对商品配料", Glyph.Leaf, { checksOpen = false; showFoodLabelPicker = true })
+        FarmRow("看看每个人的饮食要求", Glyph.People, { checksOpen = false; showCare = true }, enabled = stage == "REFINE")
     }
     if (showCandidates && session != null && stage in setOf("ANCHORS", "REFINE")) {
         PersonPanel("加一道菜", { showCandidates = false }) {
@@ -313,7 +330,6 @@ import java.util.UUID
                                 Modifier.weight(1f), primary = value == recipeScope, enabled = canMutateDraft && value != recipeScope)
                         }
                     } }
-                    item { Text("按本餐人员和厨房条件筛选", style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet) }
                     if (candidates.isEmpty()) item { Text("当前条件下没有匹配的菜品", color = FarmColors.Quiet) }
                     items(candidates.chunked(columns), key = { row -> row.first().getLong("recipeId") }) { row ->
                         Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -344,6 +360,10 @@ import java.util.UUID
                     }
                     InputField("告诉助手你的想法（可选）", request, { request = it; markRequestEdited() }, multiline = true, enabled = canMutateDraft)
                     FarmButton("预览调整建议", { previewRequest = request }, primary = false, enabled = canMutateDraft && request.isNotBlank() && request.length <= 500)
+                    FarmButton("AI搭", {
+                        showAdjustments = false
+                        turn("ANSWER", extra = JSONObject().put("text", request.trim()).put("useAi", true))
+                    }, primary = false, enabled = canMutateDraft && request.length <= 500, icon = Glyph.Chef)
                 }
                 FarmRow("调整菜数", Glyph.List, { targetCount = selected.size.coerceAtLeast(1).toString(); countEditor = true }, enabled = canMutateDraft)
                 FarmExpandable("更多搭配条件", Glyph.Settings, showExtraConditions, { showExtraConditions = !showExtraConditions }) {
@@ -365,7 +385,7 @@ import java.util.UUID
             }
         }
     }
-    if(countEditor)AlertDialog(onDismissRequest={countEditor=false},title={Text("计划菜品数量")},text={Column{InputField("菜品数量（1–12 道）",targetCount,{targetCount=it},numeric=true);Text("调整菜数时会保留你指定的菜。",color=FarmColors.Quiet)}},confirmButton={TextButton(enabled=canMutateDraft&&targetCount.toIntOrNull()?.takeIf{it in 1..12}!=null,onClick={turn("SET_DISH_COUNT",JSONObject().put("targetDishCount",targetCount.toInt()));countEditor=false}){Text("调整数量")}},dismissButton={TextButton(onClick={countEditor=false}){Text("取消")}},containerColor=FarmColors.Surface)
+    if(countEditor)AlertDialog(onDismissRequest={countEditor=false},title={Text("计划菜品数量")},text={Column{InputField("菜品数量（1–12 道）",targetCount,{targetCount=it},numeric=true);Text("调整菜数时会保留你指定的菜",color=FarmColors.Quiet)}},confirmButton={TextButton(enabled=canMutateDraft&&targetCount.toIntOrNull()?.takeIf{it in 1..12}!=null,onClick={turn("SET_DISH_COUNT",JSONObject().put("targetDishCount",targetCount.toInt()));countEditor=false}){Text("调整数量")}},dismissButton={TextButton(onClick={countEditor=false}){Text("取消")}},containerColor=FarmColors.Surface)
     changeExplanation?.let{message->AlertDialog(onDismissRequest={changeExplanation=null},title={Text("菜单已调整")},text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){Text(message)}},confirmButton={TextButton(onClick={changeExplanation=null}){Text("知道了")}},containerColor=FarmColors.Surface)}
     if(previewRequest!=null&&session!=null&&stage=="REFINE"){
         val text=requireNotNull(previewRequest)
@@ -417,12 +437,70 @@ import java.util.UUID
     }
 }
 
+@Composable
+internal fun MenuAiResult(
+    runStatus: String, message: String, paused: Boolean = false, enabled: Boolean = true,
+    onCancel: (() -> Unit)? = null, onRefresh: (() -> Unit)? = null, onRetry: (() -> Unit)? = null,
+) {
+    if (runStatus !in setOf("RUNNING", "READY", "FAILED", "UNAVAILABLE")) return
+    val running = runStatus == "RUNNING"
+    val ready = runStatus == "READY"
+    val statusText = when {
+        running && paused -> "暂时还没收到搭配结果"
+        running -> "正在为你搭配这一桌…"
+        message.isNotBlank() && !ready -> message.replace("Kimi 搭配", "AI搭").replace("Kimi", "AI搭")
+        message.isNotBlank() -> message
+        runStatus == "UNAVAILABLE" -> "AI搭尚未开启，可以继续手动选菜"
+        ready -> "AI搭已完成"
+        else -> "AI搭暂未完成，可以继续调整菜单"
+    }
+    Surface(modifier = Modifier.fillMaxWidth().testTag("menu-kimi-status"),
+        shape = MaterialTheme.shapes.medium, color = if (ready || running) FarmColors.Selected else FarmColors.Shade) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (running && !paused) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = FarmColors.Olive)
+                else AppIcon(if (ready) Glyph.Chef else Glyph.Info, Modifier.size(20.dp), FarmColors.OliveDark)
+                Column(Modifier.weight(1f)) {
+                    if (ready && message.isNotBlank()) Text("AI搭", style = MaterialTheme.typography.labelSmall, color = FarmColors.Olive)
+                    Text(statusText, style = MaterialTheme.typography.bodyMedium, color = FarmColors.OliveDark)
+                }
+                if (running && !paused && onCancel != null) TextButton(onClick = onCancel, enabled = enabled) { Text("先用本地菜单") }
+                if ((runStatus == "FAILED" || runStatus == "UNAVAILABLE") && onRetry != null) TextButton(onClick = onRetry, enabled = enabled) { Text("重试") }
+            }
+            if (running && paused) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onRefresh != null) TextButton(onClick = onRefresh, enabled = enabled) { Text("刷新进度") }
+                if (onCancel != null) TextButton(onClick = onCancel, enabled = enabled) { Text("先用本地菜单") }
+            }
+        }
+    }
+}
+
+/** The server may make two 40-second attempts. A pause keeps both refresh and cancel available. */
+internal suspend fun pollMenuRun(stillRunning: suspend () -> Boolean): Boolean = withTimeoutOrNull(110_000L) {
+    var failures = 0
+    var running = true
+    while (running && failures < 4) {
+        delay(1200L * (1 + failures))
+        try {
+            running = stillRunning()
+            failures = 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiException && e.status in 400..499 && e.status !in setOf(408, 429)) return@withTimeoutOrNull false
+            failures++
+        }
+    }
+    !running
+} ?: false
+
 val marketChannels=listOf("FARMERS_RETAIL" to "农贸市场零售","SUPERMARKET_RETAIL" to "超市零售","WHOLESALE_REFERENCE" to "批发参考")
 
 
-@Composable private fun MenuSelectionGrid(items: List<JSONObject>, artHeight: Dp, fewDishHeight: Dp, onDetail: (JSONObject) -> Unit) {
+@Composable internal fun MenuSelectionGrid(items: List<JSONObject>, artHeight: Dp, fewDishHeight: Dp, onDetail: (JSONObject) -> Unit) {
     val largeType = LocalDensity.current.fontScale > 1.3f
-    if (items.size <= 2) {
+    if (items.size == 1) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items.forEach { item -> key(item.optLong("recipeId")) {
                 FarmPanel(Modifier.fillMaxWidth().clickable(role = Role.Button) { onDetail(item) }
@@ -497,7 +575,7 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
     FarmStepper("份量","${numberText(portion).ifBlank{"—"}} 份",
         onDecrease=if(enabled&&valid&&amount!=null&&amount>minMenuPortion)({onChange(amount.subtract(BigDecimal.ONE).max(minMenuPortion).stripTrailingZeros().toPlainString())})else null,
         onIncrease=if(enabled&&valid&&amount!=null&&amount<max)({onChange(amount.add(BigDecimal.ONE).min(max).stripTrailingZeros().toPlainString())})else null)
-    if(!valid)Text("份量须大于 0，最多 ${max.toPlainString()} 份，保留两位小数。",color=FarmColors.Error,style=MaterialTheme.typography.bodySmall)
+    if(!valid)Text("份量须大于 0，最多 ${max.toPlainString()} 份，保留两位小数",color=FarmColors.Error,style=MaterialTheme.typography.bodySmall)
     if(onSave!=null)FarmButton("保存份量",onSave,primary=false,enabled=enabled&&valid)
 }
 @Composable internal fun MenuReplacementCandidate(
@@ -534,7 +612,7 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
         try{
             val data=parseCarePreview(LocalApi.objectRequest("GET",path))
             if(data.sessionId==sessionId&&data.version==version&&data.currentMealVersion==mealVersion)preview=data
-            else error="菜单已更新，请返回后重新打开替换选择。"
+            else error="菜单已更新，请返回后重新打开替换选择"
         }catch(e:CancellationException){throw e}
         catch(e:Exception){error=readableError(e)}
     }
@@ -548,7 +626,7 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
                 error?.let{Notice(it){retry++}}
                 if(data!=null){
                     data.candidateBlockedReasons.forEach{Notice(it)}
-                    if(data.candidates.isEmpty()&&data.candidateBlockedReasons.isEmpty())Text("当前条件下没有可替换的菜品。")
+                    if(data.candidates.isEmpty()&&data.candidateBlockedReasons.isEmpty())Text("当前条件下没有可替换的菜品")
                     data.candidates.forEach{candidate->
                         MenuReplacementCandidate(candidate,chosen==candidate.card.recipeId,canReplace,{chosen=candidate.card.recipeId}){
                             val warningCount=candidate.issues.count{it.recipeId==candidate.card.recipeId}
@@ -575,7 +653,7 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
         try{
             val result=LocalApi.objectRequest("POST",path,JSONObject().put("expectedSessionVersion",version).put("text",request))
             if(result.optLong("version")==version&&result.str("runStatus")!="STALE")preview=result
-            else error="菜单条件已变化，请刷新后重新预览。"
+            else error="菜单条件已变化，请刷新后重新预览"
         }catch(e:CancellationException){throw e}
         catch(e:Exception){error=readableError(e)}
     }
@@ -589,18 +667,22 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
                 error?.let{Notice(it){retry++}}
                 preview?.let{result->
                     val changes=result.textList("changes")
-                    if(changes.isEmpty())Text("这次建议保持当前菜品和份量。")
+                    if(changes.isEmpty())Text("这次建议保持当前菜品和份量")
                     else changes.forEach{Text(it,style=MaterialTheme.typography.bodyMedium)}
                     result.str("message").takeIf(String::isNotBlank)?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)}
                     Text("建议菜单 · ${result.list("items").size} 道",style=MaterialTheme.typography.titleMedium)
                     result.list("items").forEach{item->
                         Text("${item.str("name")} · ${numberText(item.str("servings"))} 份${if(item.optBoolean("locked"))" · 已保留"else""}",style=MaterialTheme.typography.bodyMedium)
                     }
-                    TextButton(onClick=onAskAi,enabled=enabled){Text("让 AI 继续生成草案")}
                 }
             }
         },
-        confirmButton={TextButton(onClick=onApply,enabled=enabled&&preview!=null,modifier=Modifier.testTag("menu-apply-adjustment")){Text("应用调整")}},
+        confirmButton={
+            Row(horizontalArrangement = Arrangement.End) {
+                TextButton(onClick=onApply,enabled=enabled&&preview!=null,modifier=Modifier.testTag("menu-apply-adjustment")){Text("应用调整")}
+                TextButton(onClick=onAskAi, enabled=enabled && preview!=null){Text("AI搭")}
+            }
+        },
         dismissButton={TextButton(onClick=onDismiss){Text("取消")}},
         containerColor=FarmColors.Surface
     )
@@ -620,8 +702,8 @@ internal fun validMenuPortion(portion:String,max:BigDecimal=maxMenuPortion):Bool
             val suffix = "（尚不能映射到标准食材，请进一步说明）"
             val message = if (blocker.startsWith(prefix) && blocker.endsWith(suffix)) {
                 val detail = blocker.removePrefix(prefix).removeSuffix(suffix)
-                "请核对用餐信息：$detail，核对后再确认菜单。"
-            } else if (blocker.startsWith(prefix)) "请核对：${blocker.removePrefix(prefix)}。" else blocker
+                "请核对用餐信息：$detail，核对后再确认菜单"
+            } else if (blocker.startsWith(prefix)) "请核对：${blocker.removePrefix(prefix)}" else blocker
             Notice(message)
         }
         else if (blockers.isNotEmpty()) Text("${blockers.size} 项需要核对", color = FarmColors.Error)

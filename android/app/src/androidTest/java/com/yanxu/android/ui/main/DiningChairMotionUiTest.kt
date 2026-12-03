@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.*
 import org.junit.*
 
@@ -19,7 +19,7 @@ class DiningChairMotionUiTest{
     private lateinit var motion:DiningMotionState
     private fun launch(initial:Int=3){
         count=initial;ui.mainClock.autoAdvance=false
-        ui.setContent{Theme{PageColumn{
+        ui.setContent{FarmhouseTheme{PageColumn{
             SoftSurface(Modifier.fillMaxWidth()){
                 Text("动态圆桌 · $count 位用餐人员")
                 val state=rememberDiningMotion(count,320f,reduced)

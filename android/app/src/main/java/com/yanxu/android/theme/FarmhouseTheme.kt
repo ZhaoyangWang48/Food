@@ -5,35 +5,33 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 object FarmColors {
-    val Paper = Color(0xFFFFF8E9)
-    val Surface = Color(0xFFFFFBF2)
-    val Shade = Color(0xFFF3E6CE)
-    val Ink = Color(0xFF3B2719)
-    val Quiet = Color(0xFF6F5541)
-    val Border = Color(0xFFD6BC96)
-    val Honey = Color(0xFFECC28A)
-    val HoneyEdge = Color(0xFFC49156)
-    val Olive = Color(0xFF4B601F)
-    val OliveDark = Color(0xFF3B4D18)
-    val Selected = Color(0xFFEAF0CD)
-    val Error = Color(0xFF9B3026)
+    val Paper = Color(0xFFFAF6EE)
+    val Surface = Color(0xFFFFFDF9)
+    val Shade = Color(0xFFF2EBDD)
+    val Ink = Color(0xFF30291F)
+    val Quiet = Color(0xFF6F6253)
+    val Border = Color(0xFFE6DAC6)
+    val Honey = Color(0xFFF2EBDD)
+    val HoneyEdge = Color(0xFFDDCAAE)
+    val Olive = Color(0xFF3D5A2A)
+    val OliveDark = Color(0xFF324C23)
+    val Selected = Color(0xFFEAF1E1)
+    val Amber = Color(0xFFC86D3B)
+    val AmberLight = Color(0xFFFBF0E8)
+    val Error = Color(0xFFB83B2E)
 }
-
-internal val LocalFarmhouse = staticCompositionLocalOf { false }
 
 private val FarmPalette = lightColorScheme(
     primary = FarmColors.Olive,
     onPrimary = Color.White,
     primaryContainer = FarmColors.Selected,
     onPrimaryContainer = FarmColors.OliveDark,
-    secondary = FarmColors.Quiet,
-    secondaryContainer = FarmColors.Shade,
+    secondary = FarmColors.Amber,
+    secondaryContainer = FarmColors.AmberLight,
     onSecondaryContainer = FarmColors.Ink,
     background = FarmColors.Paper,
     onBackground = FarmColors.Ink,
@@ -53,19 +51,19 @@ private val FarmPalette = lightColorScheme(
     onErrorContainer = FarmColors.Error,
 )
 
-/** Main navigation opts in. The independent ticket activity still uses Theme. */
 @Composable
 fun FarmhouseTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalFarmhouse provides true) {
-        MaterialTheme(
-            colorScheme = FarmPalette,
-            typography = foodTypography(FarmColors.Ink, readable = true),
-            shapes = Shapes(
-                small = RoundedCornerShape(6.dp),
-                medium = RoundedCornerShape(10.dp),
-                large = RoundedCornerShape(16.dp),
-            ),
-            content = content,
-        )
-    }
+    WarmDialogSystemBars()
+    MaterialTheme(
+        colorScheme = FarmPalette,
+        typography = Typography,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(20.dp),
+            extraLarge = RoundedCornerShape(20.dp),
+        ),
+        content = content,
+    )
 }

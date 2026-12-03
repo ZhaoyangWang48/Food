@@ -57,19 +57,46 @@ class RehearsalTimelineTest {
         assertEquals("同名菜（2）", timeline.dishLabel(102))
     }
 
-    @Test fun ninetySecondPlaybackSeekAndRestoreUseTheSameFrame() {
+    @Test fun adaptivePlaybackSpeedsSeekAndRestoreUseTheSameFrame() {
         val timeline = RehearsalTimeline(plan)
-        val normal = timeline.advance(0, 22_500)
+        val duration = timeline.playbackDurationMs
+        assertEquals(16_000L, duration)
+        val normal = timeline.advance(0, duration / 4)
+        assertEquals(normal, timeline.advance(0, duration / 8, 2))
+        assertEquals(normal, timeline.advance(0, duration / 16, 4))
         val dragged = timeline.positionFromFraction(.25f)
         assertEquals(15_000L, normal)
         assertEquals(timeline.frameAt(normal), timeline.frameAt(dragged))
         assertEquals(timeline.frameAt(normal), timeline.frameAt(timeline.advance(normal, 0)))
         assertEquals(timeline.frameAt(normal), RehearsalTimeline(plan).frameAt(dragged))
-        assertTrue(timeline.advance(0, 89_999) < timeline.finishMs)
-        assertEquals(timeline.finishMs, timeline.advance(0, 90_000))
-        assertEquals(timeline.finishMs, timeline.advance(normal, 67_500))
+        assertTrue(timeline.advance(0, duration - 1) < timeline.finishMs)
+        assertEquals(timeline.finishMs, timeline.advance(0, duration))
+        assertEquals(timeline.finishMs, timeline.advance(normal, duration * 3 / 4))
         assertNotEquals(plan.bookmarkKey, plan.copy(state = "ACTIVE").bookmarkKey)
         assertNotEquals(plan.bookmarkKey, plan.copy(revision = "def").bookmarkKey)
+    }
+
+    @Test fun cookFollowsHandsOnThenSupervisesTheOccupiedHob() {
+        val timeline = RehearsalTimeline(plan)
+        fun stationAt(ms: Long) = timeline.frameAt(ms).cookStation(timeline.stations)
+        assertEquals(RehearsalSlot(burner, 2), stationAt(10_000))
+        assertEquals(RehearsalSlot(burner, 1), stationAt(30_000))
+        assertEquals(simmer, timeline.frameAt(30_000).taskAt(RehearsalSlot(burner, 1)))
+        assertNull(stationAt(timeline.finishMs))
+        assertEquals(listOf(RehearsalSlot(burner, 1), RehearsalSlot(burner, 2)), timeline.stations.take(2))
+    }
+
+    @Test fun veryShortRecipeNeverSlowsDownAndLongRecipeHasBoundedDemo() {
+        fun single(duration: Int): RehearsalTimeline {
+            val task = first.copy(end = duration, group = null, resources = emptySet())
+            return RehearsalTimeline(plan.copy(finish = duration, dishes = plan.dishes.take(1),
+                tasks = listOf(task), reservations = emptyList()))
+        }
+        assertEquals(5_000L, single(5).playbackDurationMs)
+        val long = single(7200)
+        assertEquals(45_000L, long.playbackDurationMs)
+        assertEquals(long.finishMs, long.advance(0, 11_250, 4))
+        assertNull(long.frameAt(3_000).cookStation(long.stations))
     }
 
     @Test fun rejectsMissingDependenciesInvalidTimesEmptyAndOverCapacity() {

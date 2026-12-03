@@ -9,7 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,7 +33,7 @@ class PhaseThreeUiTest {
     private fun createMeal():Long=runBlocking{
         LocalApi.objectRequest("POST","/meals",JSONObject().put("title","阶段三设备-${UUID.randomUUID().toString().take(8)}").put("occasion","周末家宴").put("restrictionsConfirmed",true).put("guests",JSONArray().put(JSONObject().put("displayName","验收来宾").put("ageGroup","成人")).put(JSONObject().put("displayName","另一位来宾").put("ageGroup","成人")))).getLong("id")
     }
-    private fun launch(id:Long){ui.runOnUiThread{vm.select(id)};restore.setContent{Theme{MainScreen(vm=vm)}};ui.waitUntil(20000){!vm.state.loading&&vm.state.meal?.id==id}}
+    private fun launch(id:Long){ui.runOnUiThread{vm.select(id)};restore.setContent{FarmhouseTheme{MainScreen(vm=vm)}};ui.waitUntil(20000){!vm.state.loading&&vm.state.meal?.id==id}}
     private fun dismissExplanation(){
         ui.waitForIdle()
         val dialog=ui.onAllNodes(hasText("知道了") and hasAnyAncestor(isDialog()))
@@ -67,7 +67,7 @@ class PhaseThreeUiTest {
         launch(id)
         click("本餐人员")
         ui.onNodeWithText("编辑本餐安排与人员").performScrollTo().assertIsEnabled().performClick()
-        ui.onNodeWithContentDescription("聚餐名称").performTextReplacement("阶段三已修改安排")
+        ui.onNodeWithContentDescription("聚餐名称（可选）").performTextReplacement("阶段三已修改安排")
         click("下一步");click("下一步")
         waitText("这次修改会影响什么");screenshot("person-edit-preview")
         click("保存本餐修改")
@@ -98,7 +98,7 @@ class PhaseThreeUiTest {
         waitText("最终回顾");screenshot("menu-review")
         click("采用菜单，进入采购")
         ui.waitUntil(20000){vm.state.meal?.occasion=="朋友聚餐"&&vm.state.meal?.status in listOf("SHOPPING","READY")}
-        waitText("待购食材")
+        waitText("采购清单")
         val latest=runBlocking{LocalApi.objectRequest("GET","/meals/$id/menu-sessions/latest")}
         Assert.assertEquals("APPLIED",latest.str("stage"))
         val meal=runBlocking{vm.repository.meal(id)}
@@ -123,7 +123,7 @@ class PhaseThreeUiTest {
 
     @Test fun defaultsCanBeChangedWithoutRewritingExistingMeal(){
         val id=createMeal()
-        restore.setContent{Theme{com.yanxu.android.ui.components.PageColumn{com.yanxu.android.ui.catalog.MarketPreferencesCard()}}}
+        restore.setContent{FarmhouseTheme{com.yanxu.android.ui.components.PageColumn{com.yanxu.android.ui.catalog.MarketPreferencesCard()}}}
         click("北京");click("上海")
         click("农贸市场零售");click("超市零售")
         ui.onNodeWithContentDescription("常用场合").performScrollTo().performTextReplacement("周末家宴")
@@ -141,7 +141,7 @@ class PhaseThreeUiTest {
     @Test fun marketAndTemplatesAreReachable(){
         launch(createMeal())
         click("资料库");click("食材行情")
-        waitText("食材参考行情");waitText("待补充");screenshot("market-prices")
+        waitText("食材行情");waitText("待补充");screenshot("market-prices")
         ui.onNodeWithContentDescription("返回").performClick()
         click("人员档案");click("从 12 份示例人员开始")
         waitText("从示例开始")

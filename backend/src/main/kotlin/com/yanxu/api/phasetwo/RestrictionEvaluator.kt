@@ -3,6 +3,7 @@ package com.yanxu.api.phasetwo
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
 import org.springframework.beans.factory.annotation.Value
+import com.yanxu.api.foodcatalog.FoodRequirementSelection
 import com.yanxu.api.foodcatalog.UnifiedRestrictionEvaluator
 import com.yanxu.api.foodcatalog.FoodEvidenceStep
 
@@ -49,19 +50,51 @@ class RestrictionEvaluator(private val jdbc: JdbcTemplate, private val unified: 
     }
 
     fun evaluate(recipeIds: List<Long>, participants: List<ParticipantView>, mealId: Long? = null): RestrictionEvaluation {
-        if (enforceUnified) {
-            val issues = unified.evaluate(recipeIds, participants, mealId).issues
-            val conflicts = issues.filter { it.status == "CONFLICT" && it.severity == "HARD" && it.recipeId != null }.map {
-                MenuConflictView(it.recipeId!!, it.recipeName.orEmpty(), it.restriction, it.participantName, it.ingredient.orEmpty(), it.source, it.severity, it.participantKey, it.profileId, it.evidencePath)
+        if (enforceUnified) return evaluateCatalog(recipeIds, participants, mealId)
+        fun hasCatalogSelection(selection: FoodRequirementSelection?) = selection?.conceptIds?.isNotEmpty() == true
+
+        // A catalog choice already has a stable identity, even while old free-text records use legacy matching.
+        val structured = participants.filter { hasCatalogSelection(it.allergySelection) || hasCatalogSelection(it.dietarySelection) }
+            .map { person ->
+                person.copy(
+                    allergies = person.allergies.takeIf { hasCatalogSelection(person.allergySelection) }.orEmpty(),
+                    allergySelection = person.allergySelection.takeIf(::hasCatalogSelection),
+                    dietaryRestrictions = person.dietaryRestrictions.takeIf { hasCatalogSelection(person.dietarySelection) }.orEmpty(),
+                    dietarySelection = person.dietarySelection.takeIf(::hasCatalogSelection),
+                    dislikedIngredientIds = emptyList(),
+                )
             }
-            val warnings = issues.filter { it.status == "CONFLICT" && it.severity == "SOFT" && it.recipeId != null }.map {
-                MenuConflictView(it.recipeId!!, it.recipeName.orEmpty(), it.restriction, it.participantName, it.ingredient.orEmpty(), it.source, it.severity, it.participantKey, it.profileId, it.evidencePath)
-            }
-            val details = issues.filter { it.severity == "HARD" && it.status != "CONFLICT" && it.status != "MISSING" }.map {
-                UnresolvedRestrictionView(it.restriction, it.participantName, it.source, it.participantKey, it.profileId, it.status, it.severity, it.recipeId, it.recipeName, it.ingredient, it.ingredientId, it.issueType)
-            }
-            return RestrictionEvaluation(conflicts.distinct(), details.map(::unresolvedMessage).distinct(), warnings.distinct(), details.distinct())
+        if (structured.isEmpty()) return evaluateLegacy(recipeIds, participants)
+        val legacy = evaluateLegacy(recipeIds, participants.map { person ->
+            person.copy(
+                allergies = person.allergies.takeUnless { hasCatalogSelection(person.allergySelection) }.orEmpty(),
+                dietaryRestrictions = person.dietaryRestrictions.takeUnless { hasCatalogSelection(person.dietarySelection) }.orEmpty(),
+            )
+        })
+        val catalog = evaluateCatalog(recipeIds, structured, mealId)
+        return RestrictionEvaluation(
+            catalog.conflicts + legacy.conflicts,
+            (catalog.unresolvedRestrictions + legacy.unresolvedRestrictions).distinct(),
+            legacy.warnings,
+            catalog.unresolvedDetails + legacy.unresolvedDetails,
+        )
+    }
+
+    private fun evaluateCatalog(recipeIds: List<Long>, participants: List<ParticipantView>, mealId: Long?): RestrictionEvaluation {
+        val issues = unified.evaluate(recipeIds, participants, mealId).issues.filter { enforceUnified || it.source != "RECIPE" }
+        val conflicts = issues.filter { it.status == "CONFLICT" && it.severity == "HARD" && it.recipeId != null }.map {
+            MenuConflictView(it.recipeId!!, it.recipeName.orEmpty(), it.restriction, it.participantName, it.ingredient.orEmpty(), it.source, it.severity, it.participantKey, it.profileId, it.evidencePath)
         }
+        val warnings = issues.filter { it.status == "CONFLICT" && it.severity == "SOFT" && it.recipeId != null }.map {
+            MenuConflictView(it.recipeId!!, it.recipeName.orEmpty(), it.restriction, it.participantName, it.ingredient.orEmpty(), it.source, it.severity, it.participantKey, it.profileId, it.evidencePath)
+        }
+        val details = issues.filter { it.severity == "HARD" && it.status != "CONFLICT" && it.status != "MISSING" }.map {
+            UnresolvedRestrictionView(it.restriction, it.participantName, it.source, it.participantKey, it.profileId, it.status, it.severity, it.recipeId, it.recipeName, it.ingredient, it.ingredientId, it.issueType)
+        }
+        return RestrictionEvaluation(conflicts.distinct(), details.map(::unresolvedMessage).distinct(), warnings.distinct(), details.distinct())
+    }
+
+    private fun evaluateLegacy(recipeIds: List<Long>, participants: List<ParticipantView>): RestrictionEvaluation {
         val restrictions = participants.flatMap { person -> listOf("ALLERGY" to person.allergies, "DIETARY_RESTRICTION" to person.dietaryRestrictions).flatMap { (source, texts) -> restrictionTokens(texts).filterNot(::isExplicitNone).map { Triple(person, it, source) } } }
         if (restrictions.isEmpty() && participants.all { it.dislikedIngredientIds.isEmpty() }) return RestrictionEvaluation(emptyList(), emptyList())
         val ingredients = jdbc.query("SELECT id,name,aliases,category FROM ingredients", { rs, _ -> Ingredient(rs.getLong(1), rs.getString(2), rs.getString(3).orEmpty().split('|').filter(String::isNotBlank), rs.getString(4)) })

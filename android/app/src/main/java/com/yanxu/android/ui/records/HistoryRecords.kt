@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -25,8 +26,26 @@ import java.time.LocalDateTime
 private const val HISTORY_MENU_REUSE_ENABLED = false
 
 @Composable
+internal fun MealKeepsakeActions(ticketLabel: String, openPhotos: () -> Unit, openTicket: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.45f) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FarmShortcut("照片与营养", Glyph.Photo, openPhotos, Modifier.fillMaxWidth())
+                FarmShortcut(ticketLabel, Glyph.Book, openTicket, Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FarmShortcut("照片与营养", Glyph.Photo, openPhotos, Modifier.weight(1f))
+                FarmShortcut(ticketLabel, Glyph.Book, openTicket, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
 fun HistoryRecords(
-    vm: FoodViewModel, initialMealId: Long?, onBack: () -> Unit, openPhotos: (Long) -> Unit, create: () -> Unit,
+    vm: FoodViewModel, initialMealId: Long?, onBack: () -> Unit, openPhotos: (Long) -> Unit,
+    openJournal: (Long) -> Unit, create: () -> Unit,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -142,6 +161,8 @@ fun HistoryRecords(
             "person" -> personId = value
             "tab" -> tab = value
             "photos" -> openPhotos(value.toLong())
+            "journal" -> openJournal(value.toLong())
+            "ticket" -> MealTicketActivity.open(context, value.toLong(), MealTicketActivity.EntryPoint.HISTORY)
             "back" -> onBack()
             else -> selected = null
         }
@@ -212,7 +233,7 @@ fun HistoryRecords(
             if (loading && history.isEmpty()) BusyState()
             if (record == null) {
                 if (history.isEmpty() && !loading && error == null) {
-                    Text("完成一餐后，记录会出现在这里。", style = MaterialTheme.typography.titleLarge)
+                    Text("完成一餐后，记录会出现在这里", style = MaterialTheme.typography.titleLarge)
                     FarmButton("新建聚餐", create, icon = Glyph.Plus)
                 }
                 if (history.isNotEmpty()) {
@@ -226,7 +247,8 @@ fun HistoryRecords(
                             key(meal.getLong("id")) {
                                 FarmPanel(Modifier.fillMaxWidth(), padding = 8.dp) {
                                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                        FarmDishArt(meal.list("items").firstOrNull()?.str("assetKey"),"",Modifier.size(80.dp))
+                                        val dish = meal.list("items").firstOrNull()
+                                        FarmDishArt(dish?.str("assetKey"), dish?.str("recipeName").orEmpty(), Modifier.size(64.dp))
                                         Box(Modifier.weight(1f)) {
                                             FarmRow(meal.str("title"), Glyph.Book, { selected = meal.getLong("id") },
                                                 "${displayTime(historyDate(row))} · ${if (row.has("menuCount")) row.optInt("menuCount") else row.list("menu").size} 道菜")
@@ -249,38 +271,56 @@ fun HistoryRecords(
             val cooking = record.list("cooking")
             val purchases = record.list("purchases")
             val assets = meal.list("items").associateBy { it.optLong("menuItemId") }
-            Text("本次菜单 · ${menu.size} 道菜", style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("history-meal-$id"))
-            Text("${displayTime(historyDate(record))} · ${activePeople.size} 人 · ${menu.size} 道菜", color = FarmColors.Quiet)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                activePeople.take(4).forEach { person -> key(person.optLong("id")) { PersonAvatar(person, 72) } }
-            }
-            record.optJSONObject("collaboration")?.let { collaboration ->
-                val members = collaboration.list("members")
-                if (members.isNotEmpty()) Text(
-                    members.joinToString(" · ") { "${it.str("displayName")}完成 ${it.optInt("completedSteps")} 步" } +
-                        " · 已接受交接 ${collaboration.optInt("acceptedHandoffs")} 次",
-                    style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet,
+            SoftSurface(Modifier.fillMaxWidth(), inset = true, spacing = 10.dp) {
+                Text(
+                    "本次菜单 · ${menu.size} 道菜",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.testTag("history-meal-$id"),
                 )
-            }
-            menu.chunked(3).forEach { dishes ->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    dishes.forEach { dish ->
-                        Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
-                            FarmDishArt(assets[dish.getLong("id")]?.str("assetKey"),dish.str("recipeName"),Modifier.fillMaxWidth().height(94.dp))
-                            Text(dish.str("recipeName"),style=MaterialTheme.typography.titleSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        }
+                val date = displayTime(historyDate(record))
+                val details = listOf(date, meal.str("occasion"), "${activePeople.size} 人").filter(String::isNotBlank)
+                Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
+                if (activePeople.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        activePeople.take(4).forEach { person -> key(person.optLong("id")) { PersonAvatar(person, 48) } }
+                        if (activePeople.size > 4) Text("+${activePeople.size - 4}", color = FarmColors.Quiet)
                     }
-                    repeat(3-dishes.size){Spacer(Modifier.weight(1f))}
+                }
+                record.optJSONObject("collaboration")?.let { collaboration ->
+                    val members = collaboration.list("members")
+                    if (members.isNotEmpty()) Text(
+                        members.joinToString(" · ") { "${it.str("displayName")}完成 ${it.optInt("completedSteps")} 步" } +
+                            " · 已接受交接 ${collaboration.optInt("acceptedHandoffs")} 次",
+                        style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet,
+                    )
+                }
+                menu.chunked(3).forEach { dishes ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dishes.forEach { dish ->
+                            val name = dish.str("recipeName")
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                FarmDishArt(assets[dish.getLong("id")]?.str("assetKey"), name, Modifier.fillMaxWidth().height(76.dp))
+                                Text(name, style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        repeat(3 - dishes.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
-            FarmExpandable("菜品份量与版本", Glyph.Chef, menuOpen, { menuOpen = !menuOpen }, "${menu.size} 道") {
+            FarmButton("分享这一餐", { switch("journal", id.toString()) }, icon = Glyph.Share)
+            MealKeepsakeActions(
+                if (record.optLong("ticketRevision", 0) > 0) "查看像素饭票" else "制作像素饭票",
+                { switch("photos", id.toString()) }, { switch("ticket", id.toString()) },
+            )
+            CompletedMenuNutrition(id)
+            FarmExpandable("菜单与份量", Glyph.Chef, menuOpen, { menuOpen = !menuOpen }, "${menu.size} 道") {
                 menu.forEach { dish ->
                     key(dish.getLong("id")) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FarmDishArt(assets[dish.getLong("id")]?.str("assetKey"), "", Modifier.size(76.dp))
+                            FarmDishArt(assets[dish.getLong("id")]?.str("assetKey"), dish.str("recipeName"), Modifier.size(64.dp))
                             Column {
                                 Text(dish.str("recipeName"), style = MaterialTheme.typography.titleMedium)
-                                Text("${numberText(dish.str("servings"))} 份 · 版本 ${dish.optInt("recipeVersion")}", color = FarmColors.Quiet)
+                                Text("${numberText(dish.str("servings"))} 份", color = FarmColors.Quiet)
                             }
                         }
                     }
@@ -290,9 +330,6 @@ fun HistoryRecords(
                 "${cooking.count { it.str("state") == "COMPLETED" }} / ${cooking.size} 步已完成") {
                 HistoryExecution(purchases, cooking, record.list("inventory"))
             }
-            FarmRow(if (record.optLong("ticketRevision", 0) > 0) "查看像素饭票" else "制作像素饭票", Glyph.Book,
-                { if (!state.submitting) MealTicketActivity.open(context, id) })
-            FarmRow("照片与营养", Glyph.Camera, { switch("photos", id.toString()) }, enabled = !state.submitting)
             val feedbackCount = record.list("dishFeedback").size + record.list("personFeedback").size
             FarmExpandable("本餐反馈", Glyph.Edit, feedbackOpen, { feedbackOpen = !feedbackOpen },
                 if (dishDirty || personDirty) "有未保存修改" else "$feedbackCount 条已保存") {
@@ -324,7 +361,7 @@ fun HistoryRecords(
 
     if (pendingKind.isNotBlank()) {
         FarmUnsavedDialog(
-            message = "这条反馈有未保存的修改。",
+            message = "这条反馈有未保存的修改",
             onContinue = { pendingKind = ""; vm.clearReceipt() },
             onDiscard = {
                 if (dishDirty) dishLoaded = ""
@@ -358,13 +395,13 @@ fun HistoryRecords(
                 )
             }) {
                 if (drafts.isEmpty()) {
-                    Text("还没有可以使用的聚餐，请先新建一场聚餐。", style = MaterialTheme.typography.bodyLarge)
+                    Text("还没有可以使用的聚餐，请先新建一场聚餐", style = MaterialTheme.typography.bodyLarge)
                 } else {
                     Text("把这桌菜用在哪次聚餐？", style = MaterialTheme.typography.titleLarge)
-                    Text("选择一场准备中的聚餐，再复制菜单。", color = FarmColors.Quiet)
+                    Text("选择一场准备中的聚餐，再复制菜单", color = FarmColors.Quiet)
                     if (drafts.size > 5) InputField("搜索聚餐", reuseSearch, { reuseSearch = it; target = "" })
                     val visibleDrafts = drafts.filter { it.title.contains(reuseSearch.trim(), ignoreCase = true) }
-                    if (visibleDrafts.isEmpty()) Text("没有找到这场聚餐。", color = FarmColors.Quiet)
+                    if (visibleDrafts.isEmpty()) Text("没有找到这场聚餐", color = FarmColors.Quiet)
                     visibleDrafts.forEach { meal ->
                         val sameName = drafts.filter { it.title == meal.title }
                         val date = meal.serveAt.take(10).takeIf { it.isNotBlank() }
@@ -375,7 +412,7 @@ fun HistoryRecords(
                 }
                 state.error?.let { Notice(it) }
             }
-            if (confirmCopy) ConfirmDialog("复制这桌菜？", "将更新所选聚餐的菜单。复制后请检查菜品，再确认菜单。", "确认复制",
+            if (confirmCopy) ConfirmDialog("复制这桌菜？", "将更新所选聚餐的菜单。复制后请检查菜品，再确认菜单", "确认复制",
                 state.submitting, { confirmCopy = false }, {
                     vm.action("历史菜单已复制，请在本餐复核", onSuccess = { confirmCopy = false; reuseOpen = false }) {
                         val meal = drafts.first { it.id.toString() == target }
@@ -401,9 +438,9 @@ private fun HistoryExecution(purchases: List<JSONObject>, cooking: List<JSONObje
         started != null && ended != null && ended.isBefore(started)
     }
     val missingTimes = cooking.count { it.str("state") == "COMPLETED" && (it.str("startedAt").isBlank() || it.str("completedAt").isBlank()) }
-    if (missingPrices > 0) Text("$missingPrices 项采购缺少实际单价。", color = FarmColors.Quiet)
-    if (incomplete > 0) Notice("有 $incomplete 个步骤缺少完成记录。")
-    if (inconsistent > 0 || missingTimes > 0) Notice("有 ${inconsistent + missingTimes} 个步骤的实际时间需要核对。")
+    if (missingPrices > 0) Text("$missingPrices 项采购缺少实际单价", color = FarmColors.Quiet)
+    if (incomplete > 0) Notice("有 $incomplete 个步骤缺少完成记录")
+    if (inconsistent > 0 || missingTimes > 0) Notice("有 ${inconsistent + missingTimes} 个步骤的实际时间需要核对")
     if (purchases.isNotEmpty()) Text("采购", style = MaterialTheme.typography.titleMedium)
     purchases.forEach {
         val price = if (it.isNull("actualUnitPrice")) "单价未知" else "${it.str("actualUnitPrice")} 元"
@@ -433,7 +470,7 @@ private fun HistoryFlavorSuggestions(vm: FoodViewModel, profiles: List<JSONObjec
         FarmButton("查看建议依据", {
             vm.action("建议依据已读取", refreshBeforeSuccess = false) { suggestions = LocalApi.arrayRequest("/profiles/$profile/flavor-suggestions").objects() }
         }, primary = false, enabled = profile.isNotBlank(), busy = vm.state.submitting)
-        if (suggestions.isEmpty() && profile.isNotBlank()) Text("形成建议需要至少两条一致的有效反馈。", color = FarmColors.Quiet)
+        if (suggestions.isEmpty() && profile.isNotBlank()) Text("形成建议需要至少两条一致的有效反馈", color = FarmColors.Quiet)
         suggestions.forEach { suggestion ->
             Text("${suggestion.str("flavor")} · 喜欢 ${suggestion.optInt("likes")} / 不喜欢 ${suggestion.optInt("dislikes")}")
             if (suggestion.str("sentiment") == "LIKE") FarmButton("确认加入喜欢的口味", {

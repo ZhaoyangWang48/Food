@@ -6,8 +6,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.yanxu.android.MainActivity
 import com.yanxu.android.data.*
 import kotlinx.coroutines.runBlocking
@@ -35,6 +33,19 @@ class LayoutReworkCreateTest {
         n.performClick()
     }
     private fun click(text: String) = click(hasText(text))
+    private fun openCreation() {
+        val create = hasText("新建聚餐") and hasClickAction()
+        val more = (hasText("更多本餐操作") or hasContentDescription("更多本餐操作")) and hasClickAction()
+        node(create or more)
+        if (ui.onAllNodes(create).fetchSemanticsNodes().isEmpty()) click(more)
+        click(create)
+    }
+    private fun restoreLocalAccount() = runBlocking {
+        val saved = AccountSessionStore(instrument.targetContext).load() ?: return@runBlocking
+        val session = AccountApi().restore(saved)
+        ApiEndpoint.setAccountScope(session.account.id)
+        LocalApi.setAccountSession(session.token)
+    }
     private fun shot(name: String) {
         ui.waitForIdle()
         instrument.waitForIdleSync()
@@ -45,9 +56,10 @@ class LayoutReworkCreateTest {
     @Test fun existingPeopleCreateAndLoadMenuWithoutLosingTheNewMeal() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("layoutReworkStage1") == "true")
         assertEquals("http://127.0.0.1:8089/api/v1", ApiEndpoint.restBaseUrl)
+        restoreLocalAccount()
         val ids = runBlocking { LocalApi.arrayRequest("/profiles").objects().take(2).map { it.getLong("id") } }
         assertEquals(2, ids.size)
-        click("新建聚餐")
+        openCreation()
         click(hasTestTag("meal-people-picker"))
         ui.waitUntil(30_000) { ui.onNodeWithTag("meal-people-grid").fetchSemanticsNode().children.isNotEmpty() }
         ids.forEach { id ->
@@ -56,12 +68,13 @@ class LayoutReworkCreateTest {
             click(match)
         }
         click(hasTestTag("people-confirm"))
-        click("聚餐名称，具体时间，预算？")
+        click("时间、预算与菜数")
         val title = "创建耗时验证-${UUID.randomUUID().toString().take(6)}"
-        val field = node(hasContentDescription("聚餐名称") and hasSetTextAction())
+        val field = node(hasContentDescription("聚餐名称（可选）") and hasSetTextAction())
         if (!field.isDisplayed()) field.performScrollTo()
         field.performTextReplacement(title)
         Espresso.closeSoftKeyboard()
+        click("应用安排")
         val started = android.os.SystemClock.elapsedRealtime()
         click(hasTestTag("meal-submit"))
         node(hasText("这一桌吃什么"))
@@ -78,6 +91,7 @@ class LayoutReworkCreateTest {
     @Test fun peopleCountsDateKeyboardAndCreateContinueToMenu() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("layoutReworkStage1") == "true")
         assertEquals("http://127.0.0.1:8089/api/v1", ApiEndpoint.restBaseUrl)
+        restoreLocalAccount()
         val names = listOf("小王", "阿宁", "外婆", "小禾", "小李", "阿敏", "外公", "阿梅", "长称呼同名适配来宾")
         val genders = listOf("MALE", "FEMALE", "FEMALE", "MALE", "MALE", "FEMALE", "MALE", "FEMALE", "UNSPECIFIED")
         val ids = runBlocking { names.mapIndexed { index, name ->
@@ -85,8 +99,8 @@ class LayoutReworkCreateTest {
                 .put("ageGroup", if (index == 2 || index == 6) "长者" else if (index == 3) "儿童" else "成人")
                 .put("gender", genders[index]).put("avatarMode", "AUTO")).getLong("id")
         } }
-        click("新建聚餐")
-        node(hasTestTag("meal-day-tomorrow")).assertIsDisplayed()
+        openCreation()
+        node(hasTestTag("meal-more-arrangements")).assertIsDisplayed()
         node(hasTestTag("meal-submit")).assertIsDisplayed()
         shot("01-create-empty")
         var selected = 0
@@ -105,25 +119,28 @@ class LayoutReworkCreateTest {
             click(hasTestTag("people-confirm"))
             node(hasText("$count 位 · 添加或调整")).assertIsDisplayed()
             node(hasTestTag("meal-submit")).assertIsDisplayed()
-            if (count <= 8) node(hasTestTag("meal-day-tomorrow")).assertIsDisplayed()
+            node(hasTestTag("meal-more-arrangements")).assertIsDisplayed()
             shot("create-$count-people")
             selected = count
         }
         click("下一桌")
         shot("create-second-table")
+        click("时间、预算与菜数")
         click(hasTestTag("meal-day-tomorrow"))
-        click("聚餐名称，具体时间，预算？")
         val title = "整改一期创建-${UUID.randomUUID().toString().take(6)}"
-        val field = node(hasContentDescription("聚餐名称") and hasSetTextAction())
+        val field = node(hasContentDescription("聚餐名称（可选）") and hasSetTextAction())
         if (!field.isDisplayed()) field.performScrollTo()
         field.performClick()
         field.performTextReplacement(title)
-        ui.waitUntil(15_000) {
-            ViewCompat.getRootWindowInsets(ui.activity.window.decorView)
-                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        }
         field.performScrollTo()
+        ui.onNodeWithText("应用安排").assertIsDisplayed()
         shot("create-keyboard")
+        Espresso.closeSoftKeyboard()
+        val budget = node(hasContentDescription("预算（元，可不填）") and hasSetTextAction())
+        budget.performScrollTo().performTextReplacement("88.50")
+        Espresso.closeSoftKeyboard()
+        repeat(4) { click(hasTestTag("meal-dishes-increase")) }
+        click("应用安排")
         val back = node(hasContentDescription("返回") and hasClickAction())
         ui.waitUntil(15_000) { back.isDisplayed() }
         back.performClick()
@@ -137,6 +154,9 @@ class LayoutReworkCreateTest {
         val meal = runBlocking { LocalApi.objectRequest("GET", "/meals/${created.getLong("id")}") }
         assertEquals(9, meal.list("participants").size)
         assertEquals(names, meal.list("participants").map { it.str("displayName") })
+        assertEquals(0, "88.50".toBigDecimal().compareTo(meal.str("budgetAmount").toBigDecimal()))
+        assertEquals(4, meal.getInt("targetDishCount"))
+        assertTrue(meal.str("serveAt").startsWith(java.time.LocalDate.now().plusDays(1).toString()))
         File(evidence, "created-meal.json").writeText(meal.toString(2))
     }
 }

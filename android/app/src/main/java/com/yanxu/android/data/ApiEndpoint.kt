@@ -28,12 +28,12 @@ object ApiEndpoint {
         context.applicationContext.getSharedPreferences(PREFS, 0).edit().putString(KEY, normalize(value)).commit()
 
     fun normalize(input: String): String {
-        val uri = try { URI(input.trim()) } catch (_: Exception) { throw IllegalArgumentException("请输入完整的服务器地址，例如 http://192.168.1.10:8087") }
+        val uri = try { URI(input.trim()) } catch (_: Exception) { throw IllegalArgumentException("服务器地址格式无效，请检查协议、主机和端口") }
         val scheme = uri.scheme?.lowercase()
-        require(scheme == "https" || (BuildConfig.DEBUG && scheme == "http")) { "请输入完整的 ${if (BuildConfig.DEBUG) "http:// 或 https://" else "https://"} 服务器地址" }
+        require(scheme == "https" || (BuildConfig.DEBUG && scheme == "http")) { "请输入以 ${if (BuildConfig.DEBUG) "HTTP 或 HTTPS" else "HTTPS"} 开头的完整服务器地址" }
         require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null && uri.port in -1..65535) { "服务器地址无效，请检查主机和端口" }
         val path = uri.path.orEmpty().trimEnd('/')
-        require(path.isEmpty() || path == "/api/v1") { "地址只需填写主机、端口或 /api/v1" }
+        require(path.isEmpty() || path == "/api/v1") { "请保留服务器主机和端口，去掉多余的地址路径" }
         val host = uri.host.lowercase().let { if (it.contains(':') && !it.startsWith('[')) "[$it]" else it }
         return "$scheme://$host${if (uri.port == -1) "" else ":${uri.port}"}/api/v1"
     }

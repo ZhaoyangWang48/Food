@@ -1,5 +1,6 @@
 package com.yanxu.android
 
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,7 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.KitchenAsset
 import com.yanxu.android.ui.components.PixelAsset
 import com.yanxu.android.ui.cooking.RehearsalCook
@@ -39,12 +40,13 @@ import java.util.Locale
 class RehearsalPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        useWarmSystemBars()
         val data = assets.open("rehearsal-stage1.json").bufferedReader().use {
             RehearsalPreviewData(JSONObject(it.readText()))
         }
         val startAt = intent.getIntExtra("frame", 0).coerceIn(data.points.indices)
         val longNames = intent.getBooleanExtra("longNames", false)
-        setContent { Theme { RehearsalPreview(data, startAt, longNames) } }
+        setContent { FarmhouseTheme { RehearsalPreview(data, startAt, longNames) } }
     }
 }
 

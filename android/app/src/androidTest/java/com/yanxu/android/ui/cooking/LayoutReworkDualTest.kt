@@ -164,7 +164,7 @@ class LayoutReworkDualTest {
                 tag("meal-card-$mealId")
                 available(hasText(meal.str("title"))).assertExists()
                 click("安排做饭")
-                click("更多安排")
+                if (exists(hasText("取消") and hasClickAction())) click("取消")
                 click("开启双人厨房")
                 fill("我的称呼", args.getString("dualName") ?: "阿禾")
                 screenshot("host-create-form")

@@ -79,9 +79,9 @@ class LayoutReworkCatalogTest {
             available(hasContentDescription("返回") and hasClickAction()).performClick()
 
             click("管理菜谱")
-            click("全部菜谱")
+            click("全部")
             fill("搜索菜名", "没有匹配的菜谱-${UUID.randomUUID()}")
-            available(hasText("当前范围没有匹配菜谱。")).assertExists()
+            available(hasText("当前范围没有匹配菜谱")).assertExists()
             screenshot("06-empty-catalog-search")
             fill("搜索菜名", name)
             assertTrue(original.str("assetKey").isBlank())
@@ -99,12 +99,12 @@ class LayoutReworkCatalogTest {
             assertEquals("DRAFT", saved.getString("status"))
             assertTrue(saved.getLong("version") > original.getLong("version"))
 
-            click("版本与管理")
-            click("查看历史版本")
-            available(hasText("历史版本")).assertExists()
+            click("菜谱管理")
+            click("查看修改记录")
+            available(hasText("菜谱修改记录")).assertExists()
             val versions = runBlocking { LocalApi.arrayRequest("/recipes/$id/versions").objects() }
             assertEquals(listOf(id), versions.map { it.getLong("id") })
-            available(hasText("版本 ${versions.single().optInt("versionNumber")} · 草稿") and hasClickAction()).assertExists()
+            available(hasText("草稿 · 正在查看") and hasClickAction()).assertExists()
             screenshot("07-recipe-versions")
         } finally {
             runBlocking { LocalApi.objectRequest("DELETE", "/recipes/$id") }
@@ -247,7 +247,7 @@ class LayoutReworkCatalogTest {
             .put("occasion", "家庭聚餐").put("serveAt", LocalDate.now().plusDays(1).atTime(18, 30).toString())
             .put("restrictionsConfirmed", true).put("targetDishCount", 2)
             .put("guests", JSONArray(listOf("阿禾", "小满").map { JSONObject().put("displayName", it).put("ageGroup", "成人") }))) }
-        click("菜谱"); click("全部菜谱"); fill("搜索菜名", recipeName); click(recipeName)
+        click("菜谱"); click("全部"); fill("搜索菜名", recipeName); click(recipeName)
         click("加入本餐")
         click(mealName)
         screenshot("06-select-meal-for-recipe")

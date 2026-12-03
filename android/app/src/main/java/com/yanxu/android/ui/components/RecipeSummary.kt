@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 
 /** Illustrations communicate a preparation family; they are not photos of the actual dish. */
 fun recipeArt(name:String,category:String=""):Art=when {
@@ -23,13 +23,13 @@ fun recipeArt(name:String,category:String=""):Art=when {
         Artwork(art,Modifier.size(72.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(name,style=MaterialTheme.typography.titleLarge)
-            Text(role.ifBlank{"家常菜"},style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+            Text(role.ifBlank{"家常菜"},style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
         }
     }
     if(ingredients.isNotEmpty())Text(ingredients.take(4).joinToString(" · "),style=MaterialTheme.typography.bodyLarge)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top){
         AppIcon(Glyph.Clock,Modifier.size(20.dp))
-        Text(if(totalSeconds>0)"步骤约 ${(totalSeconds+59)/60} 分钟 · 动手 ${(activeSeconds+59)/60} 分钟"else"时长待补充",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+        Text(if(totalSeconds>0)"步骤约 ${(totalSeconds+59)/60} 分钟 · 动手 ${(activeSeconds+59)/60} 分钟"else"时长待补充",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
     }
-    if(difficulty.isNotBlank())Text("难度 · $difficulty",style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+    if(difficulty.isNotBlank())Text("难度 · $difficulty",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
 }

@@ -16,13 +16,15 @@ internal fun careEvidenceText(issue: CareIssue): String = issue.evidencePath.map
 
 /** Presentation groups retain participant identity and never treat incomplete records as cleared. */
 internal fun careRelevantIssues(issues: List<CareIssue>): List<CareIssue> =
-    issues.filterNot { it.status == "MISSING" }.distinct()
+    issues.filterNot { it.status == "MISSING" && it.source == "DISLIKE" }.distinct()
 
 internal data class CareCheckGroup(val key: String, val name: String, val issues: List<CareIssue>)
 
 internal fun careCheckGroups(issues: List<CareIssue>): List<CareCheckGroup> =
     careRelevantIssues(issues).filter { it.status != "CONFLICT" }
         .groupBy { it.personKey.ifBlank { "unidentified:${it.personName}" } }
+        // A blank field is informational. Include it when this person already needs a review.
+        .filterValues { entries -> entries.any { it.status != "MISSING" } }
         .map { (key, entries) -> CareCheckGroup(key, entries.first().personName.ifBlank { "未关联的用餐信息" }, entries) }
 
 internal fun careCheckSummary(issues: List<CareIssue>): String = (issues

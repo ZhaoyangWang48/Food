@@ -1,15 +1,18 @@
 package com.yanxu.android.ui.meal
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -91,15 +94,11 @@ fun RecipeDetailsContent(
     val titleWidth = rememberTextMeasurer().measure(AnnotatedString(name),
         style = MaterialTheme.typography.headlineMedium, softWrap = false, maxLines = 1).size.width
     val headerWidth = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp - 120).dp.toPx() }
-    RecipePhoto(name, Modifier.fillMaxWidth().height(if (showSteps) 118.dp else if (menuActions != null) 144.dp else 210.dp),
-        recipe.str("assetKey"), trimTransparent = true)
     if (titleWidth > headerWidth) Text(name, Modifier.fillMaxWidth().testTag("recipe-detail-name"), style = MaterialTheme.typography.titleLarge)
+    RecipeCover(name, recipe.str("assetKey"), Modifier.fillMaxWidth().height(if (showSteps) 110.dp else 150.dp))
     if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
     menuActions?.let { FarmPanel(Modifier.fillMaxWidth(), content = it) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FarmChoice("食材", !showSteps, { showSteps = false }, Modifier.weight(1f))
-        FarmChoice("做法", showSteps, { showSteps = true }, Modifier.weight(1f))
-    }
+    Segments(listOf("食材", "做法"), if (showSteps) 1 else 0, { showSteps = it == 1 })
     if (showSteps) {
         RecipeSteps(steps, id)
     } else {
@@ -132,6 +131,17 @@ fun RecipeDetailsContent(
 }
 
 @Composable
+internal fun RecipeCover(name: String, assetKey: String?, modifier: Modifier = Modifier, decorative: Boolean = false) {
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp)).background(FarmColors.AmberLight)
+            .then(if (decorative) Modifier.clearAndSetSemantics {} else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        RecipePhoto(name, Modifier.fillMaxSize().padding(5.dp), assetKey, trimTransparent = true)
+    }
+}
+
+@Composable
 private fun IngredientAmounts(ingredients: List<JSONObject>, base: BigDecimal?, portions: BigDecimal?) {
     ingredients.forEachIndexed { index, item ->
         if (index > 0) HorizontalDivider(color = FarmColors.Border)
@@ -149,7 +159,7 @@ private fun IngredientAmounts(ingredients: List<JSONObject>, base: BigDecimal?, 
             assetKey = item.str("assetKey"),
             amount = listOf(amount, item.str("unit")).filter(String::isNotBlank).joinToString(" "),
             note = listOf(if (item.optBoolean("optionalItem")) {
-                if (item.optBoolean("usedInRecipe", true)) "可选，本版本使用" else "可选，本版本不使用"
+                if (item.optBoolean("usedInRecipe", true)) "可选，已选用" else "可选，未选用"
             } else "", item.str("specification")).filter(String::isNotBlank).joinToString(" · "),
         )
     }
@@ -176,12 +186,12 @@ private fun RecipeSteps(steps: List<JSONObject>, recipeId: Long) {
                 }, meta) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RecipeStepArtwork(step, Modifier.size(112.dp))
-                        Text(step.str("instructionText"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(step.str("instructionText").trimEnd('。'), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     }
                     step.str("completionCriteria").takeIf(String::isNotBlank)?.let {
                         Text("完成判断 · $it", style = MaterialTheme.typography.bodyLarge)
                     }
-                    step.str("safetyNote").takeIf(String::isNotBlank)?.let { Text("安全检查 · $it", style = MaterialTheme.typography.bodyMedium) }
+                    step.str("safetyNote").takeIf(String::isNotBlank)?.let { Text("安全检查 · ${it.trimEnd('。')}", style = MaterialTheme.typography.bodyMedium) }
                     val details = listOf(
                         "technique" to "关键技巧",
                         "troubleshooting" to "补救方法", "reminderNote" to "检查提醒",

@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.ui.components.participantDiningGroups
 import com.yanxu.android.theme.LocalReduceMotion
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.meal.MenuCareScreen
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -72,7 +72,7 @@ class TableCareAcceptanceTest {
         tag.startsWith(value)&&(value!="care-dish-"||tag.removePrefix(value).toLongOrNull()!=null)
     }
     private fun ready(matcher:SemanticsMatcher):SemanticsNodeInteraction {
-        ui.waitUntil(15000){ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()}
+        ui.waitUntil("菜单照顾页出现 $matcher", 15000){ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()}
         return ui.onAllNodes(matcher).onFirst().also{try{it.performScrollTo()}catch(error:AssertionError){if(error.message?.contains("no parent layout with a Scroll")!=true)throw error}}
     }
     private fun click(text:String)=ready(hasText(text) and hasClickAction()).performClick()
@@ -99,6 +99,52 @@ class TableCareAcceptanceTest {
     }
     private fun shot(name:String){File(evidence,"$name.png").outputStream().use{InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it)}}
 
+    @Test fun largeTypeDishLabelsStayInsideTheTableWithDarkDialogBarIcons() {
+        val sample = Case(4, 4, 1.3f, true, 904)
+        var dialogWindow: android.view.Window? = null
+        ui.setContent {
+            FarmhouseTheme {
+                androidx.compose.ui.window.Dialog(onDismissRequest = {}, properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+                )) {
+                    com.yanxu.android.theme.WarmDialogSystemBars()
+                    val view = androidx.compose.ui.platform.LocalView.current
+                    SideEffect {
+                        dialogWindow = generateSequence(view.parent) { it.parent }
+                            .filterIsInstance<androidx.compose.ui.window.DialogWindowProvider>().first().window
+                    }
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, sample.scale), LocalReduceMotion provides true) {
+                        MenuCareScreen("周末家宴", 3, sample.sessionId, 1, 2, true, false, false, null,
+                            onTurn = { _, _, _ -> fail("Read-only layout") }, onRetryPending = {}, onRefresh = {},
+                            onBack = {}, onEditPeople = {}, onEditMenu = {}, loadPreview = { fixture(sample) })
+                    }
+                }
+            }
+        }
+        ready(hasTestTag("care-person-fixture-0")).performClick()
+        ready(hasTestTag("care-dish-1004"))
+        val table = rawBounds(ui.onNodeWithTag("care-table-surface").fetchSemanticsNode())
+        val radius = table.width * .49f
+        for (index in 2..3) {
+            val node = ui.onNode(hasText(names[index]) and hasAnyAncestor(hasTestTag("care-dish-${1001 + index}")),
+                useUnmergedTree = true)
+            val label = rawBounds(node.fetchSemanticsNode())
+            // The lower corners of a dish name must clear the dark circular rim.
+            for (x in listOf(label.left, label.right)) {
+                val distance = kotlin.math.hypot(x - table.center.x, label.bottom - table.center.y)
+                assertTrue("${names[index]} crosses the tabletop rim: $label, $table", distance < radius * .96f)
+            }
+        }
+        ui.runOnIdle {
+            val window = requireNotNull(dialogWindow)
+            val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            assertTrue(bars.isAppearanceLightStatusBars)
+            assertTrue(bars.isAppearanceLightNavigationBars)
+        }
+        acceptanceEvidence("17-large-type-table-dark-icons")
+    }
+
     @Test fun fullRosterDishAndTypographyMatrixHasDistinctReadableTargets(){
         val modes=listOf(1f to false,1.3f to false,1.3f to true)
         val cases=modes.flatMap{(scale,reduced)->listOf(0,1,4,8,9).flatMap{people->listOf(0,1,4,6,7,12).map{dishes->Triple(people,dishes,scale to reduced)}}}
@@ -107,13 +153,13 @@ class TableCareAcceptanceTest {
         var peopleEdits=0;var menuEdits=0;var returns=0
         val writes=mutableListOf<String>()
         val receipts=JSONArray()
-        ui.setContent {Theme{val d=LocalDensity.current;CompositionLocalProvider(LocalDensity provides Density(d.density,current.scale),LocalReduceMotion provides current.reduced){
+        ui.setContent {FarmhouseTheme{val d=LocalDensity.current;CompositionLocalProvider(LocalDensity provides Density(d.density,current.scale),LocalReduceMotion provides current.reduced){
             MenuCareScreen("离线验收样例 · ${current.people}人${current.dishes}菜",3,current.sessionId,1,2,true,false,false,null,
                 onTurn={action,_,_->writes+=action},onRetryPending={},onRefresh={},onBack={returns++},onEditPeople={peopleEdits++},onEditMenu={menuEdits++},loadPreview={fixture(current)})
         }}}
         try{cases.forEach{c->
             ui.runOnIdle{current=c}
-            ready(hasText("${c.people} 人 · ${c.dishes} 道菜 · 菜单草稿")).assertExists()
+            ready(hasText("${c.people} 人 · ${c.dishes} 道菜")).assertExists()
             val label="${c.people}p-${c.dishes}d-font${c.scale}-reduced${c.reduced}"
             if(c.people==0){click("返回编辑用餐人员");ui.onAllNodes(prefix("care-person-")).assertCountEquals(0)}
             if(c.dishes==0){click("返回调整菜单");ui.onAllNodes(prefix("care-dish-")).assertCountEquals(0)}
@@ -128,9 +174,12 @@ class TableCareAcceptanceTest {
                         ui.onAllNodes(prefix("care-dish-")).assertCountEquals(minOf(6,c.dishes-page*6))
                         val ids=ui.onAllNodes(prefix("care-dish-")).fetchSemanticsNodes().map{it.config[SemanticsProperties.TestTag]}
                         assertEquals((page*6 until minOf(c.dishes,page*6+6)).map{"care-dish-${1001+it}"},ids)
+                        if (page == 0 && c.dishes >= 2) {
+                            ui.onNode(hasText("已保留") and hasAnyAncestor(hasTestTag("care-dish-1002")), useUnmergedTree = true).assertExists()
+                        }
                         receipts.put(assertLayout("$label-table${table+1}-page${page+1}"))
                         val inspectPerson=if(c.people==9&&table==1)8 else groups.take(table).sum()
-                        ready(hasTestTag("care-person-fixture-$inspectPerson")).performClick()
+                        ready(hasTestTag("care-person-fixture-$inspectPerson")).performClick().assertIsSelected()
                         receipts.put(assertLayout("$label-table${table+1}-page${page+1}-personSelected"))
                     }
                 }
@@ -144,36 +193,49 @@ class TableCareAcceptanceTest {
 
     @Test fun sharedMenuShowsOtherTableCausesAndOtherDishPageReminderWithoutAutoPaging(){
         val c=Case(9,7,1.3f,true,901)
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线多桌验收样例",3,c.sessionId,1,2,true,false,false,null,onTurn={_,_,_->fail("Read-only inspection wrote a command")},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={fixture(c)})}}}
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线多桌验收样例",3,c.sessionId,1,2,true,false,false,null,onTurn={_,_,_->fail("Read-only inspection wrote a command")},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={fixture(c)})}}}
         ready(hasTestTag("care-person-fixture-0")).performClick()
-        ready(hasText("其他菜品页还有 1 道菜涉及这位用餐者。")).assertExists()
+        ready(hasText("其他菜品页还有 1 道菜涉及这位用餐者")).assertExists()
         ui.onNodeWithTag("care-dish-1007").assertDoesNotExist()
         ready(hasTestTag("care-dish-1001")).performClick()
-        ready(hasText("客人9：禁食“花生” · 配方含花生")).assertExists()
+        checkConflict("fixture-8", "客人9", "禁食“花生” · 配方含花生")
+        ui.onNodeWithTag("care-person-fixture-8").assertDoesNotExist()
         ready(hasTestTag("care-table-pages-next")).performClick()
         ready(hasTestTag("care-person-fixture-8")).performClick()
         ready(hasTestTag("care-dish-1001")).performClick()
-        ready(hasText("客人1：过敏“花生” · 配方含花生")).assertExists()
+        checkConflict("fixture-0", "客人1", "过敏“花生” · 配方含花生")
+        ui.onNodeWithTag("care-person-fixture-0").assertDoesNotExist()
         ready(hasTestTag("care-dish-pages-next")).performClick()
         ready(hasTestTag("care-dish-1007")).assertExists()
         assertLayout("shared-second-table-second-dish-page")
     }
 
+    private fun checkConflict(personKey: String, personName: String, evidence: String) {
+        val group = hasTestTag("care-issue-person-$personKey")
+        ready(hasText(personName) and hasAnyAncestor(group)).assertIsDisplayed()
+        val ingredient = hasTestTag("care-issue-$personKey-1001")
+        ready(hasText(evidence) and hasAnyAncestor(ingredient) and hasAnyAncestor(group)).assertIsDisplayed()
+    }
+
     @Test fun unknownRestrictionReadFailureRetryAndReturnDoNotWrite(){
         val c=Case(4,4,1.3f,true,902)
         var failRead=true;var reads=0;var returned=false
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线故障验收样例",3,c.sessionId,1,2,true,false,false,null,
-            onTurn={_,_,_->fail("Unknown restriction must not generate a write")},onRetryPending={},onRefresh={},onBack={returned=true},onEditPeople={},onEditMenu={},loadPreview={reads++;if(failRead)throw IOException("fixture network disconnected");fixture(c,unknown=true)})}}}
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线故障验收样例",3,c.sessionId,1,2,true,false,false,null,
+            onTurn={_,_,_->fail("Unknown restriction must not generate a write")},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},onReviewMenu={returned=true},loadPreview={reads++;if(failRead)throw IOException("fixture network disconnected");fixture(c,unknown=true)})}}}
         ready(hasText("重新连接") and hasClickAction()).assertExists()
         ui.runOnIdle{failRead=false}
         click("重新连接")
         ready(hasTestTag("care-dish-1001")).performClick()
-        ready(hasText("客人1：过敏“待说明限制”无法识别，需核对")).assertExists()
+        click("1 位用餐者的资料待核对")
+        val group = hasAnyAncestor(hasTestTag("care-check-group-fixture-0"))
+        ready(hasText("客人1") and group).assertIsDisplayed()
+        ready(hasText("过敏：待说明限制\n系统暂时无法判断相关食材，请核实") and group).assertIsDisplayed()
         click("查看替换菜品")
         ready(hasText("客人1的过敏限制无法识别，核对后再推荐")).assertExists()
         ready(hasText("确认替换") and hasClickAction()).assertIsNotEnabled()
         ui.onAllNodes(prefix("care-candidate-")).assertCountEquals(0)
-        click("返回菜单回顾")
+        click("返回圆桌")
+        ready(hasTestTag("care-review") and hasText("返回菜单回顾")).performClick()
         ui.runOnIdle{assertTrue(returned);assertTrue(reads>=3)}
     }
 
@@ -182,7 +244,7 @@ class TableCareAcceptanceTest {
         val oldRead=CompletableDeferred<Unit>()
         var version by mutableLongStateOf(1)
         var calls=0
-        ui.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线迟到响应验收",3,c.sessionId,version,2,true,false,false,null,
+        ui.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线迟到响应验收",3,c.sessionId,version,2,true,false,false,null,
             onTurn={_,_,_->fail("Read-only fixture wrote command")},onRetryPending={},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={
                 calls++;if(calls==1){withContext(NonCancellable){oldRead.await()};fixture(c,1)}else fixture(c,2).apply{getJSONArray("items").getJSONObject(0).put("card",card(5))}
             })}}}
@@ -203,7 +265,7 @@ class TableCareAcceptanceTest {
         val restoration=StateRestorationTester(ui)
         var pending by mutableStateOf(false)
         var writes=0;var retries=0
-        restoration.setContent {Theme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线恢复验收",3,c.sessionId,1,2,true,false,pending,null,
+        restoration.setContent {FarmhouseTheme{CompositionLocalProvider(LocalReduceMotion provides true){MenuCareScreen("离线恢复验收",3,c.sessionId,1,2,true,false,pending,null,
             onTurn={action,_,_->assertEquals("REPLACE",action);writes++;pending=true},onRetryPending={retries++},onRefresh={},onBack={},onEditPeople={},onEditMenu={},loadPreview={fixture(c,candidates=it.contains("recipeId="))})}}}
         ready(hasTestTag("care-dish-1001")).performClick()
         click("查看替换菜品")

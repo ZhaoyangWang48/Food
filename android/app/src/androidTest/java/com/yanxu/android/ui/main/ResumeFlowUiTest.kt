@@ -8,7 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanxu.android.data.*
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.meal.CreateMealScreen
 import com.yanxu.android.ui.meal.MenuScreen
 import kotlinx.coroutines.runBlocking
@@ -36,11 +36,11 @@ class ResumeFlowUiTest {
     private fun waitText(text:String){ui.waitUntil(25000){ui.onAllNodesWithText(text,substring=true).fetchSemanticsNodes().isNotEmpty()}}
     @Test fun creationUsesSequentialStepsAndPersistsFeaturelessPersonAndDishCount(){
         var created=0L
-        ui.setContent{Theme{CreateMealScreen(vm){created=it}}}
+        ui.setContent{FarmhouseTheme{CreateMealScreen(vm){created=it}}}
         waitText("1 / 3 · 基本安排")
         ui.onNodeWithText("用餐人员").assertDoesNotExist()
         ui.onNodeWithText("核对创建").assertDoesNotExist()
-        ui.onNodeWithContentDescription("聚餐名称").performTextReplacement("续接验收-${UUID.randomUUID().toString().take(6)}")
+        ui.onNodeWithContentDescription("聚餐名称（可选）").performTextReplacement("续接验收-${UUID.randomUUID().toString().take(6)}")
         click("下一步");waitText("2 / 3 · 用餐人员")
         click("添加任意人员")
         ui.onNodeWithContentDescription("计划菜品数量（1–12 道）").performScrollTo().performTextReplacement("4")
@@ -59,7 +59,7 @@ class ResumeFlowUiTest {
         val id=runBlocking{LocalApi.objectRequest("POST","/meals",JSONObject().put("title","续接菜单验收").put("occasion","周末家宴").put("targetDishCount",3).put("guests",JSONArray().put(JSONObject().put("displayName","任意人员 1").put("ageGroup","未指定")))).getLong("id")}
         ui.runOnUiThread{vm.select(id)}
         ui.waitUntil(25000){vm.state.meal?.id==id&&!vm.state.loading}
-        ui.setContent{Theme{MenuScreen(vm){}}}
+        ui.setContent{FarmhouseTheme{MenuScreen(vm){}}}
         click("继续：本餐条件");click("继续：挑主菜");click("生成菜单初案")
         waitText("调整菜单")
         val root="/meals/$id/menu-sessions/latest"
@@ -89,7 +89,7 @@ class ResumeFlowUiTest {
             meal.getLong("id")
         }
         ui.runOnUiThread{vm.select(id)};ui.waitUntil(25000){vm.state.meal?.id==id&&!vm.state.loading}
-        ui.setContent{Theme{MainScreen(vm=vm)}}
+        ui.setContent{FarmhouseTheme{MainScreen(vm=vm)}}
         click("本餐人员");waitText("人员档案限制自动检查")
         ui.onNodeWithText("确认本餐限制").assertDoesNotExist()
         ui.onNodeWithText("编辑本餐安排与人员").performScrollTo().assertIsEnabled()
@@ -117,7 +117,7 @@ class ResumeFlowUiTest {
         }
         ui.runOnUiThread{vm.select(id)};ui.waitUntil(25000){vm.state.meal?.id==id&&!vm.state.loading}
         var navigations=0
-        ui.setContent{Theme{MenuScreen(vm){navigations++}}}
+        ui.setContent{FarmhouseTheme{MenuScreen(vm){navigations++}}}
         waitText("这份菜单已经采用")
         ui.onNodeWithText("重新规划本餐菜单").performScrollTo().assertIsEnabled()
         ui.runOnIdle{Assert.assertEquals(0,navigations)}
@@ -136,7 +136,7 @@ class ResumeFlowUiTest {
             id
         }
         ui.runOnUiThread{vm.select(id)};ui.waitUntil(25000){vm.state.meal?.id==id&&!vm.state.loading}
-        ui.setContent{Theme{com.yanxu.android.ui.meal.ManualMenuScreen(vm){}}}
+        ui.setContent{FarmhouseTheme{com.yanxu.android.ui.meal.ManualMenuScreen(vm){}}}
         waitText("直接编辑菜单")
         ui.onNodeWithContentDescription("白米饭，详情").performScrollTo().performClick()
         waitText("本餐用量")

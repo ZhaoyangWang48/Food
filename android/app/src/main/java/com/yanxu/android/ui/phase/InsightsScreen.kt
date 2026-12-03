@@ -68,7 +68,7 @@ fun InsightsScreen() {
 
     PhaseColumn {
         Text("AI 草稿、照片与营养（基础操作界面）")
-        Text("模型建议仅供核对；食品安全不能仅凭照片判断。")
+        Text("模型建议仅供核对；食品安全不能仅凭照片判断")
         if (message.isNotBlank()) Text(message)
         OutlinedButton(onClick = { refresh++ }) { Text("刷新") }
         OutlinedButton(onClick = { scope.launch { try { usage = LocalApi.objectRequest("GET", "/ai/usage") } catch (error: Throwable) { message = errorText(error) } } }) { Text("查看 AI 用量") }

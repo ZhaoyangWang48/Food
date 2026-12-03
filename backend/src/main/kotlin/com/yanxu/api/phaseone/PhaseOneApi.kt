@@ -70,14 +70,7 @@ class PhaseOneController(private val profiles: PersonProfileRepository, private 
     }
     @PostMapping("/profiles") @ResponseStatus(HttpStatus.CREATED) @Transactional fun createProfile(@Valid @RequestBody request: ProfileRequest): ProfileResponse {
         catalog.lockRelease()
-        val allergy = request.allergySelection?.let { catalog.prepareRequirement("ALLERGY", it) } ?: catalog.prepareLegacy(request.allergies)
-        val dietary = request.dietarySelection?.let { catalog.prepareRequirement("DIETARY_RESTRICTION", it) } ?: catalog.prepareLegacy(request.dietaryRestrictions)
-        val person = PersonProfile().applyRequest(request, ingredients).apply { workspaceId = WorkspaceRequestContext.workspaceId(); allergies = join(allergy.legacyValues); dietaryRestrictions = join(dietary.legacyValues) }
-        profiles.saveAndFlush(person)
-        val owner = FoodRequirementOwner.Profile(requireNotNull(person.id))
-        requirementStorage.replace(owner, "ALLERGY", allergy, "PROFILE_SAVE")
-        requirementStorage.replace(owner, "DIETARY_RESTRICTION", dietary, "PROFILE_SAVE")
-        return person.toResponse(requirementStorage.readProfiles(listOf(owner.id))[owner.id].orEmpty())
+        return profiles.insertPersonalProfile(request, ingredients, catalog, requirementStorage).toResponse(requirementStorage)
     }
     @PutMapping("/profiles/{id}") @Transactional fun updateProfile(@PathVariable id: Long, @Valid @RequestBody request: ProfileRequest): ProfileResponse {
         catalog.lockRelease()
@@ -152,6 +145,30 @@ private fun missing(type: String, id: Long) = NoSuchElementException("$type #$id
 private fun checkVersion(current: Long?, expected: Long?) { if (expected == null || current != expected) throw Conflict("记录版本已变化，请刷新后重试") }
 private fun split(value: String) = value.split("|").filter { it.isNotBlank() }
 private fun join(values: List<String>) = values.map(String::trim).filter(String::isNotBlank).distinct().joinToString("|")
+
+/** The caller holds the catalog lock and owns the profile write transaction. */
+internal fun PersonProfileRepository.insertPersonalProfile(request: ProfileRequest, ingredients: IngredientRepository,
+    catalog: FoodCatalogService, requirementStorage: FoodRequirementStorage,
+): PersonProfile {
+    val allergy = request.allergySelection?.let { catalog.prepareRequirement("ALLERGY", it) } ?: catalog.prepareLegacy(request.allergies)
+    val dietary = request.dietarySelection?.let { catalog.prepareRequirement("DIETARY_RESTRICTION", it) } ?: catalog.prepareLegacy(request.dietaryRestrictions)
+    val person = PersonProfile().applyRequest(request, ingredients).apply {
+        workspaceId = WorkspaceRequestContext.workspaceId()
+        allergies = join(allergy.legacyValues)
+        dietaryRestrictions = join(dietary.legacyValues)
+    }
+    saveAndFlush(person)
+    val owner = FoodRequirementOwner.Profile(requireNotNull(person.id))
+    requirementStorage.replace(owner, "ALLERGY", allergy, "PROFILE_SAVE")
+    requirementStorage.replace(owner, "DIETARY_RESTRICTION", dietary, "PROFILE_SAVE")
+    return person
+}
+
+internal fun PersonProfile.toResponse(requirementStorage: FoodRequirementStorage): ProfileResponse {
+    val id = requireNotNull(id)
+    return toResponse(requirementStorage.readProfiles(listOf(id))[id].orEmpty())
+}
+
 private fun PersonProfile.applyRequest(r: ProfileRequest, ingredients: IngredientRepository) = apply {
     displayName = r.displayName.trim(); ageGroup = r.ageGroup.trim(); hometown = r.hometown?.trim()?.ifBlank { null }; cuisinePreferences = join(r.cuisinePreferences); flavorPreferences = join(r.flavorPreferences); allergies = join(r.allergies); dietaryRestrictions = join(r.dietaryRestrictions); notes = r.notes?.trim()?.ifBlank { null }
     gender = r.gender ?: gender

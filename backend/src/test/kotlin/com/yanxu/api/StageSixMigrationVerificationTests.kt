@@ -4,7 +4,6 @@ import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import java.nio.file.Path
 import java.security.MessageDigest
 import java.sql.Connection
 import java.sql.DriverManager
@@ -15,12 +14,12 @@ import java.util.UUID
 /** Stage6 new test schema/account/port, no Spring context or application datasource. Never repairs or cleans. */
 @EnabledIfEnvironmentVariable(named = "YANXU_STAGE6_VERIFY", matches = "true")
 class StageSixMigrationVerificationTests {
-    private val schema = "yanxu_s6_upgrade_20261031"
-    private val user = "yanxu_s6_upgrade"
-    private val url = "jdbc:mysql://127.0.0.1:3511/$schema?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectTimeout=5000&socketTimeout=15000"
-    private val password by lazy {
-        Path.of("../.local/featured-pixel-stage6-20261031/backend/upgrade-password.txt").toFile().readText().trim().also { require(it.length == 64) }
-    }
+    private val db = HistoricalTestDatabase.migration("s6", "yanxu_s6_upgrade_20261031", 3511, "yanxu_s6_upgrade",
+        "../.local/featured-pixel-stage6-20261031/backend/upgrade-password.txt")
+    private val schema get() = db.schema
+    private val user get() = db.user
+    private val url get() = db.url
+    private val password get() = db.password
     private fun <T> database(block: (Connection) -> T): T {
         require(System.getenv("YANXU_STAGE6_VERIFY") == "true")
         return DriverManager.getConnection(url, user, password).use { c ->
@@ -38,10 +37,10 @@ class StageSixMigrationVerificationTests {
         values.forEachIndexed { index, value -> s.setObject(index + 1, value) }; s.executeUpdate()
         s.generatedKeys.use { r -> assertTrue(r.next()); r.getLong(1) }
     } }
-    private fun migrate(target: String? = null): Flyway {
+    private fun migrate(target: String): Flyway {
         require(System.getenv("YANXU_STAGE6_VERIFY") == "true")
         val config = Flyway.configure().dataSource(url, user, password).locations("classpath:db/migration").cleanDisabled(true)
-        target?.let(config::target)
+        config.target(target)
         return config.load()
     }
     private fun columnsBeforeUpgrade(): Map<String, List<String>> = rows("SHOW TABLES").map { it.single()!! }
@@ -60,7 +59,7 @@ class StageSixMigrationVerificationTests {
     } }
 
     @Test fun v21To24PreservesOldBusinessValuesSnapshotsAndFeedbackAndRepeatIsNoOp() {
-        assertTrue(rows("SHOW TABLES").isEmpty(), "Requires a newly created isolated schema; an existing database is never reset or reused")
+        db.requireFresh()
         assertEquals(21, migrate("21").migrate().migrationsExecuted)
         val profile = insert("""INSERT INTO person_profiles(display_name,age_group,hometown,cuisine_preferences,flavor_preferences,allergies,dietary_restrictions,notes)
             VALUES(?,?,?,?,?,?,?,?)""", "档案现名", "青年", "档案新家乡", "川菜", "香辣", "档案新过敏", "档案新禁食", "不喜欢花生；只是旧自由备注，不能自动转换为标准不喜欢食材")
@@ -83,7 +82,7 @@ class StageSixMigrationVerificationTests {
         val oldIds = rows("SELECT id FROM meal_participants WHERE meal_id=$meal ORDER BY id")
         assertEquals(listOf(linked.toString(), guestOne.toString(), guestTwo.toString()), oldIds.map { it.single() })
 
-        val flyway = migrate()
+        val flyway = migrate("24")
         assertEquals(3, flyway.migrate().migrationsExecuted)
         flyway.validate()
         assertEquals(before, oldValueHashes(columns))
@@ -111,7 +110,6 @@ class StageSixMigrationVerificationTests {
         assertEquals(0, flyway.migrate().migrationsExecuted)
         assertEquals(identities, rows("SELECT id,participant_key FROM meal_participants ORDER BY id"))
         assertEquals(before, oldValueHashes(columns))
-        val grants = rows("SHOW GRANTS").map { it.single().orEmpty().replace("\\", "") }
-        assertTrue(grants.all { it.startsWith("GRANT USAGE ") || it.contains("`$schema`.*") }, grants.toString())
+        db.verifyGrants(rows("SHOW GRANTS").map { it.single().orEmpty() }, setOf(schema))
     }
 }

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,10 +40,10 @@ class LayoutReworkRehearsalTest {
         click(hasTestTag("schedule-generate"))
         available(hasTestTag("schedule-adopt") and isEnabled())
         val before = facts(meal, recipes)
-        click("更多安排")
         click("开饭彩排")
         available(hasTestTag("rehearsal-kitchen"))
-        available(hasText("排程提案 · 2 道菜 · 90 秒"))
+        available(hasText("排程提案"))
+        available(hasText("2 道菜 · 约 ", substring = true))
         assertEquals("00:00", position().substringBefore(" / "))
         ui.onAllNodes(hasText("操作中") or hasText("等待中")).assertCountEquals(0)
         screenshot("rehearsal-proposal-initial")
@@ -86,10 +85,8 @@ class LayoutReworkRehearsalTest {
         // Wait for the saved proposal to reload before reading the expansion state after navigation.
         available(hasText("排程计划")).assertIsDisplayed()
         available(hasTestTag("schedule-adopt") and isEnabled())
-        val more = available(hasText("更多安排") and hasClickAction())
-        if (more.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription) == "已收起") more.performClick()
         click("开饭彩排")
-        available(hasText("已恢复上次位置，当前暂停。"))
+        available(hasText("已恢复上次位置，当前暂停"))
         assertEquals(previous, position())
 
         ui.mainClock.autoAdvance = false
@@ -123,7 +120,8 @@ class LayoutReworkRehearsalTest {
         click("进入做饭空间")
         click("查看完整计划")
         click("开饭彩排")
-        available(hasText("正式计划 · 1 道菜 · 90 秒"))
+        available(hasText("正式计划"))
+        available(hasText("1 道菜 · 约 ", substring = true))
         available(hasTestTag("rehearsal-kitchen"))
         val unknown = plan.tasks.single { it.title == "核对风味层次" }
         val missingDish = plan.dishes.single()
@@ -176,7 +174,8 @@ class LayoutReworkRehearsalTest {
         click("进入做饭空间")
         click("查看完整计划")
         click("开饭彩排")
-        available(hasText("正式计划 · 6 道菜 · 90 秒"))
+        available(hasText("正式计划"))
+        available(hasText("6 道菜 · 约 ", substring = true))
         available(hasTestTag("rehearsal-kitchen"))
         ui.onAllNodes(hasText("操作中") or hasText("等待中")).assertCountEquals(0)
         assertMainComposition("six-initial")
@@ -196,7 +195,7 @@ class LayoutReworkRehearsalTest {
         val waiting = frame.waiting.first()
         click(hasTestTag("rehearsal-dish-${waiting.dishId}"))
         click("${waiting.order}. ${waiting.title}")
-        available(hasText("任务依赖"))
+        available(hasText("这一步怎么衔接"))
         available(hasText("前置步骤"))
         available(hasText("下一步"))
         screenshot("rehearsal-six-waiting-dependencies")
@@ -222,13 +221,13 @@ class LayoutReworkRehearsalTest {
     }
 
     @Test
-    fun finalNinetySecondPlaybackFinishesWithoutChangingCooking() {
+    fun adaptivePlaybackFinishesWithoutChangingCooking() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("layoutReworkStage3") == "true")
         isolate()
         val recipes = runBlocking { LocalApi.arrayRequest("/recipes?scope=FEATURED").objects() }
             .filter { it.str("name") in listOf("番茄炒蛋", "白米饭") }
         assertEquals(2, recipes.size)
-        val meal = prepare(recipes, "三期完整90秒播放")
+        val meal = prepare(recipes, "完整播放")
         val plan = runBlocking {
             val proposed = repository.propose(repository.meal(meal), "SIMPLE")
             repository.adopt(proposed)
@@ -241,25 +240,26 @@ class LayoutReworkRehearsalTest {
         click("开饭彩排")
         available(hasTestTag("rehearsal-kitchen"))
         ui.onAllNodes(hasText("操作中") or hasText("等待中")).assertCountEquals(0)
-        assertMainComposition("final-90-initial")
-        screenshot("final-90-initial")
+        assertMainComposition("final-playback-initial")
+        screenshot("final-playback-initial")
         val startedAt = android.os.SystemClock.elapsedRealtime()
         ui.mainClock.autoAdvance = false
         try {
             click("播放")
             // Keep the visible emulator playback at real-time pace; no seeking to the end.
-            repeat(91) { second ->
+            val durationSeconds = (RehearsalTimeline(plan).playbackDurationMs / 1000).toInt()
+            repeat(durationSeconds + 2) { second ->
                 Thread.sleep(1000)
                 ui.mainClock.advanceTimeBy(1000)
-                if (second == 44) screenshot("final-90-middle")
+                if (second == durationSeconds / 2) screenshot("final-playback-middle")
             }
         } finally { ui.mainClock.autoAdvance = true }
         available(hasTestTag("rehearsal-playback-time") and hasText("彩排完成", substring = true))
         available(hasText("已完成 2 / 2"))
-        screenshot("final-90-completed")
+        screenshot("final-playback-completed")
         assertEquals(before, facts(meal, recipes))
-        File(evidence, "final-90-receipt.json").writeText(JSONObject()
-            .put("mealId", meal).put("planId", plan.planId).put("playbackSeconds", 90)
+        File(evidence, "final-playback-receipt.json").writeText(JSONObject()
+            .put("mealId", meal).put("planId", plan.planId).put("playbackDurationMs", RehearsalTimeline(plan).playbackDurationMs)
             .put("wallElapsedMs", android.os.SystemClock.elapsedRealtime() - startedAt)
             .put("seekUsed", false).put("readOnly", true).toString(2))
     }

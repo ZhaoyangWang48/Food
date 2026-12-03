@@ -1,13 +1,12 @@
 package com.yanxu.android
 
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,15 +43,15 @@ class ParticipantDiningPreviewActivity:ComponentActivity(){
     fun restore(){removedJson?.let{rosterJson=it;removedJson=null}}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        useWarmSystemBars()
         compactPreview=intent.getBooleanExtra("compact",false)
-        enableEdgeToEdge(statusBarStyle=SystemBarStyle.light(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.light(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT))
         rosterJson=savedInstanceState?.getString("roster")?:JSONArray(fixtures(intent.getIntExtra("count",8).coerceIn(0,32))).toString()
         reduced=savedInstanceState?.getBoolean("reduced")?:intent.getBooleanExtra("reduced",false);scale=savedInstanceState?.getFloat("scale")?:intent.getFloatExtra("fontScale",1f);editor=savedInstanceState?.getBoolean("editor")?:intent.getBooleanExtra("editor",false)
         peopleEditorJson=savedInstanceState?.getString("editorDraft")?:OrderedPeopleDraft(JSONArray(rosterJson).objects().map(::personDraftFromJson)).savedJson()
-        setContent{Theme{
+        setContent{FarmhouseTheme{
             val actualDensity=LocalDensity.current
             CompositionLocalProvider(LocalReduceMotion provides reduced,LocalHaptics provides false,LocalDensity provides Density(actualDensity.density,scale)){
-                Surface(Modifier.fillMaxSize(),color=FoodColors.Canvas){PageColumn(modifier=Modifier.safeDrawingPadding()){
+                Surface(Modifier.fillMaxSize(),color=FarmColors.Paper){PageColumn(modifier=Modifier.safeDrawingPadding()){
                     if(!compactPreview){
                     Text("真实人员2D圆桌 · 离线预览",style=MaterialTheme.typography.titleLarge)
                     Text("模拟人员与限制 · 不连接后端 · 不写入餐次",style=MaterialTheme.typography.bodySmall)

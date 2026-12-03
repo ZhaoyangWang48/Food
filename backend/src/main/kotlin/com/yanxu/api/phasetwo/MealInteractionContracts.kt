@@ -9,6 +9,7 @@ data class MealCapabilities(
     val canConfirmMenu: Boolean = false, val confirmMenuReason: String? = null,
     val canPlan: Boolean = false, val planReason: String? = null,
     val canStartCooking: Boolean = false, val startCookingReason: String? = null,
+    val stockShortage: Boolean = false,
 )
 data class ServingSuggestion(val recipeId: Long, val recipeName: String, val currentServings: BigDecimal, val suggestedServings: BigDecimal)
 data class ShoppingChange(val ingredientId: Long, val ingredientName: String, val unit: String, val currentRequestedQuantity: BigDecimal, val suggestedRequestedQuantity: BigDecimal)

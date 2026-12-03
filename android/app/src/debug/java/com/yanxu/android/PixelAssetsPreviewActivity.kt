@@ -1,5 +1,6 @@
 package com.yanxu.android
 
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,19 +19,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.PixelAssetRegistry
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.*
 
 /** Offline, debug-only. No repositories, profile inference, network calls, or meal writes. */
 class PixelAssetsPreviewActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        useWarmSystemBars()
         val requested=intent.getStringExtra("assetKey")
         val category=intent.getStringExtra("category")
         val sizePx=intent.getIntExtra("sizePx",96).coerceIn(24,512)
         val background=intent.getStringExtra("background")?:"white"
         val tile=intent.getStringExtra("component")=="tile"
-        setContent{Theme{
+        setContent{FarmhouseTheme{
             val rows=if(requested!=null)mapOf(requested to (PixelAssetRegistry.labels[requested]?:"缺失素材兜底"))
                 else PixelAssetRegistry.labels.filterKeys{category==null||it.startsWith("$category.")}
             val side=with(LocalDensity.current){sizePx.toDp()}

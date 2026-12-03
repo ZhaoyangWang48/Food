@@ -44,6 +44,11 @@ object KitchenSecrets {
     }
     fun remove(name: String) { if (::app.isInitialized) check(prefs().edit().remove("${prefix()}:$name").commit()) }
     fun saveMember(mealId: Long, secret: String) { save("meal:$mealId", secret); save("last-meal", mealId.toString()) }
+    @Synchronized fun forgetMember(mealId: Long) {
+        val editor = prefs().edit().remove("${prefix()}:meal:$mealId")
+        if (lastMeal() == mealId) editor.remove("${prefix()}:last-meal")
+        check(editor.commit()) { "无法清除已结束的厨房身份" }
+    }
     fun secretFor(mealId: Long): String? = load("meal:$mealId")
     fun lastMeal(): Long? = load("last-meal")?.toLongOrNull()
 }

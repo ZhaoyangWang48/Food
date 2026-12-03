@@ -8,9 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +23,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -32,6 +32,8 @@ import com.yanxu.android.theme.*
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.FoodViewModel
 import com.yanxu.android.ui.records.MealTicketActivity
+import com.yanxu.android.ui.records.MealKeepsakeActions
+import com.yanxu.android.ui.records.CompletedMenuNutrition
 import kotlinx.coroutines.delay
 
 @Composable
@@ -41,6 +43,8 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
     val plan = state.schedule
     val activePlan = plan?.takeIf { it.state == "ACTIVE" }
     val tasks = plan?.tasks.orEmpty()
+    val totalSteps = maxOf(activePlan?.totalTaskCount ?: 0, activePlan?.tasks?.size ?: 0)
+    val completedSteps = maxOf(activePlan?.completedTaskCount ?: 0, tasks.count { it.state == "COMPLETED" })
     val current = activePlan?.currentAction
     val task = current?.task
     val owner = LocalLifecycleOwner.current
@@ -50,6 +54,7 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
     val scroll = rememberScrollState()
     val completed = meal.status == "COMPLETED"
     val ready = meal.status == "READY"
+    val needsShopping = meal.status == "SHOPPING" || (ready && (meal.capabilities?.stockShortage == true || actions.errorCode == "INSUFFICIENT_STOCK"))
     val context = androidx.compose.ui.platform.LocalContext.current
     var resetLocal by rememberSaveable { mutableStateOf(false) }
     var nextExpanded by rememberSaveable(task?.id) { mutableStateOf(false) }
@@ -74,10 +79,12 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
     val busy = actions.busy || waitingForRefresh
     val blocked = busy || actions.pending != null || actions.storageBlocked
     val footer: (@Composable () -> Unit)? = when {
-        completed -> { { FarmButton("查看餐后记录", { navigate("history") }, icon = Glyph.Book) } }
+        completed -> { { FarmButton("分享这一餐", { navigate("journal") }, icon = Glyph.Share) } }
+        needsShopping -> { { FarmButton("查看采购清单", { actions.acknowledgeShortage(); navigate("shopping") }, icon = Glyph.Basket) } }
         activePlan == null -> { { FarmButton("制定排程计划", { navigate("schedule") }, icon = Glyph.Clock) } }
         activePlan.kitchenChanged && (ready || task?.state != "RUNNING") -> { { FarmButton("按当前厨具重新安排", { navigate("schedule") }, icon = Glyph.Clock) } }
-        ready -> { { FarmButton("开始做饭", { perform("START_MEAL") }, Modifier.testTag("cook-start"), enabled = !blocked, busy = busy, icon = Glyph.Arrow) } }
+        ready -> { { FarmButton("开始做饭", { perform("START_MEAL") }, Modifier.testTag("cook-start"),
+            enabled = !blocked && meal.capabilities?.canStartCooking != false, busy = busy, icon = Glyph.Arrow) } }
         task != null -> { {
             val running = task.state == "RUNNING"
             FarmButton(
@@ -90,15 +97,10 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
         else -> null
     }
     Column(Modifier.fillMaxSize()) {
-        FarmHeader(when { completed -> "聚餐已完成"; ready -> "准备做饭"; else -> "正在做饭" }, exit)
+        FarmHeader(when { completed -> "聚餐已完成"; ready || needsShopping -> "准备做饭"; else -> "正在做饭" }, exit)
         FarmPage(state = scroll, footer = footer) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(meal.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (activePlan != null) Text("${tasks.count { it.state == "COMPLETED" }} / ${tasks.size} 步",
-                    style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
-            }
+            Text(meal.title, style = MaterialTheme.typography.titleLarge)
+            if (!completed && !needsShopping) CookingProgress(completedSteps, totalSteps)
             state.error?.let { Notice(it, vm::refresh) }
             speechError?.let { Notice(it) }
             actions.error?.let { Notice(it) }
@@ -109,17 +111,35 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
             if (actions.pending != null && !actions.busy) {
                 FarmButton("核对并恢复这次操作", actions::recover, primary = false, icon = Glyph.Refresh)
             }
-            actions.receipt?.let {
-                Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
+            if (needsShopping) {
+                if (actions.errorCode != "INSUFFICIENT_STOCK") Notice("食材库存有缺口，补齐后可以重新安排做饭")
+                return@FarmPage
             }
             if (completed) {
-                Artwork(Art.Cloche, Modifier.size(136.dp).align(Alignment.CenterHorizontally))
-                FarmRow("制作像素饭票", Glyph.Book, { MealTicketActivity.open(context, meal.id) })
-                FarmRow("照片与营养", Glyph.Camera, { navigate("photos") })
+                FarmPanel(Modifier.fillMaxWidth()) {
+                    if (meal.items.isEmpty()) {
+                        Artwork(Art.Cloche, Modifier.size(126.dp).align(Alignment.CenterHorizontally))
+                    } else {
+                        DishStrip(meal.items, if (meal.items.size == 1) 132.dp else 94.dp)
+                    }
+                }
+                MealKeepsakeActions("制作像素饭票", { navigate("photos") },
+                    { MealTicketActivity.open(context, meal.id, MealTicketActivity.EntryPoint.COOKING) })
+                FarmRow("查看餐后记录", Glyph.List, { navigate("history") })
+                CompletedMenuNutrition(meal.id)
                 return@FarmPage
             }
             if (activePlan == null) {
-                Notice("请先生成并确认采用排程。")
+                Notice("请先生成并确认采用排程")
+                return@FarmPage
+            }
+            if (ready) {
+                if (meal.capabilities?.canStartCooking == false && !activePlan.kitchenChanged) {
+                    meal.capabilities.startCookingReason.takeIf(String::isNotBlank)?.let { Notice(it) }
+                }
+                CookingPreparation(meal, activePlan)
+                if (!actions.storageBlocked) FarmRow("查看完整计划", Glyph.List, { navigate("plan") })
+                FarmRow("重新安排", Glyph.Refresh, { navigate("schedule") })
                 return@FarmPage
             }
             AnimatedContent(
@@ -130,11 +150,9 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
                 FarmPanel(Modifier.fillMaxWidth(), padding = 16.dp) {
                     val step = shown?.task
                     if (step == null) {
-                        Artwork(Art.PrepareTools, Modifier.size(156.dp).align(Alignment.CenterHorizontally))
-                        Text(if (ready) "食材与计划已备好" else "等待下一项操作", style = MaterialTheme.typography.headlineSmall)
+                        Text("等待下一项操作", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            if (ready) "开始后会按本餐用量扣减库存，并启动第一步。"
-                            else activePlan.blockedReason.ifBlank { "检查并行等待，或查看完整计划。" },
+                            activePlan.blockedReason.ifBlank { "检查并行等待，或查看完整计划" },
                             color = FarmColors.Quiet,
                         )
                     } else {
@@ -156,27 +174,70 @@ fun CookingSpace(vm: FoodViewModel, exit: () -> Unit, navigate: (String) -> Unit
                 }
             }
             activePlan.nextAction?.let { next ->
-                FarmExpandable("接下来", Glyph.Next, nextExpanded, { nextExpanded = !nextExpanded }, next.task.title) {
+                FarmExpandable("接下来", Glyph.Clock, nextExpanded, { nextExpanded = !nextExpanded }, next.task.title) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Artwork(taskArt(next.task), Modifier.size(88.dp))
                         Column(Modifier.weight(1f)) {
                             Text(next.task.dish, style = MaterialTheme.typography.titleMedium)
-                            if (next.task.instruction.isNotBlank()) Text(next.task.instruction, style = MaterialTheme.typography.bodyMedium)
+                            if (next.task.instruction.isNotBlank()) Text(next.task.instruction.trimEnd('。'), style = MaterialTheme.typography.bodyMedium)
                             if (next.reason.isNotBlank()) Text(next.reason, color = FarmColors.Quiet)
                         }
                     }
                 }
             }
             if (!actions.storageBlocked) FarmRow("查看完整计划", Glyph.List, { navigate("plan") })
-            FarmRow("申请重排", Glyph.Refresh, { navigate("schedule") })
+            FarmRow("重新安排", Glyph.Refresh, { navigate("schedule") })
         }
     }
     if (resetLocal) {
         ConfirmDialog(
-            "恢复本机操作？", "请先在完整计划核对进度。系统会备份无法读取的本机记录。",
+            "恢复本机操作？", "请先在完整计划核对进度。系统会备份无法读取的本机记录",
             "已核对并恢复", onDismiss = { resetLocal = false },
             onConfirm = { actions.clearCorruptAfterReview(); resetLocal = false },
         )
+    }
+}
+
+@Composable
+internal fun CookingProgress(completed: Int, total: Int, modifier: Modifier = Modifier) {
+    if (total <= 0) return
+    val finished = completed.coerceIn(0, total)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("做饭进度", style = MaterialTheme.typography.labelMedium, color = FarmColors.Quiet)
+            Text("$finished / $total 步", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+        }
+        LinearProgressIndicator(progress = { finished.toFloat() / total }, modifier = Modifier.fillMaxWidth().height(4.dp),
+            color = FarmColors.Amber, trackColor = FarmColors.AmberLight)
+    }
+}
+
+@Composable
+private fun CookingPreparation(meal: MealData, plan: ScheduleData) {
+    FarmPanel(Modifier.fillMaxWidth(), padding = 14.dp) {
+        Text(if (plan.kitchenChanged) "食材已备好" else "食材与计划已备好", style = MaterialTheme.typography.titleLarge)
+        Surface(shape = CircleShape, color = FarmColors.AmberLight) {
+            Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppIcon(Glyph.Kitchen, Modifier.size(16.dp), FarmColors.Ink)
+                Text("单人厨房", style = MaterialTheme.typography.labelSmall, color = FarmColors.Ink)
+            }
+        }
+        plan.finishSeconds?.takeIf { it > 0 && !plan.kitchenChanged }?.let { seconds ->
+            Text("预计用时 ${plannedMinutes(seconds)}", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+        }
+        if (meal.items.isNotEmpty()) DishStrip(meal.items, 58.dp)
+        Text(if (plan.kitchenChanged) "厨具数量已变化，请重新安排" else "开始后会按本餐用量扣减库存，并启动第一步",
+            color = FarmColors.Quiet, style = MaterialTheme.typography.bodySmall)
+    }
+    if (!plan.kitchenChanged) FirstCookingSteps(plan)
+}
+
+@Composable
+private fun DishStrip(items: List<MenuItem>, size: Dp) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = if (items.size == 1) Arrangement.Center else Arrangement.spacedBy(8.dp)) {
+        items.forEach { item -> FarmDishArt(item.assetKey, item.name, Modifier.size(size)) }
     }
 }
 
@@ -186,43 +247,41 @@ private fun CurrentCookingStep(task: CookingTask, fetchedAt: Long) {
     var details by rememberSaveable(task.id) { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(task.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(task.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             Text(task.dish, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
-            TextButton(onClick = { details = true }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text("完整做法", style = compactActionTextStyle())
-                Spacer(Modifier.width(4.dp))
-                AppIcon(Glyph.Next, Modifier.size(18.dp), FarmColors.Olive)
+            TextButton(onClick = { details = true }, contentPadding = PaddingValues(0.dp)) {
+                Text("完整做法", style = MaterialTheme.typography.labelMedium)
             }
         }
-        Artwork(taskArt(task), Modifier.size(148.dp))
+        Artwork(taskArt(task), Modifier.size(106.dp))
     }
     val heat = listOf(task.heatLevel, task.equipment).filter(String::isNotBlank).joinToString(" · ")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (heat.isNotBlank()) Text(heat, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        if (task.state == "RUNNING") TaskTimer(task, fetchedAt, solo = true)
-        else Text("约 ${clockText(task.duration.toLong())}", style = MaterialTheme.typography.titleMedium, color = FarmColors.OliveDark)
+    if (heat.isNotBlank()) Text(heat, style = MaterialTheme.typography.labelMedium, color = FarmColors.Quiet)
+    if (task.state == "RUNNING") TaskTimer(task, fetchedAt, large = true)
+    else if (task.duration > 0) Text("约 ${clockText(task.duration.toLong())}",
+        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = FarmColors.OliveDark)
+    val instruction = task.instruction.trimEnd('。')
+    if (instruction.isNotBlank() && instruction != task.title.trimEnd('。')) {
+        Text(instruction, style = MaterialTheme.typography.bodyLarge)
     }
-    if (task.shortTitle.isNotBlank() && task.instruction.isNotBlank()) Text(task.instruction, style = MaterialTheme.typography.bodyLarge)
     if (task.completionCriteria.isNotBlank()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             AppIcon(Glyph.Check, Modifier.size(24.dp), FarmColors.Olive)
-            Text(task.completionCriteria, style = MaterialTheme.typography.titleMedium)
+            Text(task.completionCriteria.trimEnd('。'), style = MaterialTheme.typography.titleMedium)
         }
     }
-    if (task.safetyNote.isNotBlank()) Text(task.safetyNote, color = FarmColors.Error, style = MaterialTheme.typography.bodyMedium)
-    if (task.timerSource == "LEGACY_LOCAL") Text("历史计时为估算，请以食物状态为准。", color = FarmColors.Quiet,
+    if (task.safetyNote.isNotBlank()) Text(task.safetyNote.trimEnd('。'), color = FarmColors.Error, style = MaterialTheme.typography.bodyMedium)
+    if (task.timerSource == "LEGACY_LOCAL") Text("历史计时为估算，请以食物状态为准", color = FarmColors.Quiet,
         style = MaterialTheme.typography.bodySmall)
     if (details) {
-        ModalBottomSheet(onDismissRequest = { details = false },
+        ModalBottomSheet(properties = warmSheetProperties, onDismissRequest = { details = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = FarmColors.Surface) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(task.title, style = MaterialTheme.typography.headlineSmall)
                 Artwork(taskArt(task), Modifier.size(144.dp).align(Alignment.CenterHorizontally))
-                Text(task.instruction, style = MaterialTheme.typography.bodyLarge)
-                if (task.completionCriteria.isNotBlank()) Text("完成判断：${task.completionCriteria}", style = MaterialTheme.typography.titleMedium)
+                Text(task.instruction.trimEnd('。'), style = MaterialTheme.typography.bodyLarge)
+                if (task.completionCriteria.isNotBlank()) Text("完成判断：${task.completionCriteria.trimEnd('。')}", style = MaterialTheme.typography.titleMedium)
                 listOf("操作技巧" to task.technique, "没做好怎么办" to task.troubleshooting, "提醒" to task.reminder)
                     .filter { it.second.isNotBlank() }.forEach { (title, body) ->
                         Text(title, style = MaterialTheme.typography.titleMedium)
@@ -243,14 +302,13 @@ fun ParallelTaskRow(action: CookingAction, fetchedAt: Long, busy: Boolean, onAct
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(taskArt(task), Modifier.size(70.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(task.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(task.dish, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(task.title, style = MaterialTheme.typography.titleMedium)
+                Text(task.dish, style = MaterialTheme.typography.bodyMedium, color = FarmColors.Quiet)
             }
             TaskTimer(task, fetchedAt, solo = true)
         }
         if (expanded || action.canExecute) {
-            if (task.completionCriteria.isNotBlank()) Text(task.completionCriteria, style = MaterialTheme.typography.bodyMedium)
+            if (task.completionCriteria.isNotBlank()) Text(task.completionCriteria.trimEnd('。'), style = MaterialTheme.typography.bodyMedium)
             FarmButton("检查完成", onAction, Modifier.testTag("cook-wait-${task.id}"), primary = false,
                 enabled = !busy && action.canExecute)
             if (!action.canExecute && action.reason.isNotBlank()) Text(action.reason, style = MaterialTheme.typography.bodySmall, color = FarmColors.Quiet)
@@ -259,26 +317,47 @@ fun ParallelTaskRow(action: CookingAction, fetchedAt: Long, busy: Boolean, onAct
     }
 }
 
-@Composable fun TaskTimer(task:CookingTask,fetchedAt:Long,large:Boolean=false,solo:Boolean=false){
-    var now by remember{mutableLongStateOf(SystemClock.elapsedRealtime())}
-    val owner=LocalLifecycleOwner.current
-    LaunchedEffect(task.id,task.state,owner){owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){while(task.state=="RUNNING"){now=SystemClock.elapsedRealtime();delay(1000)}}}
-    val left=remainingSeconds(task.remaining,fetchedAt,now)
-    val view=LocalView.current;val haptics=LocalHaptics.current
-    var announced by rememberSaveable(task.id){mutableStateOf(false)}
-    LaunchedEffect(task.id,left==0L){if(left==0L&&!announced&&task.state=="RUNNING"){announced=true;if(haptics)view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)}}
-    if(solo){
-        Text(if(left==0L)"到时检查"else clockText(left),
-            Modifier.semantics{liveRegion=LiveRegionMode.Polite},
-            style=MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.Bold,fontFeatureSettings="tnum"),
-            color=FarmColors.OliveDark)
-    }else if(large){
-        Text(if(left==0L)"到时检查 · 以完成判断为准"else"剩余时间",Modifier.semantics{liveRegion=LiveRegionMode.Polite},style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
-            SoftSurface(Modifier.weight(1f),inset=true,radius=24.dp,padding=12.dp){
-                BoxWithConstraints {val fontScale=LocalDensity.current.fontScale;val digits=clockText(left);val fitted=(maxWidth.value/(digits.length*.6f)/fontScale).coerceAtMost(64f);Text(digits,maxLines=1,style=TextStyle(fontSize=fitted.sp,fontWeight=FontWeight.Bold,fontFeatureSettings="tnum",letterSpacing=(-1).sp,color=FoodColors.Ink))}
+@Composable
+fun TaskTimer(task: CookingTask, fetchedAt: Long, large: Boolean = false, solo: Boolean = false) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(task.id, task.state, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (task.state == "RUNNING") {
+                now = SystemClock.elapsedRealtime()
+                delay(1000)
             }
-            if(LocalDensity.current.fontScale<=1.3f)SoftSurface(Modifier.size(68.dp),radius=34.dp,padding=20.dp){AppIcon(Glyph.Clock,Modifier.size(28.dp),FoodColors.Muted)}
         }
-    }else Text(if(left==0L)"到时检查"else clockText(left),style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+    }
+    val left = remainingSeconds(task.remaining, fetchedAt, now)
+    val expired = left == 0L
+    val view = LocalView.current
+    val haptics = LocalHaptics.current
+    var announced by rememberSaveable(task.id) { mutableStateOf(false) }
+    LaunchedEffect(task.id, expired) {
+        if (expired && !announced && task.state == "RUNNING") {
+            announced = true
+            if (haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
+    val accessibility = Modifier.semantics {
+        if (expired) liveRegion = LiveRegionMode.Polite
+        else contentDescription = "剩余 ${left / 60} 分 ${left % 60} 秒"
+    }
+    if (large && !expired) {
+        Text("剩余时间", style = MaterialTheme.typography.labelMedium, color = FarmColors.Quiet)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val digits = clockText(left)
+            val fit = (maxWidth.value / (digits.length * .65f) / LocalDensity.current.fontScale).coerceAtMost(52f)
+            Text(digits, accessibility, maxLines = 1, color = FarmColors.OliveDark,
+                style = MaterialTheme.typography.displaySmall.copy(fontSize = fit.sp, lineHeight = (fit * 1.1f).sp, fontFeatureSettings = "tnum"))
+        }
+    } else {
+        val style = when {
+            large || solo -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            else -> MaterialTheme.typography.bodyMedium
+        }
+        Text(if (expired) "到时检查" else clockText(left), accessibility,
+            style = style.copy(fontFeatureSettings = "tnum"), color = FarmColors.OliveDark)
+    }
 }

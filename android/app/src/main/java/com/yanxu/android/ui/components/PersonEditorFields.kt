@@ -8,7 +8,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -17,8 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
+import com.yanxu.android.theme.WarmDialogSystemBars
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.FarmColors
 import org.json.JSONObject
@@ -145,12 +143,7 @@ internal fun PersonPanel(title: String, onBack: () -> Unit, content: @Composable
         onDismissRequest = onBack,
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        val view = LocalView.current
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window?.let { window ->
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = true
-            }
-        }
+        WarmDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = FarmColors.Paper) {
             Column(Modifier.fillMaxSize().farmScreenInsets().imePadding()) {
                 FarmHeader(title, onBack, decorate = true)

@@ -3,14 +3,11 @@ package com.yanxu.android.ui.cooking
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -28,8 +25,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -47,201 +42,159 @@ import com.yanxu.android.theme.FarmColors
 import com.yanxu.android.ui.components.*
 import kotlin.math.roundToInt
 
-private val tileShape = RoundedCornerShape(6.dp)
-
 internal fun RehearsalSlot.label() =
     if (resource == RehearsalResource.BURNER || number > 1) "${resource.label} $number" else resource.label
 
-/** One continuous kitchen, with equipment against the back and a shared preparation / serving counter. */
 @Composable
 internal fun RehearsalKitchen(
-    timeline: RehearsalTimeline,
-    frame: RehearsalFrame,
-    animate: Boolean,
-    moving: Boolean,
-    inspectStation: (RehearsalSlot) -> Unit,
-    inspectDish: (Long) -> Unit,
-    inspectTask: (Long) -> Unit,
+    timeline: RehearsalTimeline, frame: RehearsalFrame, animate: Boolean, moving: Boolean,
+    inspectStation: (RehearsalSlot) -> Unit, inspectDish: (Long) -> Unit, inspectTask: (Long) -> Unit,
 ) {
-    val prep = frame.active?.takeUnless { task ->
-        task.resources.any { it == RehearsalResource.BURNER || it == RehearsalResource.RICE_COOKER || it == RehearsalResource.OVEN }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("rehearsal-kitchen")
+    val task = frame.featuredTask
+    val station = frame.cookStation(timeline.stations)
+    val served = frame.dishes.values.count { it == RehearsalDishState.SERVED }
+    BoxWithConstraints(Modifier.fillMaxWidth().kitchenSurface().testTag("rehearsal-kitchen")
         .semantics { contentDescription = "彩排厨房场景" }) {
-        val largeText = LocalDensity.current.fontScale > 1.25f
-        val cols = if (maxWidth < 340.dp || largeText) 2 else 4
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                .honeyWood().border(2.dp, FarmColors.HoneyEdge, RoundedCornerShape(8.dp)),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+        val columns = if (maxWidth < 330.dp || LocalDensity.current.fontScale > 1.25f) 2 else 3
+        val stations = timeline.stations
+        val pages = ((stations.size + columns - 1) / columns).coerceAtLeast(1)
+        val focusPage = station?.let { stations.indexOf(it) / columns } ?: 0
+        var page by rememberSaveable(columns, station) { mutableIntStateOf(focusPage) }
+        val visiblePage = page.coerceIn(0, pages - 1)
+        val shown = stations.drop(visiblePage * columns).take(columns)
+        Column {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("厨具区", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                val count = frame.occupied.size
-                Text(if (count == 0) "尚未占用" else "$count 处正在使用", style = MaterialTheme.typography.bodySmall,
-                    color = FarmColors.Ink)
+                if (pages > 1) {
+                    IconButton({ page-- }, Modifier.size(48.dp).semantics { contentDescription = "厨具上一页" },
+                        enabled = visiblePage > 0) { AppIcon(Glyph.Back, Modifier.size(14.dp), FarmColors.Quiet) }
+                    Text("${visiblePage + 1}/$pages", color = FarmColors.Quiet, style = MaterialTheme.typography.labelSmall)
+                    IconButton({ page++ }, Modifier.size(48.dp).semantics { contentDescription = "厨具下一页" },
+                        enabled = visiblePage < pages - 1) { AppIcon(Glyph.Next, Modifier.size(14.dp), FarmColors.Quiet) }
+                } else Spacer(Modifier.height(36.dp))
             }
-            Column(Modifier.fillMaxWidth().testTag("rehearsal-equipment").padding(horizontal = 8.dp)) {
-                EquipmentGrid(timeline, frame, moving, cols, inspectStation)
-            }
-            KitchenCounterEdge()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f).testTag("rehearsal-prep"), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("备菜台", style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth().height(105.dp), verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.Center) {
-                        RehearsalCook(prep != null, moving, Modifier.size(54.dp, 94.dp))
-                        Box(Modifier.weight(1f).height(88.dp)
-                            .clickable(enabled = prep != null, role = Role.Button) { prep?.let { inspectTask(it.id) } },
-                            contentAlignment = Alignment.Center) {
-                            if (prep == null) Artwork(Art.CutTools, Modifier.size(78.dp))
-                            else RehearsalActionArt(prep, Modifier.size(82.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                Row(Modifier.fillMaxWidth().testTag("rehearsal-equipment"),
+                    verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f).testTag("rehearsal-prep")
+                        .clickable(enabled = task != null && station == null, role = Role.Button) { task?.let { inspectTask(it.id) } },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (task != null && station == null) RehearsalActionArt(task, Modifier.size(52.dp))
+                        else Artwork(Art.CutTools, Modifier.size(52.dp))
+                        Text("备菜台", style = MaterialTheme.typography.labelMedium)
+                    }
+                    shown.forEach { slot ->
+                        key(slot) {
+                            val current = frame.taskAt(slot)
+                            Station(slot, current, frame.occupied.firstOrNull { it.slots[slot.resource] == slot }
+                                ?.reservation?.resources ?: timeline.firstVessels[slot].orEmpty(),
+                                current?.let { timeline.dishLabel(it.dishId) }, station == slot, moving,
+                                Modifier.weight(1f)) { inspectStation(slot) }
                         }
                     }
                 }
-                Column(Modifier.weight(1f).testTag("rehearsal-serving"), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val done = frame.dishes.values.count { it == RehearsalDishState.SERVED }
-                    Text("上菜区", style = MaterialTheme.typography.titleMedium)
-                    // Scroll the serving counter itself; extra dishes never change scene or control height.
-                    Row(Modifier.fillMaxWidth().heightIn(min = 105.dp).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val column = if (station == null) 0 else shown.indexOf(station).let { if (it < 0) -1 else it + 1 }
+                if (column >= 0) {
+                    CookLane(column, shown.size + 1, task, station, served == frame.dishes.size, moving)
+                } else {
+                    Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+                        Text("厨师在${station?.label()} · ${task?.title.orEmpty()}", color = FarmColors.Quiet,
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            CounterLip()
+            Column(Modifier.fillMaxWidth().background(FarmColors.Paper.copy(alpha = .63f)).testTag("rehearsal-serving")) {
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("上菜区", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("已完成 $served / ${frame.dishes.size}", style = MaterialTheme.typography.labelSmall,
+                        color = FarmColors.Quiet)
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    val tile = (maxWidth / timeline.plan.dishes.size.coerceAtMost(3)).coerceIn(90.dp, 118.dp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+                        horizontalArrangement = Arrangement.Center) {
                         timeline.plan.dishes.forEach { dish ->
                             key(dish.id) {
-                                ServingDish(dish, timeline.dishLabel(dish.id), frame.dishes.getValue(dish.id), animate,
-                                    Modifier.width(if (largeText) 132.dp else 104.dp)) { inspectDish(dish.id) }
+                                ServingDish(dish, timeline.dishLabel(dish.id), frame.dishes.getValue(dish.id),
+                                    animate, Modifier.width(tile)) { inspectDish(dish.id) }
                             }
                         }
                     }
-                    Text("已完成 $done / ${frame.dishes.size}", color = FarmColors.Ink,
-                        style = MaterialTheme.typography.bodySmall)
                 }
-            }
-            KitchenCounterEdge()
-        }
-    }
-}
-
-@Composable
-private fun KitchenCounterEdge() {
-    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
-        drawRect(FarmColors.HoneyEdge)
-        drawLine(FarmColors.Ink.copy(alpha = .20f), Offset(0f, size.height * .7f),
-            Offset(size.width, size.height * .7f), 2.dp.toPx())
-        drawLine(FarmColors.Surface.copy(alpha = .6f), Offset(0f, 1.dp.toPx()),
-            Offset(size.width, 1.dp.toPx()), 2.dp.toPx())
-    }
-}
-
-@Composable
-private fun EquipmentGrid(
-    timeline: RehearsalTimeline, frame: RehearsalFrame, moving: Boolean, cols: Int, inspect: (RehearsalSlot) -> Unit,
-) {
-    val stations = timeline.stations
-    if (stations.isEmpty()) {
-        Text("厨房没有需显示的设备。", color = FarmColors.Quiet, style = MaterialTheme.typography.bodySmall)
-        return
-    }
-    val current = listOfNotNull(frame.active) + frame.waiting
-    RehearsalPages(stations, cols, "厨具") { shown ->
-        shown.chunked(cols).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                row.forEach { slot ->
-                    val hold = frame.occupied.firstOrNull { it.slots[slot.resource] == slot }
-                    val task = current.firstOrNull { hold != null && it.id in hold.reservation.taskIds && slot.resource in it.resources }
-                    val reserved = hold?.reservation?.taskIds?.map(timeline.tasksById::getValue)
-                        ?.lastOrNull { it.start <= timeline.nodes[frame.node] / 1000 && slot.resource in it.resources }
-                    key(slot) {
-                        Station(slot, hold, task, reserved, moving, Modifier.weight(1f)) { inspect(slot) }
-                    }
-                }
-                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun <T> RehearsalPages(
-    items: List<T>, pageSize: Int, label: String, content: @Composable (List<T>) -> Unit,
+private fun CookLane(
+    column: Int, count: Int, task: RehearsalTask?, station: RehearsalSlot?, finished: Boolean, moving: Boolean,
 ) {
-    val pages = (items.size + pageSize - 1) / pageSize
-    var index by rememberSaveable(pageSize) { mutableIntStateOf(0) }
-    val visible = index.coerceIn(0, (pages - 1).coerceAtLeast(0))
-    content(items.drop(visible * pageSize).take(pageSize))
-    if (pages > 1) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center) {
-            IconButton(onClick = { index = visible - 1 }, enabled = visible > 0,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "${label}上一页" }) {
-                AppIcon(Glyph.Back, Modifier.size(16.dp), FarmColors.Ink)
-            }
-            Text("${visible + 1}/$pages", color = FarmColors.Ink, style = MaterialTheme.typography.bodySmall)
-            IconButton(onClick = { index = visible + 1 }, enabled = visible < pages - 1,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "${label}下一页" }) {
-                AppIcon(Glyph.Next, Modifier.size(16.dp), FarmColors.Ink)
-            }
+    val target = (column + .5f) / count
+    val animatedCenter by androidx.compose.animation.core.animateFloatAsState(target,
+        if (moving) tween(340, easing = FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "厨师工位")
+    val center = if (moving) animatedCenter else target
+    val action = when {
+        finished -> "可以上菜啦"
+        task == null -> "准备开工"
+        task.active -> task.title
+        station != null -> if ("蒸" in task.title) "看火等蒸好" else "静候${task.title.take(5)}"
+        else -> task.title
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(60.dp)) {
+        val width = maxWidth
+        val faceLeft = center > .5f
+        val x = (width * center - 18.dp).coerceIn(0.dp, (width - 36.dp).coerceAtLeast(0.dp))
+        RehearsalCook(task?.active == true, moving, Modifier.align(Alignment.BottomStart)
+            .offset(x = x).size(36.dp, 58.dp).testTag("rehearsal-cook")
+            .semantics { contentDescription = "${station?.label() ?: "备菜台"}，$action" }, facingLeft = faceLeft)
+        val bubbleWidth = (width * .42f).coerceAtMost(112.dp)
+        val left = if (faceLeft) x - bubbleWidth - 3.dp else x + 39.dp
+        Box(Modifier.offset(x = left.coerceIn(0.dp, (width - bubbleWidth).coerceAtLeast(0.dp)), y = 6.dp)
+            .width(bubbleWidth), contentAlignment = if (faceLeft) Alignment.CenterEnd else Alignment.CenterStart) {
+            val bubble = RoundedCornerShape(11.dp, 11.dp, if (faceLeft) 2.dp else 11.dp, if (faceLeft) 11.dp else 2.dp)
+            Text(action, Modifier.background(FarmColors.Selected, bubble).padding(horizontal = 8.dp, vertical = 4.dp),
+                color = FarmColors.OliveDark, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun Station(
-    slot: RehearsalSlot, hold: RehearsalHold?, current: RehearsalTask?, reserved: RehearsalTask?,
+    slot: RehearsalSlot, task: RehearsalTask?, resources: Set<RehearsalResource>, dish: String?, focus: Boolean,
     moving: Boolean, modifier: Modifier, click: () -> Unit,
 ) {
     val burner = slot.resource == RehearsalResource.BURNER
-    val waiting = current?.active == false
-    val resources = (current ?: reserved)?.resources ?: hold?.slots?.keys.orEmpty()
     val vessel = when {
-        !burner -> slot.resource.name
-        RehearsalResource.WOK in resources -> "WOK"
-        RehearsalResource.STEAMER in resources -> "STEAMER"
+        !burner -> slot.resource
+        RehearsalResource.WOK in resources -> RehearsalResource.WOK
+        RehearsalResource.STEAMER in resources -> RehearsalResource.STEAMER
         else -> null
     }
-    val status = when {
-        hold == null -> "空闲"
-        current == null -> "占用中"
-        waiting -> "等待中"
-        else -> "操作中"
-    }
-    val statusColor = when {
-        waiting -> FarmColors.Error
-        current != null -> FarmColors.OliveDark
-        else -> FarmColors.Quiet
-    }
-    val label = slot.label()
-    Column(
-        modifier.heightIn(min = 48.dp).testTag("rehearsal-station-${slot.resource}-${slot.number}")
-            .background(if (hold == null) Color.Transparent else FarmColors.Surface.copy(alpha = .48f), tileShape)
-            .clickable(role = Role.Button, onClickLabel = "查看${label}详情", onClick = click)
-            .padding(horizontal = 3.dp, vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
+    val status = when (task?.active) { true -> "操作中"; false -> "等待中"; null -> "空闲" }
+    Column(modifier.testTag("rehearsal-station-${slot.resource}-${slot.number}")
+        .background(if (focus) FarmColors.AmberLight else Color.Transparent, RoundedCornerShape(10.dp))
+        .clickable(role = Role.Button, onClickLabel = "查看${slot.label()}详情", onClick = click),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(52.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (burner) {
-                Canvas(Modifier.size(72.dp, 58.dp).align(Alignment.BottomCenter)) {
-                    gasBurner(current != null)
-                }
+                KitchenHob(task != null, moving, Modifier.align(Alignment.BottomCenter)
+                    .size(55.dp, if (vessel != null) 26.dp else 43.dp))
             }
-            if (vessel != null) KitchenAsset(vessel, Modifier.size(70.dp).offset(y = (-4).dp))
-            else if (hold != null) Artwork(Art.BoilTools, Modifier.size(70.dp).offset(y = (-4).dp))
-            // kitchen.burner contains a baked-in flame. Idle burners use the unlit geometry above.
-            if (waiting) {
-                val drift = if (moving) rememberInfiniteTransition(label = "steam").animateFloat(
-                    0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "steam-rise",
-                ).value else .25f
-                Canvas(Modifier.align(Alignment.TopCenter).width(60.dp).height(25.dp)) {
-                    for (index in 0..2) {
-                        val phase = (drift + index / 3f) % 1f
-                        tile(FarmColors.Surface.copy(alpha = 1f - phase * .35f), .22f + index * .22f,
-                            .70f - phase * .53f, .10f, .18f)
-                    }
-                }
-            }
+            if (vessel != null) KitchenAsset(vessel.name, Modifier.size(if (burner) 43.dp else 50.dp))
+            if (task != null && !task.active) KitchenSteam(moving, Modifier.align(Alignment.TopCenter).size(36.dp, 20.dp))
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-        Text(status, color = statusColor, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Text(if (burner && vessel != null) "${vessel.label}·${slot.number}号灶" else slot.label(),
+            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (dish != null) {
+            Text(dish, Modifier.background(FarmColors.Selected, RoundedCornerShape(10.dp))
+                .padding(horizontal = 5.dp).semantics { contentDescription = status },
+                style = MaterialTheme.typography.labelSmall, color = FarmColors.OliveDark,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else Text(status, color = FarmColors.Quiet, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -257,43 +210,26 @@ private fun ServingDish(
         previous = state
         if (animate && arrived) {
             landing.snapTo(0f)
-            landing.animateTo(1f, tween(330, easing = FastOutSlowInEasing))
+            landing.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
         } else landing.snapTo(1f)
     }
-    Column(
-        modifier.testTag("rehearsal-dish-${dish.id}")
-            .clickable(role = Role.Button, onClickLabel = "查看菜品步骤", onClick = click).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (state == RehearsalDishState.SERVED) {
-            val artModifier = if (dish.assetKey.isNullOrBlank()) {
-                Modifier.testTag("rehearsal-dish-art-fallback-${dish.id}")
-            } else Modifier
-            FarmDishArt(dish.assetKey, label, artModifier.size(68.dp).graphicsLayer {
-                val fraction = if (animate) landing.value else 1f
-                translationY = (1 - fraction) * -6.dp.toPx()
-            })
-        } else {
-            Canvas(Modifier.width(64.dp).height(60.dp)) {
-                // An empty oval plate, not a rectangular placeholder for a missing image.
-                drawOval(FarmColors.Ink.copy(alpha = .16f),
-                    Offset(size.width * .07f, size.height * .57f), Size(size.width * .86f, size.height * .26f))
-                drawOval(FarmColors.Border,
-                    Offset(size.width * .03f, size.height * .36f), Size(size.width * .94f, size.height * .43f))
-                drawOval(FarmColors.Surface,
-                    Offset(size.width * .05f, size.height * .32f), Size(size.width * .90f, size.height * .40f))
-                drawOval(FarmColors.HoneyEdge,
-                    Offset(size.width * .05f, size.height * .32f), Size(size.width * .90f, size.height * .40f),
-                    style = Stroke(1.5.dp.toPx()))
-                drawOval(FarmColors.Border,
-                    Offset(size.width * .17f, size.height * .40f), Size(size.width * .66f, size.height * .23f),
-                    style = Stroke(1.dp.toPx()))
-            }
+    Column(modifier.testTag("rehearsal-dish-${dish.id}").clickable(role = Role.Button,
+        onClickLabel = "查看菜品步骤", onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp, 45.dp), contentAlignment = Alignment.Center) {
+            if (state == RehearsalDishState.SERVED) {
+                val artModifier = if (dish.assetKey.isNullOrBlank()) Modifier.testTag("rehearsal-dish-art-fallback-${dish.id}") else Modifier
+                FarmDishArt(dish.assetKey, label, artModifier.size(54.dp, 45.dp).graphicsLayer {
+                    alpha = landing.value
+                    translationY = (1f - landing.value) * -5.dp.toPx()
+                })
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 3.dp)
+                    .background(FarmColors.Selected, RoundedCornerShape(8.dp)).padding(2.dp)) {
+                    AppIcon(Glyph.Check, Modifier.size(12.dp), FarmColors.OliveDark)
+                }
+            } else ServingPlate(Modifier.size(58.dp, 42.dp))
         }
-        Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
-        // The shared counter summary carries completion state; the detail sheet shows each full name.
-
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -301,21 +237,30 @@ private fun ServingDish(
 @Composable
 internal fun RehearsalReadout(timeline: RehearsalTimeline, frame: RehearsalFrame, inspect: (Long) -> Unit) {
     val finished = frame.dishes.values.all { it == RehearsalDishState.SERVED }
-    val task = frame.active ?: frame.waiting.firstOrNull()
+    val task = frame.featuredTask
     if (task == null) {
         Text(if (finished) "全部菜品已上齐" else "等待下一步", style = MaterialTheme.typography.titleLarge)
     } else {
-        FarmPanel(Modifier.fillMaxWidth()) {
+        FarmPanel(Modifier.fillMaxWidth(), padding = 8.dp) {
             Row(Modifier.fillMaxWidth().testTag("rehearsal-step-${task.id}")
                 .clickable(role = Role.Button) { inspect(task.id) },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RehearsalActionArt(task, Modifier.size(76.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(task.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(timeline.dishLabel(task.dishId), style = MaterialTheme.typography.bodyMedium,
-                        color = FarmColors.Quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RehearsalActionArt(task, Modifier.size(46.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (task.active) "正在动手" else "等候中", style = MaterialTheme.typography.labelSmall, color = FarmColors.Quiet)
+                    Text(task.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                AppIcon(Glyph.Next, Modifier.size(18.dp), FarmColors.Quiet)
+                AppIcon(Glyph.Next, Modifier.size(16.dp), FarmColors.Quiet)
+            }
+            val next = timeline.orderedTasks.firstOrNull { it.start * 1000L > timeline.nodes[frame.node] }
+            if (next != null) {
+                HorizontalDivider(color = FarmColors.Border)
+                Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).clickable(role = Role.Button) { inspect(next.id) },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("接下来", style = MaterialTheme.typography.labelSmall, color = FarmColors.Quiet)
+                    Text("${next.title} · ${timeline.dishLabel(next.dishId)}", style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -355,7 +300,7 @@ internal fun RehearsalActionArt(task: RehearsalTask, modifier: Modifier = Modifi
         listOf("装盘", "摆盘", "上菜").any(title::contains) -> Art.Cloche
         listOf("切", "剁").any(title::contains) -> Art.CutTools
         listOf("洗", "冲", "淘").any(title::contains) -> Art.WashTools
-        listOf("打散", "拌", "称", "搅", "备料").any(title::contains) -> Art.PrepareTools
+        listOf("打散", "打匀", "拌", "称", "搅", "备料").any(title::contains) -> Art.PrepareTools
         "炸" in title -> Art.FryTools
         "煎" in title -> Art.PanTools
         "炒" in title -> Art.WokTools
@@ -369,38 +314,6 @@ internal fun RehearsalActionArt(task: RehearsalTask, modifier: Modifier = Modifi
     } else Artwork(art, modifier)
 }
 
-private fun DrawScope.tile(color: Color, x: Float, y: Float, width: Float, height: Float) {
-    val left = (size.width * x).roundToInt()
-    val top = (size.height * y).roundToInt()
-    val right = (size.width * (x + width)).roundToInt()
-    val bottom = (size.height * (y + height)).roundToInt()
-    drawRect(color, Offset(left.toFloat(), top.toFloat()), Size((right - left).toFloat(), (bottom - top).toFloat()))
-}
-
-/** Geometric unlit gas hob; the registered burner bitmap includes an immutable blue flame. */
-private fun DrawScope.gasBurner(lit: Boolean) {
-    val iron = Color(0xFF433F39)
-    val steel = Color(0xFF8D8679)
-    tile(iron, .05f, .32f, .90f, .56f)
-    tile(steel, .08f, .26f, .84f, .54f)
-    tile(Color(0xFFC5BCAB), .10f, .26f, .80f, .04f)
-    drawOval(iron, Offset(size.width * .23f, size.height * .30f), Size(size.width * .54f, size.height * .40f))
-    drawOval(Color(0xFFAEA391), Offset(size.width * .31f, size.height * .36f), Size(size.width * .38f, size.height * .27f),
-        style = Stroke(2.dp.toPx()))
-    if (lit) {
-        drawOval(Color(0xFFDE852F), Offset(size.width * .30f, size.height * .35f), Size(size.width * .40f, size.height * .29f),
-            style = Stroke(4.dp.toPx()))
-    }
-    val center = Offset(size.width * .50f, size.height * .49f)
-    listOf(.16f to .27f, .84f to .27f, .16f to .73f, .84f to .73f).forEach { (x, y) ->
-        val end = Offset(size.width * x, size.height * y)
-        val start = Offset(center.x + (end.x - center.x) * .35f, center.y + (end.y - center.y) * .35f)
-        drawLine(iron, start, end, 5.dp.toPx())
-        drawLine(Color(0xFFBFB5A5), start + Offset(0f, -1.dp.toPx()), end + Offset(0f, -1.dp.toPx()), 1.dp.toPx())
-    }
-    drawCircle(iron, 3.dp.toPx(), Offset(size.width * .76f, size.height * .79f))
-}
-
 // Crop around the same body anchor and shoe baseline in each atlas pose.
 private val cookPoseSize = IntSize(440, 672)
 private val cookPoseOrigins = listOf(IntOffset(186, 26), IntOffset(865, 26), IntOffset(1544, 26))
@@ -410,12 +323,12 @@ internal fun RehearsalCook(working: Boolean, animated: Boolean, modifier: Modifi
     val poses = ImageBitmap.imageResource(R.drawable.rehearsal_cook_poses)
     val action = if (working && animated) {
         rememberInfiniteTransition(label = "cook-action").animateFloat(0f, 1f,
-            infiniteRepeatable(tween(240, easing = LinearEasing), RepeatMode.Reverse), label = "cook-arm").value
+            infiniteRepeatable(tween(900, easing = LinearEasing)), label = "cook-arm").value
     } else 0f
     Canvas(modifier.graphicsLayer { scaleX = if (facingLeft) -1f else 1f }) {
-        val pose = if (!working) 0 else if (action > .5f) 2 else 1
+        val pose = if (!working) 0 else when { !animated -> 1; action < .16f -> 0; action < .48f -> 1; action < .73f -> 2; else -> 1 }
         val width = (size.height * cookPoseSize.width / cookPoseSize.height).roundToInt()
-        tile(Color(0xFFBBA178), .26f, .95f, .42f, .05f)
+        drawOval(FarmColors.Quiet.copy(alpha = .17f), Offset(size.width * .18f, size.height * .91f), Size(size.width * .62f, size.height * .08f))
         drawImage(
             poses, srcOffset = cookPoseOrigins[pose], srcSize = cookPoseSize,
             dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), 0),

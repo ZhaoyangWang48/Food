@@ -25,12 +25,20 @@ import kotlin.math.*
 @Composable
 fun ArrangementDiningTable(
     people: List<JSONObject>, height: Dp, onPerson: (String) -> Unit, onAdd: (() -> Unit)?,
+    fitHeight: Boolean = false,
 ) {
     PrepareDiningFurniture()
     var page by rememberSaveable { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val capacity = if (density.fontScale > 1.25f || configuration.screenWidthDp < 380) 4 else 8
+    val pagerHeight = 52.dp
+    val seatLabelHeight = 44f * density.fontScale + 6f
+    val fourSeatsHeight = (2 * (54f + seatLabelHeight)).dp + pagerHeight
+    val capacity = when {
+        fitHeight && height < fourSeatsHeight -> 2
+        density.fontScale > 1.25f || configuration.screenWidthDp < 380 || fitHeight && height < 422.dp -> 4
+        else -> 8
+    }
     val groupCount = ((people.size + capacity - 1) / capacity).coerceAtLeast(1)
     val groups = List(groupCount) { people.size / groupCount + if (it < people.size % groupCount) 1 else 0 }
     val safePage = page.coerceIn(0, groups.lastIndex)
@@ -42,14 +50,25 @@ fun ArrangementDiningTable(
             Text("第 ${safePage + 1} / ${groups.size} 桌", style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { page = safePage + 1 }, enabled = safePage < groups.lastIndex) { Text("下一桌") }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().height(if (shown.size > 4) height.coerceAtLeast(370.dp) else height).testTag("participant-dining-scene")
+        val tableHeight = when {
+            fitHeight && groups.size > 1 -> (height - pagerHeight).coerceAtLeast(0.dp)
+            fitHeight -> height
+            shown.size > 4 -> height.coerceAtLeast(370.dp)
+            else -> height
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().height(tableHeight).testTag("participant-dining-scene")
             .semantics { contentDescription = "用餐圆桌，共${people.size}位" }) {
             val w = maxWidth.value
             val h = maxHeight.value
             val largeText = density.fontScale > 1.25f
             val seatWidth = if (largeText) 100f else 88f
-            val seatHeight = 82f + 44f * density.fontScale + 6f
-            val radius = min(w * .39f, (h - 66f) / 2f)
+            val seatArtHeight = when {
+                fitHeight && shown.size in 3..4 -> (h / 2f - seatLabelHeight).coerceIn(54f, 82f)
+                fitHeight && h < 255f -> 54f
+                else -> 82f
+            }
+            val seatHeight = (seatArtHeight + seatLabelHeight).coerceAtMost(h)
+            val radius = min(w * .39f, ((h - 66f) / 2f).coerceAtLeast(0f))
             Canvas(Modifier.matchParentSize()) {
                 drawPixelDiningTable(Offset(size.width / 2, size.height / 2), radius.dp.toPx(), 0)
                 if (shown.isEmpty()) {
@@ -85,11 +104,11 @@ fun ArrangementDiningTable(
                     .clickable(role = Role.Button) { onPerson(diningParticipantKey(person)) }
                     .semantics { contentDescription = "$name，编辑本餐人员" },
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(88.dp, 82.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(88.dp, seatArtHeight.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.matchParentSize()) {
-                            drawPixelDiningChair(Offset(size.width / 2, 52.dp.toPx()), 72.dp.toPx())
+                            drawPixelDiningChair(Offset(size.width / 2, (seatArtHeight * .63f).dp.toPx()), (seatArtHeight * .88f).dp.toPx())
                         }
-                        PersonAvatar(person, 88)
+                        PersonAvatar(person, if (seatArtHeight < 82f) 60 else 88)
                     }
                     Text(name, Modifier.widthIn(min = 60.dp).fillMaxWidth()
                         .drawBehind { drawPixelDiningNameplate(false) }.padding(horizontal = 5.dp, vertical = 3.dp),

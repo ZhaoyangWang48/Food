@@ -1,6 +1,7 @@
 package com.yanxu.api.phasefour
 
 import com.yanxu.api.phasetwo.MealService
+import com.yanxu.api.ops.WorkspaceRequestContext
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.Semaphore
@@ -20,6 +21,11 @@ import tools.jackson.databind.json.JsonMapper
 
 data class PurchaseAppearanceView(val assessable: Boolean, val observations: List<String>)
 
+interface PurchaseVisionModel {
+    fun available(): Boolean
+    fun analyzePurchase(image: ByteArray, ingredient: String): VisionReply
+}
+
 @RestController
 @RequestMapping("/api/v1/meals/{mealId}/shopping/lines/{lineId}")
 class PurchaseAppearanceController(private val appearance: PurchaseAppearanceService) {
@@ -32,7 +38,7 @@ class PurchaseAppearanceController(private val appearance: PurchaseAppearanceSer
 class PurchaseAppearanceService(
     private val meals: MealService,
     private val jdbc: JdbcTemplate,
-    private val model: KimiPhotoVisionModel,
+    private val model: PurchaseVisionModel,
     private val json: JsonMapper,
     @Value("\${yanxu.ai.purchase-photo-daily-limit:3}") private val dailyLimit: Int,
 ) {
@@ -54,11 +60,13 @@ class PurchaseAppearanceService(
         try {
             val bytes = file.bytes
             checkJpeg(bytes)
+            val workspace = WorkspaceRequestContext.workspaceId()
             val day = jdbc.queryForObject("SELECT CURRENT_DATE()", java.sql.Date::class.java)
-            jdbc.update("INSERT IGNORE INTO purchase_photo_daily_usage(usage_day, requests) VALUES (?, 0)", day)
+            jdbc.update("""INSERT INTO purchase_photo_daily_usage(workspace_id,usage_day,requests) VALUES(?,?,0)
+                ON DUPLICATE KEY UPDATE requests=requests""", workspace, day)
             val reserved = jdbc.update(
-                "UPDATE purchase_photo_daily_usage SET requests = requests + 1 WHERE usage_day = ? AND requests < ?",
-                day, dailyLimit,
+                "UPDATE purchase_photo_daily_usage SET requests=requests+1 WHERE workspace_id=? AND usage_day=? AND requests<?",
+                workspace, day, dailyLimit,
             )
             if (reserved != 1) throw AgentUnavailable("今日采购照片分析额度已用尽，仍可正常采购")
             val reply = try {
@@ -77,9 +85,7 @@ class PurchaseAppearanceService(
 
     private fun parse(raw: String): PurchaseAppearanceView {
         fun invalid(): Nothing = throw AgentUnavailable("模型未能给出可用的外观结果，仍可正常采购")
-        val trimmed = raw.trim()
-        if (trimmed.length > 1200 || !trimmed.startsWith("{") || !trimmed.endsWith("}")) invalid()
-        val result = try { json.readTree(trimmed) } catch (_: Exception) { invalid() }
+        val result = try { readAgentObject(json, raw, 1200) } catch (_: AgentOutputInvalid) { invalid() }
         val assessable = result.get("assessable") ?: invalid()
         val codes = result.get("signals") ?: invalid()
         if (!result.isObject || result.size() != 2 || !assessable.isBoolean || !codes.isArray || codes.size() > signals.size) invalid()

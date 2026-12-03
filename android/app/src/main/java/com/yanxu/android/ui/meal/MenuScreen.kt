@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
@@ -67,7 +68,7 @@ private fun encodeMenu(items:List<MenuItem>)=JSONArray().apply{items.forEach{put
             }
             sessionJson=active?.toString()
             fun familyId(recipe:JSONObject):Long=recipe.optLong("familyId").takeIf{it>0}
-                ?:throw IllegalArgumentException("菜谱版本资料不完整，请重新读取")
+                ?:throw IllegalArgumentException("菜谱暂时打不开，请重试")
             // Session candidates are authoritative: the catalog endpoint does not apply meal constraints.
             val listed=active?.list("candidates").orEmpty().map{candidate->
                 val id=candidate.getLong("recipeId")
@@ -78,7 +79,7 @@ private fun encodeMenu(items:List<MenuItem>)=JSONArray().apply{items.forEach{put
             // Retained, locked and out-of-scope versions are resolved independently of candidates.
             rows.map{it.recipeId}.distinct().filter{it !in resolved}.forEach{id->
                 val historical=LocalApi.objectRequest("GET","/recipes/$id")
-                require(historical.getLong("id")==id){"菜谱版本资料不一致，请重新读取"}
+                require(historical.getLong("id")==id){"菜谱已更新，请重新打开"}
                 resolved[id]=familyId(historical)
             }
             recipes=listed;recipeFamilies=resolved;catalogReady=true
@@ -102,12 +103,15 @@ private fun encodeMenu(items:List<MenuItem>)=JSONArray().apply{items.forEach{put
         FarmButton("确认菜单",{save(true)},enabled=saveEnabled,busy=vm.state.submitting,icon=Glyph.Check,large=true)
     })else null
     FarmPage(footer=footer){
-        Text(meal.title,style=MaterialTheme.typography.titleLarge)
-        Text("${rows.size} 道菜",color=FarmColors.Quiet)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(meal.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            FarmTag("${rows.size} 道菜")
+        }
         MealRestrictionNotices(meal)
-        error?.let{Notice("菜谱版本读取未完成：$it"){catalogReload++}}
+        error?.let { Notice("菜谱暂未读完 · $it") { catalogReload++ } }
         vm.state.error?.let{Notice(it,vm::refresh)}
-        if(meal.version!=version&&vm.state.error!=null)Notice("服务端版本已变化，本地编辑仍保留。")
+        if(meal.version!=version&&vm.state.error!=null)Notice("本餐已更新，你选的菜还在")
         if(rows.isEmpty())FarmPanel(Modifier.fillMaxWidth()){Text("从菜谱库为这一餐选菜")}
         RecipeTileGrid(rows,{it.menuItemId?.let{id->"item-$id"}?:"recipe-${it.recipeId}"}){item->
             MenuDishTile(item.name,item.assetKey,"${numberText(item.servings).ifBlank{"—"}} 份",item.locked,"详情",true,{detail=item.recipeId})
@@ -117,16 +121,16 @@ private fun encodeMenu(items:List<MenuItem>)=JSONArray().apply{items.forEach{put
                 sessionOperation("/meals/${meal.id}/menu-sessions",JSONObject(newMenuSessionFields(UUID.randomUUID().toString(),meal.version)))
             },primary=false,enabled=canChange&&!catalogLoading&&pendingBody.isBlank())
             if(sessionStale){
-                Notice("本餐条件已变化，请同步菜单草稿。")
+                Notice("本餐条件已变化，请同步菜单草稿")
                 FarmButton("同步本餐最新条件",{
                     sessionOperation("/meals/${meal.id}/menu-sessions/${session.getLong("id")}/turns",JSONObject()
                         .put("operationKey",UUID.randomUUID().toString()).put("expectedSessionVersion",session.getLong("version")).put("action","REBASE"))
                 },primary=false,enabled=canChange&&!catalogLoading&&!sessionRunning&&pendingBody.isBlank())
             }
-            if(sessionRunning)Notice("菜单草稿正在整理建议，可在菜单查看进度。")
-            if(pendingBody.isNotBlank()&&!catalogLoading)Notice("上次范围操作结果尚未确认。"){catalogReload++}
-            if(catalogLoading)Text("正在读取菜谱版本",color=FarmColors.Quiet)
-            else if(!familiesResolved&&error==null)Notice("请重新核对菜谱版本后添加。"){catalogReload++}
+            if(sessionRunning)Notice("菜单草稿正在整理建议，可在菜单查看进度")
+            if(pendingBody.isNotBlank()&&!catalogLoading)Notice("上次范围操作结果尚未确认"){catalogReload++}
+            if(catalogLoading)Text("正在整理菜谱",color=FarmColors.Quiet)
+            else if(!familiesResolved&&error==null)Notice("请刷新菜谱后再添加"){catalogReload++}
             if(familiesResolved&&canChoose){
                 FarmExpandable("从菜谱添加",Glyph.Plus,showPicker,{showPicker=!showPicker}){
                     InputField("搜索已加载的菜谱",search,{search=it})
@@ -155,7 +159,7 @@ private fun encodeMenu(items:List<MenuItem>)=JSONArray().apply{items.forEach{put
             }
         }else FarmButton("查看采购记录",{navigate("shopping")},primary=false)
     }
-    unlockTarget?.let{id->ConfirmDialog("取消保留这道菜？","取消保留后可以修改份量、替换或移出菜单。","取消保留",busy=vm.state.submitting,onDismiss={unlockTarget=null},onConfirm={
+    unlockTarget?.let{id->ConfirmDialog("取消保留这道菜？","取消保留后可以修改份量、替换或移出菜单","取消保留",busy=vm.state.submitting,onDismiss={unlockTarget=null},onConfirm={
         if(canChange){unlock=true;update(rows.map{if(it.recipeId==id)it.copy(locked=false)else it});unlockTarget=null}
     })}
     detail?.let{id->
@@ -195,7 +199,7 @@ private fun encodeMenu(items:List<MenuItem>)=JSONArray().apply{items.forEach{put
             val replacement=alternatives.firstOrNull{it.getLong("id")==selected}
             AlertDialog(onDismissRequest={replaceTarget=null},title={Text("替换 ${item.name}")},text={
                 Column(Modifier.heightIn(max=390.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    if(alternatives.isEmpty())Text("当前条件下没有可替换的菜品。")
+                    if(alternatives.isEmpty())Text("当前条件下没有可替换的菜品")
                     alternatives.forEach{r->
                         val key=r.getLong("id")
                         MenuReplacementCandidate(CareDish(CareCard(key,r.str("name"),r.str("assetKey"),item.servings,false,r.str("role")),emptyList()),

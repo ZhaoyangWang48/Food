@@ -1,9 +1,9 @@
 package com.yanxu.android
 
+import com.yanxu.android.theme.useWarmSystemBars
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.components.PixelAsset
 import com.yanxu.android.ui.cooking.RehearsalCook
 
@@ -28,10 +28,10 @@ import com.yanxu.android.ui.cooking.RehearsalCook
 class DualKitchenPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        useWarmSystemBars()
         val member = intent.getStringExtra("member")?.takeIf { it == "li" } ?: "wang"
         val initial = intent.getIntExtra("frame", 0).coerceIn(0, 4)
-        setContent { Theme { DualPreview(member, initial) } }
+        setContent { FarmhouseTheme { DualPreview(member, initial) } }
     }
 }
 

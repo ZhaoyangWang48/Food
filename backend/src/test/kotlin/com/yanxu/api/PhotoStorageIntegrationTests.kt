@@ -19,11 +19,14 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
+import java.time.Duration
+import java.time.Instant
 import javax.imageio.ImageIO
 
 @SpringBootTest(properties = ["yanxu.storage.enabled=true"])
@@ -35,6 +38,7 @@ class PhotoStorageIntegrationTests @Autowired constructor(
     private val nutrition: NutritionService,
     private val jdbc: JdbcTemplate,
     private val json: JsonMapper,
+    private val transactions: PlatformTransactionManager,
 ) {
     @Test
     fun photoIsPrivateRoundTripsAndCanBeDeleted() {
@@ -44,6 +48,7 @@ class PhotoStorageIntegrationTests @Autowired constructor(
         ImageIO.write(image, "jpg", output)
         val uploaded = photos.upload(meal.id, MockMultipartFile("file", "photo.jpg", "image/jpeg", output.toByteArray()))
         assertEquals("image/jpeg", uploaded.mimeType)
+        assertTrue(Duration.between(uploaded.createdAt, Instant.now()).abs() < Duration.ofSeconds(30))
         assertEquals(listOf(uploaded.id), photos.list(meal.id).map { it.id })
         val content = photos.download(meal.id, uploaded.id).second
         assertTrue(content.isNotEmpty())
@@ -56,6 +61,7 @@ class PhotoStorageIntegrationTests @Autowired constructor(
     @Test
     fun privateObjectCanBeAnalyzedWithFakeModelConfirmedAndPurged() {
         val recipeId = jdbc.queryForObject("SELECT id FROM recipes WHERE name='蒸南瓜' AND status='USABLE' ORDER BY version_number DESC,id DESC LIMIT 1", Long::class.java)!!
+        jdbc.update("DELETE n FROM ingredient_nutrition n JOIN ingredients i ON i.id=n.ingredient_id WHERE i.name='南瓜'")
         val meal = meals.createMeal(MealInput("照片闭环验收", "家庭聚餐", restrictionsConfirmed = true))
         meals.saveMenu(meal.id, MenuInput(meal.version, listOf(MenuItemInput(recipeId, BigDecimal.ONE))))
         val output = ByteArrayOutputStream()
@@ -66,7 +72,7 @@ class PhotoStorageIntegrationTests @Autowired constructor(
             override fun analyze(image: ByteArray, mimeType: String, menu: List<Pair<Long, String>>) =
                 VisionReply("""{"foodVisible":true,"candidateRecipeId":$recipeId,"visibleObservations":["可见餐食"],"needsReview":[]}""", 100, 20)
         }
-        val service = PhotoAnalysisService(jdbc, meals, photos, nutrition, fake, json, 3, "fake")
+        val service = PhotoAnalysisService(jdbc, meals, photos, nutrition, fake, json, 3, "fake", transactions)
         assertEquals("READY", service.analyze(meal.id, uploaded.id).status)
         assertEquals("UNKNOWN", service.confirm(meal.id, uploaded.id, ConfirmFoodInput(recipeId, BigDecimal.ONE)).nutrition.status)
         assertEquals(1, service.mealNutrition(meal.id).unknownEntryCount)

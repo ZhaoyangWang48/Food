@@ -28,6 +28,7 @@ class MealController(private val service: MealService) {
     @PutMapping("/meals/{id}/menu") fun saveMenu(@PathVariable id: Long, @RequestBody input: MenuInput) = service.saveMenu(id, input)
     @PostMapping("/meals/{id}/confirm") fun confirm(@PathVariable id: Long) = service.confirmMenu(id)
     @GetMapping("/meals/{id}/shopping") fun shopping(@PathVariable id: Long) = service.shopping(id)
+    @PostMapping("/meals/{id}/shopping/reconcile") fun reconcileShopping(@PathVariable id: Long) = service.reconcileShoppingList(id)
     @PutMapping("/meals/{id}/shopping/lines/{lineId}/estimate") fun estimate(@PathVariable id: Long, @PathVariable lineId: Long, @RequestBody input: ShoppingEstimateInput) = service.updateEstimate(id, lineId, input)
     @PutMapping("/meals/{id}/shopping/lines/{lineId}/purchase") fun setPurchased(@PathVariable id: Long, @PathVariable lineId: Long, @RequestBody input: SetPurchasedInput) = service.setPurchased(id, lineId, input)
     @GetMapping("/meals/{id}/purchase-operations/{operationKey}") fun operation(@PathVariable id: Long, @PathVariable operationKey: String) = service.purchaseOperation(id, operationKey)

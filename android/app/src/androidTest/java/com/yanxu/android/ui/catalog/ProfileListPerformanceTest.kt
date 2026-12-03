@@ -5,7 +5,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelStore
 import com.yanxu.android.data.FoodRepository
-import com.yanxu.android.theme.Theme
+import com.yanxu.android.theme.FarmhouseTheme
 import com.yanxu.android.ui.main.FoodViewModel
 import org.json.JSONObject
 import org.junit.After
@@ -29,10 +29,12 @@ class ProfileListPerformanceTest {
             vm = FoodViewModel(ui.activity.application, repository)
             store.put("profile-list-test", vm)
         }
-        ui.setContent { Theme { ProfileScreen(vm) } }
+        ui.setContent { FarmhouseTheme { ProfileScreen(vm) } }
         ui.waitUntil(10000) { ui.onAllNodesWithTag("profile-1").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("profile-200").assertDoesNotExist()
-        ui.onNodeWithTag("profile-list").performScrollToIndex(100)
+        ui.onNodeWithText("使用示例人物").assertIsDisplayed()
+        ui.onNodeWithTag("profile-list").performScrollToKey(rows.chunked(2).last().first().getLong("id"))
+        ui.onNodeWithText("使用示例人物").assertIsDisplayed()
         ui.onNodeWithTag("profile-200").assertIsDisplayed().performClick()
         ui.onNodeWithText("编辑档案").assertIsDisplayed()
     }

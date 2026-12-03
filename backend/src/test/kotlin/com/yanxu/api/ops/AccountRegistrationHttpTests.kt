@@ -1,6 +1,7 @@
 package com.yanxu.api.ops
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -11,9 +12,11 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 @SpringBootTest(
@@ -22,6 +25,7 @@ import java.util.UUID
 )
 class AccountRegistrationHttpTests @Autowired constructor(
     private val jdbc: JdbcTemplate,
+    private val accounts: OperationsAccounts,
 ) {
     @LocalServerPort
     private var port: Int = 0
@@ -43,12 +47,21 @@ class AccountRegistrationHttpTests @Autowired constructor(
         assertTrue(mapper.readValue(profiles.body(), List::class.java).isEmpty())
 
         val stored = jdbc.queryForMap(
-            "SELECT id, role, status, password_hash FROM app_accounts WHERE username=?",
+            """SELECT id, role, status, password_hash, UNIX_TIMESTAMP(created_at) AS created_epoch,
+               UNIX_TIMESTAMP(last_login_at) AS login_epoch FROM app_accounts WHERE username=?""",
             username,
         )
         assertEquals("USER", stored["role"])
         assertEquals("ACTIVE", stored["status"])
         assertTrue((stored["password_hash"] as String).contains(':'))
+        val me = request("GET", "/api/v1/accounts/me", token = token)
+        assertEquals(200, me.statusCode())
+        val profile = mapper.readTree(me.body())
+        for ((field, column) in mapOf("createdAt" to "created_epoch", "lastLoginAt" to "login_epoch")) {
+            val expected = Instant.ofEpochSecond((stored.getValue(column) as Number).toLong())
+            assertEquals(expected, Instant.parse(profile.get(field).asText()))
+            assertEquals(expected, Instant.parse(body["account"].asAccount()[field] as String))
+        }
         val accountId = stored["id"] as Long
         val workspaceCount = jdbc.queryForObject(
             "SELECT COUNT(*) FROM personal_workspaces WHERE account_id=? AND kind='PERSONAL'",
@@ -67,6 +80,42 @@ class AccountRegistrationHttpTests @Autowired constructor(
         assertEquals(409, duplicate.statusCode())
         val invalid = request("POST", "/api/v1/accounts/register", mapOf("username" to username + "!", "password" to "short"))
         assertEquals(400, invalid.statusCode())
+    }
+
+    @Test
+    @Transactional
+    fun accountAndAuditTimesRetainTheirInstantsAcrossDatabaseSessionTimeZones() {
+        val username = "clock-${UUID.randomUUID().toString().take(12)}"
+        val password = "registration-password-12"
+        val session = accounts.register(username, password)
+        val id = session.account.id
+        val created = Instant.parse("2024-03-01T01:23:45Z")
+        val lastLogin = created.plusSeconds(600)
+        val audited = created.plusSeconds(8)
+        jdbc.update("UPDATE app_accounts SET created_at=FROM_UNIXTIME(?), last_login_at=FROM_UNIXTIME(?) WHERE id=?",
+            created.epochSecond, lastLogin.epochSecond, id)
+        jdbc.update("UPDATE ops_account_audit SET created_at=FROM_UNIXTIME(?) WHERE target_id=? AND action='REGISTER'",
+            audited.epochSecond, id)
+
+        val previousZone = requireNotNull(jdbc.queryForObject("SELECT @@session.time_zone", String::class.java))
+        try {
+            for (zone in listOf("+00:00", "+08:00")) {
+                jdbc.update("SET SESSION time_zone=?", zone)
+                val current = accounts.authorize(session.token)
+                assertEquals(created, current.createdAt)
+                assertEquals(lastLogin, current.lastLoginAt)
+                assertEquals(current, accounts.list(username).single())
+                assertEquals(audited, accounts.audit().single { it.target == username && it.action == "REGISTER" }.at)
+            }
+            jdbc.update("UPDATE app_accounts SET last_login_at=NULL WHERE id=?", id)
+            assertNull(accounts.list(username).single().lastLoginAt)
+            val loggedIn = accounts.login(username, password)
+            val loginEpoch = requireNotNull(jdbc.queryForObject("SELECT UNIX_TIMESTAMP(last_login_at) FROM app_accounts WHERE id=?", Long::class.java, id))
+            assertEquals(Instant.ofEpochSecond(loginEpoch), loggedIn.account.lastLoginAt)
+            assertEquals(loggedIn.account, accounts.authorize(loggedIn.token))
+        } finally {
+            jdbc.update("SET SESSION time_zone=?", previousZone)
+        }
     }
 
     @Test
@@ -112,6 +161,14 @@ class AccountRegistrationHttpTests @Autowired constructor(
         } finally {
             workers.shutdownNow()
         }
+    }
+
+    @Test
+    fun menuReportsExpiredAccountSessionsInChinese() {
+        val response = request("GET", "/api/v1/meals/1/menu-sessions/latest", token = "x".repeat(43))
+        assertEquals(401, response.statusCode())
+        assertEquals("Bearer realm=\"yanxu-account\"", response.headers().firstValue("WWW-Authenticate").orElse(""))
+        assertEquals("会话已失效，请重新登录", mapper.readTree(response.body()).get("message").asText())
     }
 
     private val client = HttpClient.newHttpClient()

@@ -91,4 +91,8 @@ class DualKitchenController(private val kitchens: DualKitchenService) {
     @PostMapping("/meals/{mealId}/kitchen/takeover")
     fun takeover(@PathVariable mealId: Long, @RequestHeader("X-Yanxu-Kitchen-Secret", required = false) auth: String?, @RequestBody input: KitchenTakeoverInput) =
         kitchens.takeover(mealId, secret(auth), input)
+
+    @PostMapping("/meals/{mealId}/kitchen/solo")
+    fun returnToSolo(@PathVariable mealId: Long, @RequestHeader("X-Yanxu-Kitchen-Secret", required = false) auth: String?, @RequestBody input: KitchenSoloInput) =
+        kitchens.returnToSolo(mealId, secret(auth), input)
 }

@@ -2,6 +2,7 @@ package com.yanxu.api
 
 import com.yanxu.api.phasetwo.*
 import com.yanxu.api.phasethree.*
+import com.yanxu.api.ops.WorkspaceRequestContext
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,6 +23,18 @@ class MealInteractionIntegrationTests @Autowired constructor(
     private val cooking: CookingService,
     private val restrictions: RestrictionEvaluator,
 ) {
+    @Test fun editingCanRestoreAutomaticDishCountWhileLegacyEditsPreserveTheStoredCount() {
+        val meal = meals.createMeal(MealInput("菜数测试", "家常便饭", guests = listOf(GuestInput("来宾", "成人")), restrictionsConfirmed = true, targetDishCount = 4))
+        val renamed = meals.editMeal(meal.id, editInput(meal, title = "改名"))
+        assertEquals(4, renamed.targetDishCount)
+        val clear = editInput(renamed).copy(clearTargetDishCount = true)
+        assertThrows(IllegalArgumentException::class.java) { meals.previewEdit(meal.id, clear.copy(targetDishCount = 2)) }
+        val preview = meals.previewEdit(meal.id, clear)
+        assertTrue("targetDishCount" in preview.changedFields)
+        assertEquals(4, meals.getMeal(meal.id).targetDishCount)
+        assertNull(meals.editMeal(meal.id, clear).targetDishCount)
+    }
+
     @Test fun readyMealCanEditTitleWithoutDiscardingScheduleAndCanSaveRealRestrictions() {
         val f = fixture()
         buyAll(f.mealId)
@@ -258,6 +271,133 @@ class MealInteractionIntegrationTests @Autowired constructor(
         assertLedger(ingredient)
     }
 
+    @Test fun householdStockCompletesAllWaitingMealsAndReopensOnlyUnstartedPlans() {
+        val f = fixture()
+        val second = mealForRecipe(f.recipe)
+        val waiting = meals.confirmMenu(second)
+        val fill = InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "家中已有")
+        meals.adjustInventory(fill)
+        for (id in listOf(f.mealId, second)) {
+            val meal = meals.getMeal(id)
+            assertEquals("READY", meal.status)
+            val ready = meals.shopping(id)
+            assertTrue(ready.lines.isEmpty() && ready.purchasedLines.isEmpty())
+            assertNumber("1", ready.inStockLines.single().coveredByStockQuantity)
+            assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM purchase_batches WHERE id=?", String::class.java, ready.batchId))
+            assertEquals(meal.version, meals.getMeal(id).version)
+        }
+        assertTrue(meals.getMeal(second).version > waiting.mealVersion)
+        val initial = meals.getMeal(second).version
+        meals.adjustInventory(fill)
+        assertEquals(initial, meals.getMeal(second).version)
+        val firstPlan = adopt(f.mealId)
+        adopt(second)
+        meals.startCooking(f.mealId, StartCookingInput(key()))
+        assertEquals("SHOPPING", meals.getMeal(second).status)
+        assertNull(cooking.active(second).planId)
+        assertNumber("1", meals.shopping(f.mealId).inStockLines.single().coveredByStockQuantity)
+
+        meals.adjustInventory(fill.copy(operationKey = key()))
+        adopt(second)
+        meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal("-0.3"), key(), "盘点更正"))
+        assertEquals("SHOPPING", meals.getMeal(second).status)
+        assertEquals("OPEN", jdbc.queryForObject("SELECT status FROM purchase_batches WHERE id=?", String::class.java, waiting.batchId))
+        assertNull(cooking.active(second).planId)
+        assertEquals("COOKING", meals.getMeal(f.mealId).status)
+        assertEquals(firstPlan.planId, cooking.active(f.mealId).planId)
+        assertLedger(f.ingredient)
+    }
+
+    @Test fun fullCoverageConfirmsDirectlyAndPartialCoveragePricesOnlyTheShortfall() {
+        val ingredient = ingredient()
+        meals.adjustInventory(InventoryAdjustInput(ingredient, BigDecimal("0.4"), key(), "已有库存"))
+        val covered = mealForRecipe(recipe(ingredient, BigDecimal("0.3")))
+        val stockOnly = meals.confirmMenu(covered)
+        assertEquals("READY", meals.getMeal(covered).status)
+        assertTrue(stockOnly.lines.isEmpty() && stockOnly.purchasedLines.isEmpty())
+        assertEquals(0, stockOnly.unpricedCount)
+        assertNumber("0.3", stockOnly.inStockLines.single().requiredQuantity)
+        assertNumber("0.3", stockOnly.inStockLines.single().coveredByStockQuantity)
+
+        val mixed = mealForRecipe(recipe(ingredient, BigDecimal.ONE))
+        val shopping = meals.confirmMenu(mixed)
+        val line = shopping.lines.single()
+        assertNumber("1", line.requiredQuantity)
+        assertNumber("0.4", line.coveredByStockQuantity)
+        assertNumber("0.6", line.requestedQuantity)
+        val estimate = meals.updateEstimate(mixed, line.id, ShoppingEstimateInput(shopping.mealVersion, BigDecimal("2"), "参考单价"))
+        assertNumber("1.20", estimate.estimatedTotal!!)
+        val ready = meals.setPurchased(mixed, line.id, SetPurchasedInput(true, BigDecimal("0.6"), BigDecimal("3"), estimate.lines.single().version, key()))
+        val bought = ready.purchasedLines.single()
+        assertTrue(ready.lines.isEmpty() && ready.inStockLines.isEmpty())
+        assertNumber("0.4", bought.coveredByStockQuantity)
+        assertNumber("1.80", bought.boughtQuantity!! * bought.actualUnitPrice!!)
+        assertLedger(ingredient)
+    }
+
+    @Test fun householdButtonRetriesAndStaleViewsCannotDoubleAddOrCreateAnActualPurchase() {
+        val f = fixture()
+        val line = meals.shopping(f.mealId).lines.single()
+        val request = InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "家里已有", line.id, line.version)
+        val gate = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val futures = (1..2).map { pool.submit(Callable { gate.await(); meals.adjustInventory(request) }) }
+            gate.countDown()
+            futures.forEach { assertNumber("1", it.get(15, TimeUnit.SECONDS).quantity) }
+        } finally { pool.shutdownNow() }
+        assertThrows(Conflict::class.java) { meals.adjustInventory(request.copy(operationKey = key())) }
+        assertNumber("1", balance(f.ingredient))
+        assertEquals(1, movementCount(f.ingredient))
+        assertEquals("ADJUSTMENT", jdbc.queryForObject("SELECT source_type FROM inventory_movements WHERE ingredient_id=?", String::class.java, f.ingredient))
+        val shopping = meals.shopping(f.mealId)
+        assertTrue(shopping.lines.isEmpty() && shopping.purchasedLines.isEmpty())
+        assertEquals(f.ingredient, shopping.inStockLines.single().ingredientId)
+        assertEquals("READY", meals.getMeal(f.mealId).status)
+        assertLedger(f.ingredient)
+    }
+
+    @Test fun aHouseholdAdjustmentOnlyChangesMealsAndBalancesInItsOwnWorkspace() {
+        val f = fixture()
+        val otherMeal = mealForRecipe(f.recipe)
+        val otherBatch = meals.confirmMenu(otherMeal)
+        val account = key()
+        jdbc.update("INSERT INTO app_accounts(username,role,status) VALUES(?,'USER','ACTIVE')", account)
+        jdbc.update("INSERT INTO personal_workspaces(account_id,kind) SELECT id,'PERSONAL' FROM app_accounts WHERE username=?", account)
+        val workspace = jdbc.queryForObject("""SELECT w.id FROM personal_workspaces w JOIN app_accounts a ON w.account_id=a.id
+            WHERE a.username=?""", Long::class.java, account)!!
+        jdbc.update("UPDATE meals SET workspace_id=? WHERE id=?", workspace, otherMeal)
+        val foreignLine = otherBatch.lines.single()
+        assertThrows(Conflict::class.java) {
+            meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "家里已有", foreignLine.id, foreignLine.version))
+        }
+        meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "盘点家中库存"))
+        assertEquals("READY", meals.getMeal(f.mealId).status)
+        WorkspaceRequestContext.withWorkspace(workspace) {
+            assertEquals("SHOPPING", meals.getMeal(otherMeal).status)
+            assertEquals(otherBatch.mealVersion, meals.getMeal(otherMeal).version)
+            assertNumber("0", meals.inventory().single { it.ingredientId == f.ingredient }.quantity)
+        }
+    }
+
+    @Test fun aPreviouslyStrandedMealCanProceedWithoutWritingDuringShoppingReads() {
+        val f = fixture()
+        val original = meals.shopping(f.mealId)
+        meals.adjustInventory(InventoryAdjustInput(f.ingredient, BigDecimal.ONE, key(), "家中已有"))
+        // Old releases recorded a positive adjustment without persisting the changed batch or meal state.
+        jdbc.update("UPDATE meals SET status='SHOPPING' WHERE id=?", f.mealId)
+        jdbc.update("UPDATE purchase_batches SET status='OPEN',completed_at=NULL WHERE id=?", original.batchId)
+        jdbc.update("UPDATE purchase_lines SET requested_quantity=1 WHERE id=?", original.lines.single().id)
+        val before = meals.getMeal(f.mealId)
+        assertTrue(meals.shopping(f.mealId).lines.isEmpty())
+        assertEquals(before, meals.getMeal(f.mealId))
+        val restored = meals.reconcileShoppingList(f.mealId)
+        assertEquals(before.version + 1, restored.mealVersion)
+        assertEquals("READY", meals.getMeal(f.mealId).status)
+        assertEquals(restored, meals.reconcileShoppingList(f.mealId))
+        assertEquals(1, movementCount(f.ingredient))
+    }
+
     @Test fun restrictionsResolveKnownGroupsAndKeepUnknownTextExplicitlyUnresolved() {
         val shellfish = ingredient("虾仁")
         val r = recipe(shellfish, BigDecimal.ONE)
@@ -321,9 +461,12 @@ class MealInteractionIntegrationTests @Autowired constructor(
             boughtQuantity = value.boughtQuantity?.stripTrailingZeros(), actualUnitPrice = value.actualUnitPrice?.stripTrailingZeros(),
             reversibleQuantity = value.reversibleQuantity.stripTrailingZeros(), consumedQuantity = value.consumedQuantity?.stripTrailingZeros(),
             suggestedPurchaseQuantity = value.suggestedPurchaseQuantity.stripTrailingZeros(),
+            requiredQuantity = value.requiredQuantity.stripTrailingZeros(), coveredByStockQuantity = value.coveredByStockQuantity.stripTrailingZeros(),
             consumptionRecords = value.consumptionRecords.map { it.copy(quantity = it.quantity.stripTrailingZeros()) },
         )
-        fun normalize(value: ShoppingView) = value.copy(lines = value.lines.map(::line), purchasedLines = value.purchasedLines.map(::line), estimatedTotal = value.estimatedTotal?.stripTrailingZeros(), budgetAmount = value.budgetAmount?.stripTrailingZeros())
+        fun normalize(value: ShoppingView) = value.copy(lines = value.lines.map(::line), purchasedLines = value.purchasedLines.map(::line),
+            inStockLines = value.inStockLines.map { it.copy(requiredQuantity = it.requiredQuantity.stripTrailingZeros(), coveredByStockQuantity = it.coveredByStockQuantity.stripTrailingZeros()) },
+            estimatedTotal = value.estimatedTotal?.stripTrailingZeros(), budgetAmount = value.budgetAmount?.stripTrailingZeros())
         assertEquals(normalize(expected), normalize(actual))
     }
     private fun assertNumber(expected: String, actual: BigDecimal) = assertEquals(0, BigDecimal(expected).compareTo(actual), "expected $expected, actual $actual")

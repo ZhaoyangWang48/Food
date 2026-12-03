@@ -46,7 +46,7 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
     private fun clearFailure() { stickyFailure = false; error = null }
     private fun showFailure(e: Exception, sticky: Boolean = false) {
         if (!stickyFailure || sticky) {
-            error = e.message?.takeIf(String::isNotBlank) ?: "连接暂时不可用，请检查后重试。"
+            error = userMessage(e.message, "连接暂时不可用，请检查后重试")
             stickyFailure = sticky
         }
     }
@@ -115,7 +115,15 @@ class DualKitchenClient(context: Context, private val scope: CoroutineScope, ini
     fun hasPendingJoin() = KitchenSecrets.load("pending-join") != null
     fun resumeLast() { val id = KitchenSecrets.lastMeal() ?: return; mealId = id; pending = KitchenSecrets.load("pending:$id") != null; refresh() }
     fun joinAnother() { close(); mealId = null; room = null; inviteCode = null; pending = false; clearFailure() }
+    fun clearClosedRoom(id: Long) {
+        KitchenSecrets.forgetMember(id)
+        close()
+    }
     fun submit(suffix: String, body: JSONObject) = submit(suffix, body) {}
+
+    fun leaveKitchen(revision: Long, onLeft: () -> Unit) {
+        submit("leave", JSONObject().put("expectedStructureRevision", revision)) { onLeft() }
+    }
 
     /** Adoption and opening remain separate journaled operations. Recovery only replays the last submitted operation. */
     fun startCooking(revision: Long) {

@@ -1,19 +1,31 @@
 package com.yanxu.android.ui.catalog
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import com.yanxu.android.data.*
 import com.yanxu.android.theme.FarmColors
-import com.yanxu.android.theme.FoodColors
 import com.yanxu.android.ui.components.*
 import com.yanxu.android.ui.main.*
 import com.yanxu.android.ui.meal.marketChannels
@@ -101,7 +113,7 @@ fun MarketPreferencesCard() {
                 Text("默认地区 · ${marketRegions.firstOrNull { it.first == region }?.second ?: region}")
                 Text("默认购买渠道 · ${marketChannels.firstOrNull { it.first == channel }?.second ?: channel}")
             }
-            Text("默认值用于新建聚餐，每餐可单独设置。", color = FarmColors.Quiet)
+            Text("默认值用于新建聚餐，每餐可单独设置", color = FarmColors.Quiet)
             FarmButton(if (saved) "默认值已保存" else "保存默认值", ::save, enabled = modified && !loading, busy = saving)
         }
     }
@@ -118,7 +130,11 @@ fun MarketPricesScreen(vm: FoodViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable(region, channel) { mutableStateOf<Long?>(null) }
     var coverageOpen by rememberSaveable { mutableStateOf(false) }
-    val ingredients = catalogIngredientAssets()
+    val listState = rememberLazyListState()
+    val matchingPrices = remember(data, search) {
+        val query = search.trim()
+        data?.list("items").orEmpty().filter { it.str("name").contains(query, ignoreCase = true) }
+    }
 
     LaunchedEffect(region, channel, refresh) {
         loading = true
@@ -126,8 +142,8 @@ fun MarketPricesScreen(vm: FoodViewModel) {
         try {
             if (region.isBlank() || channel.isBlank()) {
                 val preferences = LocalApi.objectRequest("GET", "/preferences")
-                region = preferences.str("regionCode")
-                channel = preferences.str("channel")
+                if (region.isBlank()) region = preferences.str("regionCode")
+                if (channel.isBlank()) channel = preferences.str("channel")
             } else {
                 data = LocalApi.objectRequest("GET", "/market/prices?regionCode=$region&channel=$channel")
             }
@@ -139,40 +155,124 @@ fun MarketPricesScreen(vm: FoodViewModel) {
             loading = false
         }
     }
-    FarmPage {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) { ChoiceField("地区", region, marketRegions) { if (region != it) { data = null; region = it } } }
-            Column(Modifier.weight(1f)) { ChoiceField("渠道", channel, marketChannels) { if (channel != it) { data = null; channel = it } } }
-        }
-        error?.let { Notice(it) { refresh++ } }
-        if (loading) BusyState()
-        InputField("搜索食材", search, { search = it })
-        val items = data?.list("items").orEmpty().filter { it.str("name").contains(search.trim(), ignoreCase = true) }
-        if (!loading && data != null && items.isEmpty()) Text("暂无匹配食材。", color = FarmColors.Quiet)
-        items.forEach { item ->
-            val id = item.getLong("ingredientId")
-            key(id) { MarketPriceRow(item, ingredients[id], expanded == id) { expanded = if (expanded == id) null else id } }
-        }
-        HorizontalDivider(color = FarmColors.Border)
-        Column {
-            val coverage = data?.optJSONObject("coverage")
-            val run = data?.optJSONObject("latestRun")
-            FarmExpandable("覆盖与更新时间", Glyph.Info, coverageOpen, { coverageOpen = !coverageOpen },
-                coverage?.let { "${it.optInt("priced")} / ${it.optInt("total")} 项有参考价 · ${it.optInt("missing")} 项待补充" },
-            ) {
-                Text("行情按周更新，价格日期以来源发布为准。", color = FarmColors.Quiet)
-                if (run != null) {
-                    val time = displayTime(run.str("completedAt").ifBlank { run.str("startedAt") })
-                    Text("最近更新 · $time · ${refreshStatus(run.str("status"))}", color = FarmColors.Quiet)
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MarketFilter("地区", region, marketRegions, Modifier.weight(1f)) { selected ->
+                    if (region != selected) {
+                        data = null
+                        region = selected
+                        listState.requestScrollToItem(0)
+                    }
                 }
-                FarmButton("刷新已同步行情", { refresh++ }, primary = false, icon = Glyph.Refresh, enabled = !loading)
+                MarketFilter("渠道", channel, marketChannels, Modifier.weight(1f)) { selected ->
+                    if (channel != selected) {
+                        data = null
+                        channel = selected
+                        listState.requestScrollToItem(0)
+                    }
+                }
+            }
+            CatalogSearchField("搜索食材", search, { value ->
+                search = value
+                listState.requestScrollToItem(0)
+            })
+        }
+        LazyColumn(
+            Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth(),
+            state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            error?.let { message -> item("error") { Notice(message) { refresh++ } } }
+            if (loading) item("loading") { BusyState() }
+            item("coverage") {
+                val coverage = data?.optJSONObject("coverage")
+                val run = data?.optJSONObject("latestRun")
+                FarmExpandable("覆盖与更新时间", Glyph.Info, coverageOpen, { coverageOpen = !coverageOpen },
+                    coverage?.let { "${it.optInt("priced")} / ${it.optInt("total")} 项有参考价 · ${it.optInt("missing")} 项待补充" },
+                ) {
+                    Text("行情按周更新，价格日期以来源发布为准", color = FarmColors.Quiet)
+                    if (run != null) {
+                        val time = displayTime(run.str("completedAt").ifBlank { run.str("startedAt") })
+                        Text("最近更新 · $time · ${refreshStatus(run.str("status"))}", color = FarmColors.Quiet)
+                    }
+                    FarmButton("刷新已同步行情", { refresh++ }, primary = false, icon = Glyph.Refresh, enabled = !loading)
+                }
+            }
+            if (!loading && data != null && matchingPrices.isEmpty()) {
+                item("empty") { Text("暂无匹配食材", color = FarmColors.Quiet) }
+            }
+            items(matchingPrices, key = { it.getLong("ingredientId") }) { price ->
+                val id = price.getLong("ingredientId")
+                MarketPriceRow(price, expanded == id) { expanded = if (expanded == id) null else id }
             }
         }
     }
 }
 
 @Composable
-private fun MarketPriceRow(item: JSONObject, assetKey: String?, expanded: Boolean, toggle: () -> Unit) {
+internal fun CatalogSearchField(label: String, query: String, onQuery: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        query, onQuery, Modifier.fillMaxWidth().semantics { contentDescription = label },
+        singleLine = true,
+        placeholder = { Text(label) },
+        leadingIcon = { AppIcon(Glyph.Search, Modifier.size(20.dp), FarmColors.Quiet) },
+        trailingIcon = if (query.isEmpty()) null else {
+            { IconAction(Glyph.Close, "清空搜索", { onQuery("") }) }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, hintLocales = LocaleList("zh-CN")),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        shape = RoundedCornerShape(8.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = FarmColors.Surface, unfocusedContainerColor = FarmColors.Surface,
+            focusedBorderColor = FarmColors.Olive, unfocusedBorderColor = FarmColors.Border,
+        ),
+    )
+}
+
+@Composable
+private fun MarketFilter(
+    label: String, value: String, options: List<Pair<String, String>>, modifier: Modifier, onSelect: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.first == value }?.second ?: value.ifBlank { "请选择" }
+    Box(modifier) {
+        OutlinedButton(
+            onClick = { open = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { stateDescription = if (open) "已展开" else "已收起" },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, FarmColors.Border),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = FarmColors.Surface, contentColor = FarmColors.Ink),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = FarmColors.Quiet)
+                Text(current, style = MaterialTheme.typography.bodyMedium)
+            }
+            AppIcon(Glyph.Next, Modifier.size(16.dp).rotate(if (open) -90f else 90f), FarmColors.Quiet)
+        }
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.heightIn(max = 320.dp), containerColor = FarmColors.Surface,
+        ) {
+            for ((key, title) in options) {
+                DropdownMenuItem(
+                    text = { Text(title) },
+                    onClick = { open = false; onSelect(key) },
+                    trailingIcon = if (key == value) { { AppIcon(Glyph.Check, Modifier.size(18.dp), FarmColors.Olive) } } else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarketPriceRow(item: JSONObject, expanded: Boolean, toggle: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val price = item.str("displayPrice").ifBlank { item.str("unitPrice") }
     val unit = item.str("displayUnit").ifBlank { item.str("baseUnit") }.removePrefix("元").trimStart('／', '/', ' ')
@@ -185,9 +285,10 @@ private fun MarketPriceRow(item: JSONObject, assetKey: String?, expanded: Boolea
         else -> null
     }
     val amount = if (price.isBlank()) "暂无参考价" else "${numberText(price)} 元 / $unit"
-    FarmPanel(Modifier.fillMaxWidth()) {
-        FarmIngredientLine(item.str("name"), assetKey, amount, freshness,
-            Modifier.clickable(role = Role.Button, onClickLabel = "查看来源与规格", onClick = toggle),
+    FarmPanel(Modifier.fillMaxWidth(), padding = 8.dp) {
+        FarmIngredientLine(item.str("name"), item.str("assetKey"), amount, freshness,
+            Modifier.clickable(role = Role.Button, onClickLabel = "查看来源与规格", onClick = toggle)
+                .semantics { stateDescription = if (expanded) "已展开" else "已收起" },
             action = { AppIcon(Glyph.Next, Modifier.size(24.dp).rotate(if (expanded) -90f else 90f), FarmColors.Quiet) })
         if (expanded) {
             listOf(
@@ -205,21 +306,6 @@ private fun MarketPriceRow(item: JSONObject, assetKey: String?, expanded: Boolea
             }
         }
     }
-}
-
-@Composable
-private fun catalogIngredientAssets(): Map<Long, String> {
-    var assets by remember { mutableStateOf(emptyMap<Long, String>()) }
-    LaunchedEffect(Unit) {
-        try {
-            assets = LocalApi.arrayRequest("/ingredients").objects().associate { it.getLong("id") to it.str("assetKey") }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Prices and sources remain available when ingredient artwork cannot be loaded.
-        }
-    }
-    return assets
 }
 
 private fun refreshStatus(value: String): String = when (value) {
@@ -240,13 +326,13 @@ private fun refreshStatus(value: String): String = when (value) {
     var operationKeys by rememberSaveable{mutableStateOf("{}")}
     LaunchedEffect(refresh){try{loading=true;templates=LocalApi.objectRequest("GET","/catalog/templates").list("profiles");error=null}catch(e:CancellationException){throw e}catch(e:Exception){error=readableError(e)}finally{loading=false}}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)){
-        Text("复制后可编辑，请核对实际禁食与偏好。",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
+        Text("复制后可编辑，请核对实际禁食与偏好",style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
         error?.let{Notice(it){refresh++}}
         if(loading)BusyState()
         templates.forEach{template->
-            HorizontalDivider(color=FoodColors.Line)
+            HorizontalDivider(color=FarmColors.Border)
             Text(template.str("title"),style=MaterialTheme.typography.titleMedium)
-            Text(template.str("description"),style=MaterialTheme.typography.bodyMedium,color=FoodColors.Secondary)
+            Text(template.str("description"),style=MaterialTheme.typography.bodyMedium,color=FarmColors.Quiet)
             ActionButton("复制这份示例",{
                 val id=template.str("id")
                 val keys=JSONObject(operationKeys)

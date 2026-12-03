@@ -154,10 +154,10 @@ fun MealScreen() {
                 val lines = batch.list("lines")
                 if (lines.isNotEmpty()) {
                     Text("采购清单 · ${batch.str("status")}")
-                    if (batch.isNull("estimatedTotal")) Text("有 ${batch.optInt("unpricedCount")} 项未估价，不显示完整预算总额。")
+                    if (batch.isNull("estimatedTotal")) Text("有 ${batch.optInt("unpricedCount")} 项未估价，不显示完整预算总额")
                     else {
                         Text("预计采购额：${batch.optString("estimatedTotal")} 元")
-                        if (batch.optBoolean("budgetExceeded")) Text("已超出预算上限；不会自动删除锁定菜品。")
+                        if (batch.optBoolean("budgetExceeded")) Text("已超出预算上限；不会自动删除锁定菜品")
                     }
                     lines.forEach { line ->
                         val lineId = line.getLong("id")
@@ -208,7 +208,7 @@ fun MealScreen() {
                     }) { Text("采购完成并入库") }
                 }
             }
-            if (current.str("status") == "READY") Text("采购已完成。请到“烹饪”页生成并确认排程，再开始做饭。")
+            if (current.str("status") == "READY") Text("采购已完成。请到“烹饪”页生成并确认排程，再开始做饭")
         }
     }
 }

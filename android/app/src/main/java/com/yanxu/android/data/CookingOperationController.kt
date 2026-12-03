@@ -20,13 +20,14 @@ class CookingOperationController(private val mealId:Long,private val repository:
     var storageBlocked by mutableStateOf(decoded?.isFailure==true);private set
     var pending by mutableStateOf(decoded?.getOrNull());private set
     var busy by mutableStateOf(false);private set
-    var error by mutableStateOf<String?>(if(storageBlocked)"本机待办记录无法读取，原记录已保留。请先核对完整计划再恢复操作。"else null);private set
+    var error by mutableStateOf<String?>(if(storageBlocked)"本机待办记录无法读取，原记录已保留。请先核对完整计划再恢复操作"else null);private set
+    var errorCode by mutableStateOf<String?>(null);private set
     var confirmedCommand by mutableStateOf<CookingCommand?>(null);private set
     var receipt by mutableStateOf<String?>(null);private set
     fun submit(command:CookingCommand){
         if(busy||pending!=null||storageBlocked)return
         require(command.mealId==mealId)
-        if(!prefs.edit().putString(storageKey,command.json().toString()).commit()){error="操作未能保存在本机，请重试。";return}
+        if(!prefs.edit().putString(storageKey,command.json().toString()).commit()){error="操作未能保存在本机，请重试";return}
         pending=command
         execute(command,false)
     }
@@ -34,12 +35,17 @@ class CookingOperationController(private val mealId:Long,private val repository:
         if(!storageBlocked||busy)return
         val raw=prefs.getString(storageKey,null)
         if(prefs.edit().putString("$storageKey-backup-${System.currentTimeMillis()}",raw).remove(storageKey).commit()){
-            storageBlocked=false;error=null;receipt="本机记录已备份，请按最新计划继续。";onUpdated()
+            storageBlocked=false;error=null;receipt="本机记录已备份，请按最新计划继续";onUpdated()
         }
     }
     fun recover(){if(!busy)pending?.let{execute(it,true)}}
+    fun acknowledgeShortage() {
+        if (errorCode != "INSUFFICIENT_STOCK") return
+        errorCode = null
+        error = null
+    }
     private fun execute(command:CookingCommand,lookup:Boolean){
-        busy=true;error=null;receipt=null
+        busy=true;error=null;errorCode=null;receipt=null
         scope.launch {
             try {
                 val result=if(lookup){
@@ -53,7 +59,7 @@ class CookingOperationController(private val mealId:Long,private val repository:
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 val knownRejection=e is ApiException&&e.status in 400..499&&e.status !in listOf(408,429)
-                if(knownRejection){prefs.edit().remove(storageKey).commit();pending=null;error="${readableError(e)} 请根据更新后的计划继续。";onUpdated()}
+                if(knownRejection){prefs.edit().remove(storageKey).commit();pending=null;errorCode=e.code;error=readableError(e);onUpdated()}
                 else error="结果待确认，已保留这次操作。${readableError(e)}"
             }finally{busy=false}
         }

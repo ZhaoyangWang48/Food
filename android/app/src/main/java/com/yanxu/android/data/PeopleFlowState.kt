@@ -49,8 +49,7 @@ data class OrderedPeopleDraft(
 /** Only this occasion suggests a headcount; a suggestion never changes the actual roster. */
 fun occasionPeopleSuggestion(occasion: String): Int? = if (occasion == "双人晚餐") 2 else null
 
-/** Opening an existing meal must not invent a dish-count mutation alongside a visual edit. */
-fun resolvePeopleDishCount(edit: Boolean, edited: Boolean, text: String): Int? {
-    if (edit && !edited && text.isBlank()) return null
+fun resolvePeopleDishCount(text: String?): Int? {
+    if (text == null) return null
     return text.toIntOrNull()?.takeIf { it in 1..12 } ?: throw IllegalArgumentException("菜品数量须为 1–12 道")
 }

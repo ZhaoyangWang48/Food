@@ -3,8 +3,17 @@ package com.yanxu.android.ui.cooking
 import com.yanxu.android.data.CookingTask
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
 
 class ScheduleTimelineLayoutTest {
+    @Test
+    fun suggestedStartShowsTheDateOnlyWhenItIsNeeded() {
+        val today = LocalDate.of(2026, 11, 29)
+        assertEquals("18:57", formatSuggestedStart("2026-11-29T18:57:00", today))
+        assertEquals("11月30日 00:15", formatSuggestedStart("2026-11-30T00:15:00", today))
+        assertEquals("2027年1月1日 00:15", formatSuggestedStart("2027-01-01T00:15:00", today))
+    }
+
     private fun task(id: Long, item: Long?, start: Int?, end: Int?, order: Int = 1) = CookingTask(
         id = id, dish = "同名家常菜", order = order, instruction = "处理食材", duration = 60,
         remaining = 60, active = true, equipment = "", reminder = "", state = "NOT_STARTED", version = 0,

@@ -10,6 +10,8 @@ data class KitchenView(
     val proposedPlanId: Long?, val activePlanId: Long?, val serverNowEpochMillis: Long,
     val schedule: ScheduleView? = null, val assignments: List<KitchenAssignmentView> = emptyList(),
     val confirmations: List<Long> = emptyList(), val handoffs: List<KitchenHandoffView> = emptyList(), val equipment: List<KitchenEquipmentView> = emptyList(),
+    val mealOwner: Boolean = false,
+    val mealStatus: String? = null,
 )
 data class KitchenCreateResult(val kitchen: KitchenView, val inviteCode: String, val expiresAtEpochMillis: Long)
 data class KitchenAssignmentView(val taskId: Long, val suggestedMemberId: Long, val memberId: Long, val actualMemberId: Long?)
@@ -22,3 +24,4 @@ data class KitchenTaskInput(val operationKey: String, val expectedStructureRevis
 data class KitchenHandoffCreateInput(val operationKey: String, val expectedStructureRevision: Long, val taskId: Long, val toMemberId: Long)
 data class KitchenHandoffResolveInput(val operationKey: String, val expectedStructureRevision: Long, val expectedHandoffVersion: Long, val expectedTaskVersion: Long? = null, val startNow: Boolean = false)
 data class KitchenTakeoverInput(val operationKey: String, val expectedStructureRevision: Long, val runningDecisions: Map<Long, String>)
+data class KitchenSoloInput(val operationKey: String, val expectedStructureRevision: Long, val runningDecisions: Map<Long, String>)

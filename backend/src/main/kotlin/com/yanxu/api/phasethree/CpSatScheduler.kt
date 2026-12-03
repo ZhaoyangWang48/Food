@@ -25,7 +25,9 @@ data class SolveResult(val status: String, val tasks: List<ScheduledTask>, val f
 
 /** The solver is deliberately independent of persistence and Android presentation. */
 @Component
-class CpSatScheduler @Autowired constructor(private val planningAi: PlanningAiProvider? = null) {
+class CpSatScheduler @Autowired constructor(private val planningAi: PlanningAiProvider?) {
+    constructor() : this(null)
+
     init { Loader.loadNativeLibraries() }
 
     fun solve(tasks: List<ScheduleTask>, kitchen: KitchenCapacity, mode: String, owners: Map<Long, Long>? = null): SolveResult {

@@ -15,6 +15,8 @@ import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.LocalDate
 
+private val spicePreference = Regex("不?(?:可以辣|允许辣|能吃辣|想吃辣)|不辣|少辣")
+
 internal data class PlanningIngredient(val id: Long?, val name: String, val category: String, val quantity: BigDecimal, val unit: String, val optional: Boolean)
 internal data class PlanningRecipe(
     val id: Long, val familyId: Long, val version: Int, val recordVersion: Long, val name: String,
@@ -170,22 +172,23 @@ class MenuPlanningTools(
         } }.distinct()
     }
 
-    internal fun recognizedText(text: String): Boolean = text.isBlank() || listOf("便宜", "预算", "省钱", "少炒锅", "少用炒锅", "少炒", "省锅", "省时", "快手", "补蔬菜", "补充蔬菜", "多蔬菜", "清淡", "不辣", "少辣", "可以辣", "允许辣", "能吃辣", "想吃辣", "少一道", "精简", "丰盛").any(text::contains)
+    internal fun recognizedText(text: String): Boolean = text.isBlank() || listOf("便宜", "预算", "省钱", "少炒锅", "少用炒锅", "少炒", "省锅", "省时", "快手", "补蔬菜", "补充蔬菜", "多蔬菜", "清淡", "不辣", "少辣", "可以辣", "允许辣", "能吃辣", "想吃辣", "少一道", "减少一道", "精简", "丰盛").any(text::contains)
 
-    private fun ranked(state: MenuSessionState, ctx: PlanningContext): List<PlanningRecipe> {
+    private fun ranked(state: MenuSessionState, ctx: PlanningContext, recentFamilies: Set<Long> = emptySet()): List<PlanningRecipe> {
         val request = state.answers.occasion + " " + state.answers.style + " " + state.answers.notes + " " + state.lastText
-        val avoidSpiceAt = listOf("不辣", "少辣").maxOf { request.lastIndexOf(it) }
-        val allowSpiceAt = listOf("可以辣", "允许辣", "能吃辣", "想吃辣").maxOf { request.lastIndexOf(it) }
-        val noSpice = avoidSpiceAt >= 0 && avoidSpiceAt > allowSpiceAt
+        val spiceChoice = spicePreference.findAll(request).lastOrNull()?.value
+        val noSpice = spiceChoice?.startsWith("不") == true || spiceChoice == "少辣"
         val lowCost = listOf("便宜", "预算", "省钱").any(request::contains) || state.answers.budgetAmount != null
         val fewerWoks = listOf("省锅", "少炒", "少用炒锅").any(request::contains)
         val faster = state.answers.style.contains("省时") || state.answers.availableMinutes != null || (!state.answers.style.contains("丰盛") && listOf("省时", "快手").any(request::contains))
         val veggie = listOf("清爽", "清淡", "蔬菜").any(request::contains)
-        val eligible = ctx.available.filter { !noSpice || it.flavors.none { f -> f.contains("辣") } }
+        val eligible = ctx.available.filter { recipe ->
+            !noSpice || recipe.flavors.none { tag -> '辣' in tag.replace("不辣", "").replace("无辣", "") }
+        }
         val cost = if (lowCost) prices.candidateUsageCosts(eligible.associate { it.id to it.servings },
             state.answers.regionCode, state.answers.channel).mapValues { it.value?.toDouble() } else emptyMap()
         fun score(recipe: PlanningRecipe): Double {
-            var value = 0.0
+            var value = if (recipe.familyId in recentFamilies) -3.0 else 0.0
             value -= ctx.softWarnings.count { it.recipeId == recipe.id } * 100.0
             value += ctx.preferences.count { preference -> recipe.cuisine.contains(preference) || recipe.flavors.any { it.contains(preference) } } * 4.0
             value += recipe.ingredients.count { it.id in ctx.seasonalIds } * 2.0
@@ -195,21 +198,49 @@ class MenuPlanningTools(
             if (lowCost) value -= cost[recipe.id]?.div(3.0) ?: 15.0
             return value
         }
-        return eligible.sortedWith(compareByDescending<PlanningRecipe> { score(it) }.thenBy { it.name }.thenBy { it.id })
+        val availableSeconds = state.answers.availableMinutes?.times(60)
+        return eligible.sortedWith(compareBy<PlanningRecipe> { recipe ->
+            availableSeconds != null && recipe.steps.sumOf { it.durationSeconds } > availableSeconds
+        }.thenByDescending(::score).thenBy { it.name }.thenBy { it.id })
+    }
+
+    internal fun targetDishCount(state: MenuSessionState, meal: MealView, protectedCount: Int): Int {
+        val count = meal.participants.size.takeIf { it > 0 } ?: 2
+        val occasion = state.answers.occasion
+        val quick = (state.answers.availableMinutes ?: Int.MAX_VALUE) <= 30 || state.answers.style.contains("省时") || (!state.answers.style.contains("丰盛") && listOf("快手", "日常").any(occasion::contains))
+        val hosting = state.answers.style.contains("丰盛") || (!quick && listOf("生日", "春节", "中秋", "聚会", "家宴", "朋友聚餐", "宴请").any(occasion::contains))
+        var target = if (state.hasProposal && state.items.isNotEmpty()) state.proposalTargetCount ?: state.items.size else state.answers.targetDishCount ?: meal.targetDishCount ?: ((count / 2 + 2) + if (hosting) 1 else if (quick && count <= 2) -1 else 0).coerceIn(2, 8)
+        if (listOf("少一道", "减少一道", "精简").any(state.lastText::contains)) target = ((if (state.hasProposal) state.items.size else target) - 1).coerceAtLeast(1)
+        if (state.lastText.contains("丰盛")) target = (target + 1).coerceAtMost(12)
+        return maxOf(target, protectedCount).coerceIn(1, 12)
     }
 
     internal fun suggest(state: MenuSessionState, meal: MealView): MenuSessionState {
         val ctx = context(state, meal)
         val locked = preservedItems(state, ctx)
         val count = meal.participants.size.takeIf { it > 0 } ?: 2
-        val occasion = state.answers.occasion
-        val quick = state.answers.style.contains("省时") || (!state.answers.style.contains("丰盛") && listOf("快手", "日常").any(occasion::contains))
-        val hosting = state.answers.style.contains("丰盛") || (!quick && listOf("生日", "春节", "中秋", "聚会").any(occasion::contains))
-        var target = if (state.hasProposal && state.items.isNotEmpty()) state.proposalTargetCount ?: state.items.size else state.answers.targetDishCount ?: meal.targetDishCount ?: ((count / 2 + 2) + if (hosting) 1 else if (quick && count <= 2) -1 else 0).coerceIn(2, 8)
-        if (listOf("少一道", "精简").any(state.lastText::contains)) target = (target - 1).coerceAtLeast(1)
-        if (state.lastText.contains("丰盛")) target = (target + 1).coerceAtMost(12)
-        target = maxOf(target, locked.size).coerceAtMost(12)
-        val ranked = ranked(state, ctx)
+        val target = targetDishCount(state, meal, locked.size)
+        // Compare the last draft from each of the three preceding meals in this workspace.
+        val recentFamilies = jdbc.query("""
+            SELECT DISTINCT COALESCE(r.parent_recipe_id, r.id)
+            FROM (
+                SELECT s.state_json FROM meals m JOIN menu_planning_sessions s
+                  ON s.id = (SELECT MAX(prev.id) FROM menu_planning_sessions prev WHERE prev.meal_id=m.id)
+                WHERE m.workspace_id=(SELECT workspace_id FROM meals WHERE id=?) AND m.id<?
+                  AND JSON_LENGTH(s.state_json, '$.items') > 0
+                ORDER BY m.id DESC LIMIT 3
+            ) recent
+            JOIN JSON_TABLE(recent.state_json, '$.items[*]' COLUMNS(recipe_id BIGINT PATH '$.recipeId')) dishes
+            JOIN recipes r ON r.id=dishes.recipe_id
+        """.trimIndent(), { rs, _ -> rs.getLong(1) }, meal.id, meal.id).toSet()
+        val localOrder = ranked(state, ctx, recentFamilies)
+        if (state.hasProposal && state.items.isNotEmpty() && state.lastText in setOf("精简一道", "少一道", "减少一道")) {
+            val rankedIds = localOrder.mapIndexed { index, recipe -> recipe.id to index }.toMap()
+            val removable = state.items.filterNot { it in locked }
+            val remove = if (state.items.size > 1) removable.maxByOrNull { rankedIds[it.recipeId] ?: Int.MAX_VALUE } else null
+            val kept = state.items.filterNot { it == remove }
+            return state.copy(items = kept, proposalTargetCount = kept.size)
+        }
         val chosen = locked.toMutableList()
         val portions = BigDecimal(count)
         val priorities = if (listOf("蔬菜", "清淡").any(state.lastText::contains)) listOf("配菜", "配菜", "主菜", "主食", "汤品") else listOf("主菜", "配菜", "主食", "汤品")
@@ -217,7 +248,8 @@ class MenuPlanningTools(
         planningAi?.let { provider ->
             val availableSlots = (target - chosen.size).coerceAtLeast(0)
             if (availableSlots > 0) {
-                advisedRecipes(ranked, state, target, provider::selectDishes)
+                val candidates = if (recentFamilies.isEmpty()) localOrder else ranked(state, ctx)
+                advisedRecipes(candidates, state, target, provider::selectDishes)
                     .filter { recipe -> chosen.none { it.recipeId == recipe.id } }
                     .take(availableSlots).forEach(::add)
             }
@@ -228,14 +260,23 @@ class MenuPlanningTools(
             val desiredCount = (wantedRoles[role] ?: 0) + 1
             wantedRoles[role] = desiredCount
             val existingCount = chosen.count { recipeRoles[it.recipeId] == role }
-            if (chosen.size < target && existingCount < desiredCount) ranked.firstOrNull { it.role == role && chosen.none { c -> c.recipeId == it.id } }?.let(::add)
+            if (chosen.size < target && existingCount < desiredCount) localOrder.firstOrNull { it.role == role && chosen.none { c -> c.recipeId == it.id } }?.let(::add)
         }
-        ranked.filter { candidate -> chosen.none { it.recipeId == candidate.id } }.take((target - chosen.size).coerceAtLeast(0)).forEach(::add)
+        localOrder.filter { candidate -> chosen.none { it.recipeId == candidate.id } }.take((target - chosen.size).coerceAtLeast(0)).forEach(::add)
         return state.copy(items = chosen, hasProposal = true, proposalTargetCount = target)
     }
 
     internal fun suggestionSummary(state: MenuSessionState, meal: MealView): String =
-        "菜单初案：按${meal.participants.size}位参与人员、${state.answers.occasion}和${state.answers.style}组合 ${state.items.size} 道菜；锁定菜与份量保留，菜数可继续调整。"
+        when {
+            state.lastText in setOf("精简一道", "少一道", "减少一道") -> "保留原菜的顺序和份量，当前共 ${state.items.size} 道。"
+            else -> buildList {
+                add("${state.answers.occasion} · ${meal.participants.size} 位 · ${state.items.size} 道")
+                val preferences = meal.participants.flatMap { it.flavorPreferences + it.cuisinePreferences }.distinct().take(3)
+                if (preferences.isNotEmpty()) add("参考口味：" + preferences.joinToString("、"))
+                if (state.answers.budgetAmount != null) add("优先考虑采购成本")
+                state.answers.availableMinutes?.let { add("优先考虑 ${it} 分钟内能做的菜") }
+            }.joinToString("。")
+        }
 
     private fun recipeReason(recipe: PlanningRecipe, state: MenuSessionState, ctx: PlanningContext): String {
         val parts = mutableListOf("作为${recipe.role}补充菜单结构")

@@ -19,7 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.yanxu.android.theme.FoodColors
+import com.yanxu.android.theme.FarmColors
 
 /** Keep selection surfaces small; detailed cooking information belongs in the in-place dialog. */
 data class RecipeTileAction(val label:String,val enabled:Boolean=true,val onClick:()->Unit)
@@ -45,7 +45,7 @@ data class RecipeTileAction(val label:String,val enabled:Boolean=true,val onClic
     SoftSurface(modifier.fillMaxWidth().semantics{stateDescription=if(locked)"已锁定"else"未锁定"},radius=22.dp,padding=10.dp,spacing=8.dp){
         RecipePhoto(name,Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(15.dp)),assetKey)
         Text(name,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
-        warnings.forEach{Text("偏好提醒：$it",style=MaterialTheme.typography.bodySmall,color=FoodColors.Secondary)}
+        warnings.forEach{Text("偏好提醒：$it",style=MaterialTheme.typography.bodySmall,color=FarmColors.Quiet)}
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val singleRow=actions.size<=2||(maxWidth>=148.dp&&fontScale<=1.3f)
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -62,11 +62,11 @@ data class RecipeTileAction(val label:String,val enabled:Boolean=true,val onClic
 @Composable private fun RecipeTileButton(name:String,action:RecipeTileAction,modifier:Modifier){
     val shape=RoundedCornerShape(12.dp)
     Box(modifier.heightIn(min=48.dp).clip(shape)
-        .background(FoodColors.Surface)
-        .border(1.dp,FoodColors.Line,shape)
+        .background(FarmColors.Surface)
+        .border(1.dp,FarmColors.Border,shape)
         .clickable(enabled=action.enabled,role=Role.Button,onClick=action.onClick)
         .semantics{contentDescription="$name，${action.label}"}
         .padding(horizontal=4.dp,vertical=10.dp),contentAlignment=Alignment.Center){
-        Text(action.label,style=compactActionTextStyle(),color=if(action.enabled)FoodColors.Ink else FoodColors.Secondary,textAlign=TextAlign.Center)
+        Text(action.label,style=compactActionTextStyle(),color=if(action.enabled)FarmColors.Ink else FarmColors.Quiet,textAlign=TextAlign.Center)
     }
 }

@@ -96,8 +96,9 @@ class FarmhouseStageTwoTest {
         val people = listOf(profile("阿禾-$suffix"), profile("小满-$suffix"))
         click("新建聚餐")
         tag("meal-occasion-duo")
-        click("聚餐名称，具体时间，预算？")
-        fill("聚餐名称", title)
+        click("时间、预算与菜数")
+        fill("聚餐名称（可选）", title)
+        click("应用安排")
         click("调整人员")
         for (id in people) {
             val matcher = hasTestTag("people-profile-$id")
@@ -159,7 +160,7 @@ class FarmhouseStageTwoTest {
 
         val first = shopping(id).lines.first()
         tag("shopping-edit-${first.id}")
-        val priceLabel = "实际单价（元/${first.unit}，可稍后补）"
+        val priceLabel = "实付单价（元/${first.unit}，可不填）"
         fill(priceLabel, "2.50")
         screenshot("04-purchase-draft")
         description("收起购买信息")
@@ -275,7 +276,7 @@ class FarmhouseStageTwoTest {
         click("保存菜品反馈")
         await { api("/history/$id").list("dishFeedback").any { it.str("notes") == "演练后记录" } }
         click("照片与营养")
-        available(hasText("当前连接未启用照片服务。")).assertExists()
+        available(hasText("照片功能暂不可用")).assertExists()
         screenshot("11-photos-unavailable")
         File(evidence, "receipt.json").writeText(JSONObject().put("mealId", id).put("title", checkpoint.getString("title"))
             .put("purchases", checkpoint.getInt("purchases")).put("restoredWaits", runningWaits(restored))
